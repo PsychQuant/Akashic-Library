@@ -785,6 +785,55 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(byHolder["gone2000x"]?["kind"] as? String, "resolution-rejected")
     }
 
+    /// #761：`--apply` 把 literal 換成這個人的 key——那是判定落實，不是失效。先前觀測只看 literal 還在不在，
+    /// 於是每一筆套用成功的 confirmed 都被標成 stale，與「holder 不在」混在同一個值裡（一個實際 store 6222／6222）。
+    /// 照 #619 `history` 的前例另立一值：看實際的歸戶，不看觀測。
+    func testPersonPayloadMarksAppliedConfirmedVerdictAsApplied() throws {
+        let store = LibraryStore(root: root)
+        try store.writeEntry(Entry(id: UUID(), citekey: "hsu2021weber", type: .periodicalArticle, title: "W",
+                                   authors: [.literal("Hsu, Yung-Fong")], date: "2021"))
+        try store.writePerson(Person(key: "hsu-yung-fong", names: ["Hsu, Yung-Fong"]))
+        _ = try service.resolvePeople(apply: ["hsu2021weber:0:hsu-yung-fong"])
+        XCTAssertEqual(try store.load().entries.first { $0.citekey == "hsu2021weber" }?.authors,
+                       [.key("hsu-yung-fong")], "前提：apply 已把作者位歸戶")
+
+        let vs = try personVerdicts("hsu-yung-fong")
+        XCTAssertEqual(vs.count, 1, "\(vs)")
+        XCTAssertEqual(vs.first?["kind"] as? String, "resolution-confirmed")
+        XCTAssertEqual(vs.first?["state"] as? String, "applied")
+    }
+
+    /// #761：applied 只給「confirmed 且作者位就是這個人」。作者位被歸給別人、或是否決判定，
+    /// literal 都已不在，但它們不是落實——仍是 stale。
+    func testPersonPayloadKeepsStaleWhenThePositionIsNotThisPerson() throws {
+        let store = LibraryStore(root: root)
+        try store.writeEntry(Entry(id: UUID(), citekey: "other2020x", type: .periodicalArticle, title: "O",
+                                   authors: [.key("someone-else")], date: "2020"))
+        try store.writeEntry(Entry(id: UUID(), citekey: "mine2020y", type: .periodicalArticle, title: "M",
+                                   authors: [.key("hsu-yung-fong")], date: "2020"))
+        try store.writePerson(Person(key: "someone-else", names: ["Someone Else"]))
+        var p = Person(key: "hsu-yung-fong", names: ["Hsu, Yung-Fong"])
+        _ = ResolutionLedger.appendIfAbsent(
+            ResolutionLedger.record(.confirmed, holderKind: .work, holder: "other2020x",
+                                    literal: "Hsu, Y.", rule: ResolutionLedger.personRule,
+                                    statement: "s"), to: &p.references)
+        _ = ResolutionLedger.appendIfAbsent(
+            ResolutionLedger.record(.rejected, holderKind: .work, holder: "mine2020y",
+                                    literal: "H. Hsu", rule: ResolutionLedger.personRule,
+                                    statement: "s"), to: &p.references)
+        try store.writePerson(p)
+
+        let byHolder = Dictionary(uniqueKeysWithValues: try personVerdicts("hsu-yung-fong")
+            .map { ($0["holder"] as! String, $0) })
+        XCTAssertEqual(byHolder["other2020x"]?["state"] as? String, "stale", "作者位是別人的 key：不是落實")
+        XCTAssertEqual(byHolder["mine2020y"]?["state"] as? String, "stale", "否決判定不因這個人的 key 在場而變 applied")
+    }
+
+    private func personVerdicts(_ key: String) throws -> [[String: Any]] {
+        let obj = try json(try service.person(key: key, name: nil, library: nil)) as! [String: Any]
+        return ((obj["person"] as? [String: Any])?["verdicts"] as? [[String: Any]]) ?? []
+    }
+
     func testPersonPayloadVerdictsEmptyIsExplicit() throws {
         let store = LibraryStore(root: root)
         try store.writePerson(Person(key: "no-verdicts", names: ["N"]))

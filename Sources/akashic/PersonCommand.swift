@@ -229,8 +229,14 @@ struct PersonCmd: ParsableCommand {
                 case "resolution-undecided": kind = "? undecided"
                 default: kind = "✓ confirmed"
                 }
-                let state = (v["state"] as? String) == "stale" ? "   （stale——配對已不可觀測）"
-                    : (v["state"] as? String) == "history" ? "   （查證歷史——配對已判定）" : ""
+                // 四值見 service 的 `verdictObservationState`（#761 起 applied 與 stale 分開：已套用是落實，不是失效）
+                let state: String
+                switch v["state"] as? String {
+                case "stale": state = "   （stale——配對已不可觀測）"
+                case "history": state = "   （查證歷史——配對已判定）"
+                case "applied": state = "   （已套用——作者位已歸戶）"
+                default: state = ""
+                }
                 // 同一配對可並存提名層與逐篇判定兩筆（#636）——逐篇判定要看得出來，否則兩行長得一模一樣
                 let judged = ProvenanceReference.verdictClass(rule: v["rule"] as? String) == .judged ? "〔逐篇判定〕" : ""
                 print("    \(kind)\(judged)  \((v["holder_kind"] as? String) ?? "?"):\((v["holder"] as? String) ?? "?") :: \((v["literal"] as? String) ?? "?")\(state)")   // display-safe-exempt: 見本函式 doc（值取自 service，已逐欄位消毒；kind/holder_kind 是封閉列舉）

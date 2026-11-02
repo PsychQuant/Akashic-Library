@@ -760,6 +760,26 @@ final class VenueAuthorizedWriteTests: XCTestCase {
         XCTAssertTrue(store.contradictoryVerdictIssues(in: try store.load()).isEmpty)
     }
 
+    /// #761：venue 檢視與 person 檢視同構——apply 把 literal 升格成這個 venue 的 key 之後，confirmed 判定是 applied
+    /// （判定落實），不是 stale；demote 退回 literal 之後，留下的 rejected 判定看得到 literal，是 observed。
+    func testVenuePayloadMarksAppliedConfirmedVerdictAsApplied() throws {
+        let store = LibraryStore(root: root)
+        var e = Entry(id: UUID(), citekey: "x2025", type: .periodicalArticle, title: "T")
+        e.venues = [.literal("Psychometrika")]
+        _ = try store.writeEntry(e)
+        _ = try service.resolveVenues(apply: ["x2025:0"])
+        XCTAssertEqual(try store.load().entries.first { $0.citekey == "x2025" }?.venues, [.key("some-journal")],
+                       "前提：apply 已把 venue 邊升格")
+        func states() throws -> [String] {
+            let obj = try JSONSerialization.jsonObject(with: Data(try service.venue(key: "some-journal").utf8)) as? [String: Any]
+            return ((obj?["verdicts"] as? [[String: Any]]) ?? [])
+                .filter { ($0["holder"] as? String) == "x2025" }.compactMap { $0["state"] as? String }
+        }
+        XCTAssertEqual(try states(), ["applied"])
+        _ = try service.committed(root).resolveVenues(apply: nil, demote: ["x2025:0"])
+        XCTAssertEqual(try states(), ["observed"], "demote 後只剩 rejected，literal 回到 venues 列")
+    }
+
     /// **from-venue 上同一 work 有兩個不同的 confirmed literal 時拒絕**（R8 verify 第 7／36 列，Codex；Claude 代裁 D23）：
     /// R8 用 `first(where:)` 取第一筆——同一 work 的兩條邊以不同 literal（`Psychometrika`／`PSYCHOMETRIKA`）歸到同一
     /// venue（兩次 apply，或 #553 合併把兩個攣生的 verdict 遷進同一 keeper）時，改指第二條邊仍取得第一筆的 literal，

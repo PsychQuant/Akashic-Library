@@ -780,6 +780,30 @@ final class VenueAuthorizedWriteTests: XCTestCase {
         XCTAssertEqual(try states(), ["observed"], "demote 後只剩 rejected，literal 回到 venues 列")
     }
 
+    /// #761 verify：venue 側的 stale 路徑。repoint 之後 work 的邊指向另一個 venue——原 venue 留下的否決判定
+    /// literal 已不在、邊也不是它：stale；新 venue 的確認判定：applied。
+    func testVenuePayloadAfterRepointIsStaleOnTheOldVenueAndAppliedOnTheNew() throws {
+        let store = LibraryStore(root: root)
+        var e = Entry(id: UUID(), citekey: "x2025", type: .periodicalArticle, title: "T")
+        e.venues = [.literal("Psychometrika")]
+        _ = try store.writeEntry(e)
+        _ = try service.resolveVenues(apply: ["x2025:0"])
+        _ = try service.addVenue(key: "other-journal", names: ["Other Journal"], type: "periodical", note: nil, issn: nil)
+        _ = try service.committed(root).resolveVenues(apply: nil, repoint: ["x2025:0:other-journal"])
+        XCTAssertEqual(try store.load().entries.first { $0.citekey == "x2025" }?.venues, [.key("other-journal")],
+                       "前提：repoint 已把邊改指")
+        func verdicts(_ key: String) throws -> [(String, String)] {
+            let obj = try JSONSerialization.jsonObject(with: Data(try service.venue(key: key).utf8)) as? [String: Any]
+            return ((obj?["verdicts"] as? [[String: Any]]) ?? [])
+                .filter { ($0["holder"] as? String) == "x2025" }
+                .map { (($0["kind"] as? String) ?? "?", ($0["state"] as? String) ?? "?") }
+        }
+        let old = try verdicts("some-journal"), new = try verdicts("other-journal")
+        XCTAssertEqual(old.map(\.1), ["stale"], "\(old)")
+        XCTAssertEqual(old.map(\.0), ["resolution-rejected"])
+        XCTAssertEqual(new.map(\.1), ["applied"], "\(new)")
+    }
+
     /// **from-venue 上同一 work 有兩個不同的 confirmed literal 時拒絕**（R8 verify 第 7／36 列，Codex；Claude 代裁 D23）：
     /// R8 用 `first(where:)` 取第一筆——同一 work 的兩條邊以不同 literal（`Psychometrika`／`PSYCHOMETRIKA`）歸到同一
     /// venue（兩次 apply，或 #553 合併把兩個攣生的 verdict 遷進同一 keeper）時，改指第二條邊仍取得第一筆的 literal，

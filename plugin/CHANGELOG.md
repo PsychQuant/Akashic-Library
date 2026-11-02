@@ -1,5 +1,13 @@
 # Changelog
 
+## #761 — 檢視面的 verdict `state` 多一個值 `applied`（2026-11-02；binary 尚未發版）
+
+細節在 `changelog/2026-11-02-verdict-applied-state-761.md`。
+
+- `akashic_person` 與 `akashic_venue` 回應裡每筆 verdict 的 `state`：已用 apply 套用的 confirmed 判定（literal 已不在、該列已是這個實體的 key）從 `stale` 改為 `applied`。`stale` 只留給 holder 不在、或那一列歸給了別人。
+- 只認得 `observed`／`stale`／`history` 的呼叫端會看到這個新值；工具說明本來就不列舉 `state` 的值，所以描述與預算不變。
+- CLI `akashic person` 對 `applied` 印「已套用——作者位已歸戶」，不認得的值照原字串印；`akashic venue` 原本就印原值。
+
 ## akashic-mcp 0.13.0（binary）、plugin 殼 0.13.7 → 0.13.8（2026-10-27）
 
 - binary 發 0.13.0：#742 的作者列替換腿（`update-entry --replace-authors`／MCP `replace_authors`）、替換記錄與 `group-members:`（store format 23）。`binary_version` 0.12.1 → 0.13.0，wrapper 會下載新版。

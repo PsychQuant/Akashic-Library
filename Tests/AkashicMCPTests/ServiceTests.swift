@@ -829,6 +829,41 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(byHolder["mine2020y"]?["state"] as? String, "stale", "否決判定不因這個人的 key 在場而變 applied")
     }
 
+    /// #761 verify：confirmed 判定的 holder 不在（rename 前、已刪）也是 stale——issue Expected 的第一個 stale 條件，
+    /// 既有測試只用 rejected 驗過它。
+    func testPersonPayloadMarksConfirmedVerdictWithMissingHolderAsStale() throws {
+        let store = LibraryStore(root: root)
+        var p = Person(key: "hsu-yung-fong", names: ["Hsu, Yung-Fong"])
+        _ = ResolutionLedger.appendIfAbsent(
+            ResolutionLedger.record(.confirmed, holderKind: .work, holder: "gone2000x",
+                                    literal: "Hsu, Y.", rule: ResolutionLedger.personRule,
+                                    statement: "s"), to: &p.references)
+        try store.writePerson(p)
+        XCTAssertEqual(try personVerdicts("hsu-yung-fong").first?["state"] as? String, "stale")
+    }
+
+    /// #761 verify：判定本身的真值表，釘住兩件呼叫端測試碰不到的事——literal 仍在時 observed 先於 applied
+    /// （同一列另一位已是這個實體的 key，這個 literal 仍待套用），以及只有 confirmed 會成為 applied。
+    func testVerdictObservationStateTruthTable() {
+        typealias K = ResolutionLedger.VerdictKind
+        let cases: [(K, Bool, Bool, String)] = [
+            (.confirmed, true, true, "observed"),    // 兩者都在：literal 還沒套用
+            (.confirmed, true, false, "observed"),
+            (.confirmed, false, true, "applied"),
+            (.confirmed, false, false, "stale"),     // holder 不在，或那一位歸給了別人
+            (.rejected, true, true, "observed"),
+            (.rejected, false, true, "stale"),       // 否決判定不因 key 在場而變 applied
+            (.rejected, false, false, "stale"),
+            (.undecided, true, false, "observed"),
+            (.undecided, false, true, "stale"),      // history 由呼叫端另外覆寫，不在本函式
+            (.undecided, false, false, "stale"),
+        ]
+        for (kind, literal, key, expected) in cases {
+            XCTAssertEqual(AkashicService.verdictObservationState(kind: kind, literalPresent: literal, ownKeyPresent: key),
+                           expected, "kind=\(kind.rawValue) literal=\(literal) key=\(key)")
+        }
+    }
+
     private func personVerdicts(_ key: String) throws -> [[String: Any]] {
         let obj = try json(try service.person(key: key, name: nil, library: nil)) as! [String: Any]
         return ((obj["person"] as? [String: Any])?["verdicts"] as? [[String: Any]]) ?? []

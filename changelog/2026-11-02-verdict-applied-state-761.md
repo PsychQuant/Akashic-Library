@@ -24,12 +24,19 @@ person 檢視（CLI `akashic person`、MCP `akashic_person`）與 venue 檢視�
 
 - 判定只有一份：`AkashicService.verdictObservationState`（新檔 `Sources/AkashicMCPKit/VerdictObservationState.swift`），person 與 venue
   兩處呼叫它，各自從自己的邊（`authors`／`venues`）算出 literal 在不在、這個實體的 key 在不在。
-- `observed` 的定義不動。沒選「把已套用併入 observed」：observed 是「literal 還看得到」，resolver 沉底段與 history 的判定都依這個定義。
-- CLI：`akashic person` 對 `applied` 印「（已套用——作者位已歸戶）」；`akashic venue` 原本就直接印 `[kind/state]`，不改。
-- MCP 工具說明不列 `state` 的值，`state` 也不是新鍵：描述預算不動。
+- `observed` 的定義不動。沒選「把已套用併入 observed」：observed 是「literal 還看得到」，把已歸戶也叫 observed 會讓一個值代表兩件事。
+  `history` 是另一回事：它看同一配對實際持有的判定，不看觀測（R2 verify 的裁決，`ResolutionVerdictStatesR2Tests` 釘住）。
+- literal 仍在時一律 observed，即使同一列另一位已是這個實體的 key：那個 literal 還沒套用。
+- CLI：`akashic person` 對 `applied` 印「（已套用——作者位已歸戶）」；不認得的值照原字串印出，不再印成空白（先前的 `default` 會讓它看起來和 observed 一樣）。
+  `akashic venue` 原本就直接印 `[kind/state]`，不改。
+- MCP 工具說明不列 `state` 的值，`state` 也不是新鍵：描述預算不動。只認 observed／stale／history 的呼叫端會看到一個新值，記在 `plugin/CHANGELOG.md`。
+- `changelog/2026-08-25-venue-read-surface.md` 寫的「8 條全是 stale 是正確的——判定已套用，literal 已升格成 key」自本變更起不再成立：
+  那 8 條現在是 applied。舊檔不改，以本檔為準。
 
-判斷「這個實體的 key 在不在」看的是整列，不看位置（verdict 不記 index）。同一個人也出現在同篇另一個位置、而這個 literal 已被移除時會算成 applied；
-這個形狀的實測筆數為 0，作者位被改歸給別人的 confirmed 判定要不要另立一值也一併留著（zero-instance）。
+判斷「這個實體的 key 在不在」看的是整列，不看位置（verdict 不記 index）。同一個實體在同一筆 work 佔兩個位置、其中一位之後被改歸給別人時，
+那一位的判定仍會讀成 applied。這個形狀的前提是同一個實體對同一筆 work 持有兩筆以上 confirmed；一個實際 store（2026-11-02 08:55 +0800，
+以 YAML 逐筆解析 4576 個 person 記錄、讀不到的檔 0）有 confirmed 的 (person, work) 共 6223 組，其中持有兩筆以上的為 0 組。
+逐位判定要 verdict 帶索引，屬資料模型的變更，另開 follow-up。
 
 ## 測試
 

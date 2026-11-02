@@ -235,7 +235,10 @@ struct PersonCmd: ParsableCommand {
                 case "stale": state = "   （stale——配對已不可觀測）"
                 case "history": state = "   （查證歷史——配對已判定）"
                 case "applied": state = "   （已套用——作者位已歸戶）"
-                default: state = ""
+                case "observed", nil: state = ""
+                // 不認得的值照原字串印（state 是 service 端封閉值域的字面量，不是 store 自由文字）——
+                // 先前的 `default: ""` 會讓拼錯或新增的值印成與 observed 一模一樣（#761 verify）
+                case let other?: state = "   （\(other)）"   // display-safe-exempt: 封閉值域字面量
                 }
                 // 同一配對可並存提名層與逐篇判定兩筆（#636）——逐篇判定要看得出來，否則兩行長得一模一樣
                 let judged = ProvenanceReference.verdictClass(rule: v["rule"] as? String) == .judged ? "〔逐篇判定〕" : ""

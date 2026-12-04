@@ -4,8 +4,8 @@
 
 ## 2. 兩個 SKILL.md 的入口
 
-- [ ] 2.1 `plugin/skills/akashic-bootstrap/SKILL.md`：第 2 步加一段，列出觸發條件、三個來源的順序、找到與沒找到的處置摘要並指到 1.1 那一節；第 4 步的乾跑清單加「正式版」與「沒找到」的列法。驗證：讀過 SKILL.md 的人不打開 work-sources.md 也知道何時要查、查哪三個、結果怎麼處置
-- [ ] 2.2 `plugin/skills/akashic-fetch-fulltext/SKILL.md`：第 1 步把 arXiv 預印本列為觸發、第 4 步結束碼 5 讀首頁看到 arXiv 戳記也觸發、第 5 步預印本檔的 note 寫版本號與查詢結果、第 7 步回報列出正式版查詢結果，都指到 1.1 那一節。驗證：同 2.1，並確認沒有改到 `references/publishers.md`
+- [x] 2.1 `plugin/skills/akashic-bootstrap/SKILL.md`：第 2 步加一段，列出觸發條件、三個來源的順序、找到與沒找到的處置摘要並指到 1.1 那一節；第 4 步的乾跑清單加「正式版」與「沒找到」的列法。驗證：讀過 SKILL.md 的人不打開 work-sources.md 也知道何時要查、查哪三個、結果怎麼處置
+- [x] 2.2 `plugin/skills/akashic-fetch-fulltext/SKILL.md`：第 1 步把 arXiv 預印本列為觸發、第 4 步結束碼 5 讀首頁看到 arXiv 戳記也觸發、第 5 步預印本檔的 note 寫版本號與查詢結果、第 7 步回報列出正式版查詢結果，都指到 1.1 那一節。驗證：同 2.1，並確認沒有改到 `references/publishers.md`
 
 ## 3. 版號與紀錄
 

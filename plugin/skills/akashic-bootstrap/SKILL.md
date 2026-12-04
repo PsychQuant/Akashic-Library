@@ -94,6 +94,14 @@ akashic_graph(focus: …, depth: …)     # 鄰域圖，person 節點會出現
 
 **Semantic Scholar 是另一條路**：有金鑰走金鑰，沒金鑰最後才用 safari-browser。先跑 `akashic s2 status --json`（MCP：`akashic_s2` 的 `endpoint: status`），**看 `keychain.present` 與 `keychain.readable`，不要只看結束碼**：都是 true → 用 `akashic_s2`，不得經 safari-browser 查 S2；`present` 為 false（keychain 明確說找不到）→ 先請使用者**自己**照 [`references/semantic-scholar.md`](references/semantic-scholar.md) 存金鑰，使用者不存或存不了才最後照 web-access.md、不帶金鑰查；`present` 為 true 但 `readable` 為 false（項目在，現在讀不到：鎖著、權限、內容壞或別的 keychain 錯誤）**不是沒有金鑰**——停下回報，請使用者看查詢子命令的錯誤訊息後自己處理（解鎖與重存都是使用者自己在 Terminal 的動作，登入密碼與金鑰不進對話、agent 不代跑），不要只再跑一次 add（項目已存在會回重複項目），**也不退到 safari-browser**；其他任何結果（`status` 結束碼 1 或 64、MCP 的「未知工具」或 `status` 回 `isError`、`BASE_URL` 生效時 `present`／`readable` 是 null）同樣停下回報（裝的 binary 可能比這份文字舊）；**查詢本身**回結束碼 3、1、64 時，重跑 `status --json` 再選路，不直接退到 safari-browser。鎖著與權限分不出來（同一個狀態碼）：先請使用者解鎖，解鎖後仍讀不到才查權限。它的回應是線索，不是寫入的依據。
 
+**work 是 arXiv 預印本時，要查它的正式發表版本**（#854；程序以 [`references/work-sources.md`](references/work-sources.md)〈arXiv 預印本：查正式發表的版本〉為準）：
+
+- **何時查**：條目的 `fields.eprinttype` 是 `arxiv`、某個 DOI 以 `10.48550/arXiv.` 開頭（不分大小寫）、來源網址在 `arxiv.org`、或取得的檔首頁有 arXiv 版本戳記（`fulltext take` 不回報這一項，由你讀首頁判斷），任一成立。
+- **依序查三個來源**，前一個給出候選就停：arXiv 摘要頁 `arxiv.org/abs/<編號>` 的期刊資訊與相關 DOI 兩欄（兩欄的樣子沒有量過）→ DataCite 上 `10.48550/arxiv.<編號>` 的 `relatedIdentifiers` 中 `IsVersionOf` 的 DOI（#844 量過）→ 前兩者都沒有時，Crossref `query.bibliographic` 以標題加第一作者、`filter=type:journal-article`。
+- **候選一律反向驗證**；正式版標題不到門檻、但第一作者與年份吻合的列為「待人工判定」，不寫入。各項拿什麼比什麼見那一節。
+- **找到時**：正式版建成（或對到）一筆 `periodical-article`，`fields.eprint`／`fields.eprinttype` 記 arXiv 編號與 `arxiv`；預印本也在 store 時以 `related` 相連，不合併、不刪；全文照 akashic-fetch-fulltext 取，手上的 arXiv 檔保留為另一份 source；回報兩個版本的頁數與補充資料的 DOI。
+- **沒找到時**：條目不動；回報寫「查過三個來源，沒有找到正式版」與查詢日期，不寫成「沒有正式版」。
+
 ### 3. 驗證：換路徑，不是換門檻
 
 **相似度高不等於是同一個東西。** 提高信心的方法不是把單一訊號的門檻拉高，而是再走一條**路徑不同**的檢核——路徑不同，錯誤才不會一致地重複。
@@ -168,6 +176,11 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
 ### 作者歸戶（1021 個作者槽）
   zeng2026ambient[3]  「Liu, Po-Chen」 → liu-po-chen（alias 完全命中）
   …
+
+### arXiv 預印本的正式版（2 筆查過）
+  lee2023preprint     → 10.xxxx/…  Journal of …, 12(3), 45–68  DataCite IsVersionOf；標題 0.95／期刊 —（無預印本端刊名）／年份 2023 vs 首次投稿 2021／journal-article
+                        新建 periodical-article，與 lee2023preprint 以 related 相連；頁數 24 vs 預印本 v1 65（證明在補充資料 10.xxxx/…）
+  chen2024arxiv       查過 arXiv 摘要頁、DataCite、Crossref 三個來源，沒有找到正式版（2026-12-04）——條目不動
 
 ### 待人工判定（3 筆）
   wei2025clinical     標題相似度僅 0.51，最佳候選是另一篇論文——未採用

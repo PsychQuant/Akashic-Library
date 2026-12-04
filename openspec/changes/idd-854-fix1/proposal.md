@@ -18,7 +18,7 @@
 ## Non-Goals
 
 - 不改 `akashic` CLI，不改 `publishers.md`。
-- 第 1 輪的 In-scope fix 各列（12–15、19–27）不在這一輪：這次 run 帶 review 旗標，只修 Blocking。
+- 第 1 輪的 In-scope fix 各列原則上不在這一輪（這次 run 帶 review 旗標，只修 Blocking）。例外是與 Blocking 同幾句的：列 12（Example 換掉 No executable check）、19（候選 DOI 先過形狀檢查）、21（放寬條款不適用）、23（戳記的樣子、預印本早幾年改成沒量過）、24（`rows=5` 寫明範圍）、26（讀回不分大小寫）、27（版本號取不到寫「版本未確認」）、20（補充資料的 DOI 從哪裡取）。列 13、14、15、22、25 的其餘部分沒有處理。
 - 不實跑驗收條件 1–3（#856）。
 
 ## Success Criteria

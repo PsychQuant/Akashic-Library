@@ -98,7 +98,7 @@ When a candidate passes, the published version SHALL be created as, or matched t
 
 ### Requirement: A lookup that finds nothing SHALL leave the work unchanged and say what was searched
 
-The lookup SHALL end in exactly one of these outcomes, and the report and any source note SHALL name it: found (a candidate passed); candidates that did not pass (each listed with its DOI, its source and the signals that failed, those meeting the human-judgement condition marked as such); searched and found nothing (all three sources were read and none gave a candidate); not finished (a step stopped: an abort signal, a daily cap, an unreadable page, or an arXiv identifier that failed the shape check); and not looked up by rule (the work is already a published version). Only the third outcome SHALL be reported as "searched these three sources and found no published version", with the search date, and no outcome SHALL be stated as "there is no published version". The work SHALL NOT be changed in the second to fifth outcomes. When an arXiv file is stored as a source in the same run, its note SHALL carry the outcome and the date.
+The lookup SHALL end in exactly one of these outcomes, and the report and any source note SHALL name it: found (a candidate passed); candidates that did not pass (each listed with its DOI, its source and the signals that failed, those meeting the human-judgement condition marked as such); searched and found nothing (all three sources were read and none gave a candidate); not finished (a step stopped: an abort signal, a daily cap, an unreadable page, or an arXiv identifier that failed the shape check); and not looked up by rule (the work is already a published version). Only the third outcome SHALL be reported as "searched these three sources and found no published version", with the search date, and no outcome SHALL be stated as "there is no published version". The work SHALL NOT be changed in the second to fifth outcomes. When an arXiv file is stored as a source in the same run, its note SHALL carry the outcome, including not looked up by rule, and the date.
 
 #### Scenario: A preprint with no journal version
 
@@ -117,7 +117,3 @@ The lookup SHALL end in exactly one of these outcomes, and the report and any so
 - **WHEN** an arXiv identifier fails the shape check
 - **THEN** the outcome is not finished and the report does not say three sources were searched
 
-## RENAMED Requirements
-
-- FROM: `### Requirement: A lookup that finds nothing SHALL leave the work unchanged and say what was searched`
-- TO: `### Requirement: A lookup SHALL end in one of five named outcomes`

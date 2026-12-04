@@ -116,7 +116,7 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
         let outcomes = SkillText.section(try procedure(), "### 結局")
         assertContains(outcomes, ["封閉列舉，只有這五種", "找到", "有候選但沒有通過", "查完沒有候選", "沒有查完", "依規則不查"], "程序的〈結局〉")
         let note = SkillText.section(try fetch(), "### 5. 存進 store")
-        assertContains(note, ["有候選但沒有通過", "沒有查完"], "fetch-fulltext 第 5 步的 note")
+        assertContains(note, ["有候選但沒有通過", "查完沒有候選", "沒有查完", "依規則不查", "查詢日期"], "fetch-fulltext 第 5 步的 note")
     }
 
     // spec-example: arxiv-published-version / An identifier that fails the shape check is not a search

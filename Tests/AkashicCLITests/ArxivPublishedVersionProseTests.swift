@@ -43,8 +43,48 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
     }
 
     // spec-example: arxiv-published-version / A stamp on an unconfirmed file does not drive the lookup
+    /// #854 第 2 輪 verify 列 4：戳記只判斷是不是預印本；戳記上的編號只有在檔已確認是這一篇時才用，
+    /// 觸發條件表、取號那一段與 fetch-fulltext 第 6 步三處說同一句。
     func testAStampOnAnUnconfirmedFileDoesNotDriveTheLookup() throws {
-        assertContains(try procedure(), ["查詢用的標題與第一作者一律取自條目", "被判為別篇的檔不查"], "程序的第四個觸發條件")
+        let procedure = try procedure()
+        let rule = "戳記上的編號只有在這份檔已確認是這一篇時才拿來查：讀過首頁、首頁標題與條目標題相符"
+        let triggerRow = try XCTUnwrap(SkillText.line(in: procedure, startingWith: "| 4 |"), "觸發條件表沒有第 4 列")
+        assertContains(triggerRow, [rule, "「沒有被判為別篇」不算確認", "被判為別篇的檔不查"], "觸發條件第 4 列")
+        let idParagraph = try XCTUnwrap(SkillText.paragraph(in: procedure, startingWith: "**取 arXiv 編號**"), "沒有〈取 arXiv 編號〉那一段")
+        assertContains(idParagraph, [rule], "取 arXiv 編號那一段")
+        XCTAssertFalse(procedure.contains("條件 4 只有在條目三者都沒有時才用首頁戳記上的編號"), "取號那一段還留著未經確認就用戳記編號的說法")
+        XCTAssertFalse(procedure.contains("查詢用的標題與第一作者一律取自條目"), "程序還說查詢的書目取自條目（改由第 0 步取自 DataCite）")
+        assertContains(SkillText.section(try fetch(), "### 6. 連結回記錄"), [rule], "fetch-fulltext 第 6 步")
+    }
+
+    // spec-example: arxiv-published-version / Step zero reads the preprint record from DataCite
+    func testStepZeroReadsThePreprintRecordFromDataCite() throws {
+        let stepZero = SkillText.section(try procedure(), "### 第 0 步：先取預印本自己的書目")
+        assertContains(stepZero, ["`titles[0].title`", "`creators[0]`", "`dates[]`", "之後的比對與 Crossref 查詢都用它", "取不到時屬於「沒有查完」"],
+                       "程序的第 0 步")
+        assertContains(SkillText.section(try fetch(), "### 1. 從 store 取書目"), ["第 0 步"], "fetch-fulltext 第 1 步")
+        assertContains(try bootstrap(), ["第 0 步"], "akashic-bootstrap/SKILL.md")
+    }
+
+    // spec-example: arxiv-published-version / Crossref results pass an entry condition before they count
+    func testCrossrefResultsPassAnEntryConditionBeforeTheyCount() throws {
+        let procedure = try procedure()
+        let row = try XCTUnwrap(SkillText.line(in: procedure, startingWith: "| 3 | Crossref"), "來源表沒有 Crossref 那一列")
+        assertContains(row, ["入門條件", "標題相似度 ≥ 0.92，或第一作者姓氏相同", "都不符的不算候選，只記筆數"], "來源表的 Crossref 列")
+        let outcome = try XCTUnwrap(SkillText.line(in: procedure, startingWith: "| 查完沒有候選 |"), "〈結局〉沒有「查完沒有候選」那一列")
+        assertContains(outcome, ["沒過入門條件"], "〈結局〉的「查完沒有候選」")
+        XCTAssertFalse(row.contains("候選是回傳的前 5 筆"), "Crossref 列還把回傳的每一筆都當候選")
+    }
+
+    // spec-example: arxiv-published-version / The found report and the published full text are in the spec
+    /// #854 第 2 輪 verify 列 3：修正輪改寫 spec 時拿掉了回報契約與全文那一句，文字還在而 spec 沒有。
+    func testTheFoundReportAndThePublishedFullTextAreInTheSpec() throws {
+        let spec = try file("openspec/specs/arxiv-published-version/spec.md")
+        for needle in ["page counts of both versions", "supplementary-material DOI", "SHALL be obtained through akashic-fetch-fulltext",
+                       "#### Scenario: A published version does not trigger the lookup again"] {
+            XCTAssertTrue(spec.contains(needle), "spec 缺：\(needle)")
+        }
+        assertContains(SkillText.section(try procedure(), "### 找到時"), ["兩個版本的頁數", "補充資料的 DOI", "正式版的全文照 `akashic-fetch-fulltext` 取"], "程序〈找到時〉")
     }
 
     // spec-example: arxiv-published-version / Fetch-fulltext looks up at step one even without a DOI
@@ -91,36 +131,43 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
 
     // spec-example: arxiv-published-version / The first author is compared on every candidate
     func testTheFirstAuthorIsComparedOnEveryCandidate() throws {
-        assertContains(try procedure(), ["| 第一作者 |"], "程序的反向驗證表")
+        let procedure = try procedure()
+        let row = try XCTUnwrap(SkillText.line(in: procedure, startingWith: "| 第一作者 |"), "反向驗證表沒有第一作者一列")
+        assertContains(row, ["每一個候選都要過這一列"], "反向驗證表的第一作者列")
+        assertContains(procedure, ["五項全過才算驗證通過"], "反向驗證的通過條件")
     }
 
     // spec-example: arxiv-published-version / The year baseline comes from DataCite
     func testTheYearBaselineComesFromDataCite() throws {
-        assertContains(try procedure(), ["年份需要首次投稿日時一律讀 DataCite", "沒有這筆紀錄時年份不算通過"], "程序的年份那一列")
+        let row = try XCTUnwrap(SkillText.line(in: try procedure(), startingWith: "| 年份 |"), "反向驗證表沒有年份一列")
+        assertContains(row, ["首次投稿", "第 0 步", "沒有這筆紀錄時年份不算通過"], "程序的年份那一列")
     }
 
     // spec-example: arxiv-published-version / New published-version works wait for the dry run
     func testNewPublishedVersionWorksWaitForTheDryRun() throws {
-        assertContains(try procedure(), ["來源 3 的候選一律是挑出來的", "不寫進預印本條目"], "程序的乾跑分類")
+        assertContains(try procedure(), ["來源 3 的候選一律是挑出來的", "以標題與年份對到的既有條目", "不寫進預印本條目"], "程序的乾跑分類")
         assertContains(SkillText.section(try fetch(), "### 1. 從 store 取書目"), ["批次中不建條目"], "fetch-fulltext 第 1 步")
         XCTAssertFalse(try fetch().contains("找到時正式版另建（或對到）一筆、取它的全文"), "fetch-fulltext 還在批次中途建條目")
     }
 
     // spec-example: arxiv-published-version / The arXiv file is stored only after confirmation
     func testTheArxivFileIsStoredOnlyAfterConfirmation() throws {
-        assertContains(try procedure(), ["第 6 步確認通過才存"], "程序的正式版排除那一段")
+        let exclusion = try XCTUnwrap(SkillText.paragraph(in: try procedure(), startingWith: "**條目本身已是正式版時不查**"), "沒有正式版排除那一段")
+        assertContains(exclusion, ["第 6 步確認通過才存"], "程序的正式版排除那一段")
     }
 
     // spec-example: arxiv-published-version / Five closed outcomes
     func testFiveClosedOutcomes() throws {
         let outcomes = SkillText.section(try procedure(), "### 結局")
-        assertContains(outcomes, ["封閉列舉，只有這五種", "找到", "有候選但沒有通過", "查完沒有候選", "沒有查完", "依規則不查"], "程序的〈結局〉")
+        assertContains(outcomes, ["封閉列舉，只有這五種", "| 找到 |", "| 有候選但沒有通過 |", "| 查完沒有候選 |", "| 沒有查完 |", "| 依規則不查 |"], "程序的〈結局〉")
+        let report = try XCTUnwrap(SkillText.line(in: SkillText.section(try fetch(), "### 7. 回報"), containing: "正式版查詢結局"), "fetch-fulltext 第 7 步沒有列結局")
+        assertContains(report, ["依規則不查"], "fetch-fulltext 第 7 步")
         let note = SkillText.section(try fetch(), "### 5. 存進 store")
         assertContains(note, ["有候選但沒有通過", "查完沒有候選", "沒有查完", "依規則不查", "查詢日期"], "fetch-fulltext 第 5 步的 note")
     }
 
     // spec-example: arxiv-published-version / An identifier that fails the shape check is not a search
     func testAnIdentifierThatFailsTheShapeCheckIsNotASearch() throws {
-        assertContains(try procedure(), ["形狀不合的屬於「沒有查完」"], "程序的取號")
+        assertContains(try procedure(), ["形狀不合的屬於「沒有查完」", "不寫成查過三個來源"], "程序的取號")
     }
 }

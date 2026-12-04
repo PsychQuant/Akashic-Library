@@ -54,16 +54,18 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
         assertContains(idParagraph, [rule], "取 arXiv 編號那一段")
         XCTAssertFalse(procedure.contains("條件 4 只有在條目三者都沒有時才用首頁戳記上的編號"), "取號那一段還留著未經確認就用戳記編號的說法")
         XCTAssertFalse(procedure.contains("查詢用的標題與第一作者一律取自條目"), "程序還說查詢的書目取自條目（改由第 0 步取自 DataCite）")
-        assertContains(SkillText.section(try fetch(), "### 6. 連結回記錄"), [rule], "fetch-fulltext 第 6 步")
+        assertContains(SkillText.section(try fetch(), "### 6. 連結回記錄"), [rule, "「沒有被判為別篇」不算確認，確認不了時結局是「沒有查完」"], "fetch-fulltext 第 6 步")
     }
 
     // spec-example: arxiv-published-version / Step zero reads the preprint record from DataCite
     func testStepZeroReadsThePreprintRecordFromDataCite() throws {
         let stepZero = SkillText.section(try procedure(), "### 第 0 步：先取預印本自己的書目")
-        assertContains(stepZero, ["`titles[0].title`", "`creators[0]`", "`dates[]`", "之後的比對與 Crossref 查詢都用它", "取不到時屬於「沒有查完」"],
+        assertContains(stepZero, ["`titles[0].title`", "`creators[0]`", "`dates[]`", "之後的比對與 Crossref 查詢都用它", "取不到時屬於「沒有查完」",
+                                  "同一個回應裡的 `relatedIdentifiers` 就是來源 2", "條目自己有標題而與 DataCite 的標題相似度不到 0.92"],
                        "程序的第 0 步")
-        assertContains(SkillText.section(try fetch(), "### 1. 從 store 取書目"), ["第 0 步"], "fetch-fulltext 第 1 步")
-        assertContains(try bootstrap(), ["第 0 步"], "akashic-bootstrap/SKILL.md")
+        assertContains(SkillText.section(try fetch(), "### 1. 從 store 取書目"), ["第 0 步從 DataCite 取預印本自己的標題、第一作者與首次投稿日"], "fetch-fulltext 第 1 步")
+        let bootstrapLine = try XCTUnwrap(SkillText.line(in: try bootstrap(), startingWith: "- **第 0 步**"), "akashic-bootstrap/SKILL.md 沒有第 0 步那一項")
+        assertContains(bootstrapLine, ["之後的比對與 Crossref 查詢都用它", "沒有查完"], "akashic-bootstrap 的第 0 步")
     }
 
     // spec-example: arxiv-published-version / Crossref results pass an entry condition before they count
@@ -145,7 +147,9 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
 
     // spec-example: arxiv-published-version / New published-version works wait for the dry run
     func testNewPublishedVersionWorksWaitForTheDryRun() throws {
-        assertContains(try procedure(), ["來源 3 的候選一律是挑出來的", "以標題與年份對到的既有條目", "不寫進預印本條目"], "程序的乾跑分類")
+        let picked = try XCTUnwrap(SkillText.line(in: try procedure(), startingWith: "- **挑出來的**"), "〈乾跑的分類〉沒有「挑出來的」那一條")
+        assertContains(picked, ["新建正式版條目", "以標題與年份對到的既有條目", "來源 3 的候選一律是挑出來的"], "乾跑分類的「挑出來的」")
+        assertContains(SkillText.section(try procedure(), "### 找到時"), ["不寫進預印本條目"], "程序的乾跑分類")
         assertContains(SkillText.section(try fetch(), "### 1. 從 store 取書目"), ["批次中不建條目"], "fetch-fulltext 第 1 步")
         XCTAssertFalse(try fetch().contains("找到時正式版另建（或對到）一筆、取它的全文"), "fetch-fulltext 還在批次中途建條目")
     }
@@ -168,6 +172,7 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
 
     // spec-example: arxiv-published-version / An identifier that fails the shape check is not a search
     func testAnIdentifierThatFailsTheShapeCheckIsNotASearch() throws {
-        assertContains(try procedure(), ["形狀不合的屬於「沒有查完」", "不寫成查過三個來源"], "程序的取號")
+        let shape = try XCTUnwrap(SkillText.paragraph(in: try procedure(), startingWith: "編號插進網址之前"), "沒有形狀檢查那一段")
+        assertContains(shape, ["形狀不合的屬於「沒有查完」", "不寫成查過三個來源"], "程序的取號")
     }
 }

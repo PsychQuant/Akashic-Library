@@ -8,6 +8,7 @@
 - `akashic-bootstrap/SKILL.md` 第 2 步加入口與摘要、第 4 步的乾跑清單加列法；`akashic-fetch-fulltext/SKILL.md` 第 1 步就查（沒有 DOI 的條目也查）、批次中不建條目、第 5 步的 note 寫結局、第 6 步讀首頁看到 arXiv 戳記時的處置、第 7 步回報結局。條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查。
 - `web-access.md`〈插值前先驗形狀〉加 arXiv 編號一列。
 - 新測試 `Tests/AkashicCLITests/ArxivPublishedVersionProseTests.swift` 釘住 spec `arxiv-published-version` 每個 Example 要求的文字。
+- verify 第 2 輪之後（使用者決定再修一輪）：新增第 0 步（先從 DataCite 取預印本自己的書目）、Crossref 的回傳要過入門條件才算候選、戳記上的編號只在檔已確認是這一篇時才用，spec 補回回報兩版頁數與補充資料 DOI 的條文與一個情境。
 - **沒有改的**：`references/publishers.md`（arXiv 的 `fetch` 實測是 #852）；`fulltext take` 不認 arXiv 戳記（#855）。整個程序還沒有實跑過一筆（#856）。
 
 ## #791 — SessionStart 檢查的探測暫存檔（2026-11-16）：plugin 殼 0.13.20 → 0.13.21

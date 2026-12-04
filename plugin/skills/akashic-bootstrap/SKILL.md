@@ -96,8 +96,9 @@ akashic_graph(focus: …, depth: …)     # 鄰域圖，person 節點會出現
 
 **work 是 arXiv 預印本時，要查它的正式發表版本**（#854；程序以 [`references/work-sources.md`](references/work-sources.md)〈arXiv 預印本：查正式發表的版本〉為準）：
 
-- **何時查**：條目的 `fields.eprinttype` 是 `arxiv`、某個 DOI 以 `10.48550/arXiv.` 開頭（不分大小寫）、來源網址在 `arxiv.org`、或 `take` 結束碼 5 之後讀首頁時看到 arXiv 版本戳記（`fulltext take` 不回報這一項，由你讀首頁判斷；戳記只說明檔是預印本，查詢的標題與第一作者取自條目），任一成立。條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查。
-- **依序查三個來源**：arXiv 摘要頁 `arxiv.org/abs/<編號>` 的期刊資訊與相關 DOI 兩欄（兩欄的樣子沒有量過）→ DataCite 上 `10.48550/arxiv.<編號>` 的 `relatedIdentifiers` 中 `IsVersionOf` 或 `IsPreviousVersionOf` 的 DOI（前者 #844 量過，後者沒有）→ 只在來源 1、2 都沒有給出任何候選時，Crossref `query.bibliographic` 以標題加第一作者、`filter=type:journal-article`、前 5 筆。候選通過反向驗證就停；來源 1、2 有候選但都沒通過時不查 Crossref，列出那些候選。
+- **何時查**：條目的 `fields.eprinttype` 是 `arxiv`、某個 DOI 以 `10.48550/arXiv.` 開頭（不分大小寫）、來源網址在 `arxiv.org`、或 `take` 結束碼 5 之後讀首頁時看到 arXiv 版本戳記（`fulltext take` 不回報這一項，由你讀首頁判斷；戳記只說明檔是預印本，戳記上的編號只有在檔已確認是這一篇——讀過首頁、首頁標題與條目標題相符——時才拿來查，確認不了時結局是「沒有查完」），任一成立。條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查。
+- **第 0 步**：先從 DataCite（`10.48550/arxiv.<編號>`）取預印本自己的標題、第一作者與首次投稿日，之後的比對與 Crossref 查詢都用它；取不到時結局是「沒有查完」。
+- **依序查三個來源**：arXiv 摘要頁 `arxiv.org/abs/<編號>` 的期刊資訊與相關 DOI 兩欄（兩欄的樣子沒有量過）→ DataCite 上 `10.48550/arxiv.<編號>` 的 `relatedIdentifiers` 中 `IsVersionOf` 或 `IsPreviousVersionOf` 的 DOI（前者 #844 量過，後者沒有）→ 只在來源 1、2 都沒有給出任何候選時，Crossref `query.bibliographic` 以標題加第一作者、`filter=type:journal-article`、前 5 筆；回傳的記錄要過入門條件（標題相似度 ≥ 0.92，或第一作者姓氏相同）才算候選。候選通過反向驗證就停；來源 1、2 有候選但都沒通過時不查 Crossref，列出那些候選。
 - **候選一律反向驗證**：標題、第一作者、期刊、年份、type 五項；正式版標題不到門檻、但第一作者與年份兩項都過的列為「待人工判定」，不寫入。各項拿什麼比什麼見那一節。
 - **找到時**：正式版建成（或以 DOI、標題與年份對到）一筆 `periodical-article`，`fields.eprint`／`fields.eprinttype` 記 arXiv 編號與 `arxiv`；預印本也在 store 時以 `related` 相連，不合併、不刪，正式版的欄位不寫進預印本條目。只有「來源 1、2 的候選以 DOI 對到既有正式版、補卷期頁與 eprint 欄位」可以直接寫；新建、以標題對到的、來源 3 的候選都先給使用者看乾跑。
 - **結局**是封閉的五種：找到、有候選但沒有通過、查完沒有候選、沒有查完、依規則不查。只有「查完沒有候選」寫「查過三個來源，沒有找到正式版」與查詢日期；不寫成「沒有正式版」。
@@ -180,9 +181,10 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
 ### arXiv 預印本的正式版（3 筆查過）
   lee2023preprint     找到 → 10.xxxx/…  Journal of …, 12(3), 45–68  DataCite IsVersionOf
                         標題 0.95／第一作者 Lee＝Lee／期刊 —（無預印本端刊名）／年份 2023 vs 首次投稿 2021（DataCite）／journal-article
-                        新建 periodical-article（挑出來的），與 lee2023preprint 以 related 相連；頁數 24 vs 預印本 v1 65（證明在補充資料 10.xxxx/…）
+                        新建 periodical-article（挑出來的），與 lee2023preprint 以 related 相連；正式版頁碼 45–68（Crossref `page`），補充資料 10.xxxx/…（Crossref 記錄）；手上沒有檔，兩版頁數未比
   wang2022arxiv       有候選但沒有通過 → 10.yyyy/…（摘要頁的相關 DOI）標題 0.71，第一作者與年份過——待人工判定；沒查 Crossref
-  chen2024arxiv       查完沒有候選：查過 arXiv 摘要頁、DataCite、Crossref 三個來源，沒有找到正式版（2026-12-04）——條目不動
+  chen2024arxiv       查完沒有候選：摘要頁與 DataCite 沒有候選；Crossref 回傳 5 筆，都沒過入門條件（標題 < 0.92、第一作者不同）
+                        查過 arXiv 摘要頁、DataCite、Crossref 三個來源，沒有找到正式版（2026-12-04）——條目不動
 
 ### 待人工判定（3 筆）
   wei2025clinical     標題相似度僅 0.51，最佳候選是另一篇論文——未採用

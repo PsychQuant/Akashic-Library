@@ -5,8 +5,9 @@
 ## 改了什麼（現況）
 
 - **完整程序只寫一份**：`plugin/skills/akashic-bootstrap/references/work-sources.md`〈arXiv 預印本：查正式發表的版本〉。兩個 SKILL.md 寫觸發條件、來源順序與處置摘要，指到那一節。
-- **觸發條件**（封閉列舉，四個）：`fields.eprinttype` 是 `arxiv`；DOI 以 `10.48550/arXiv.` 開頭；來源網址在 `arxiv.org`；`take` 結束碼 5 之後讀首頁時看到 arXiv 版本戳記。第四個由 Claude 讀首頁判斷，因為 `take` 不回報它（#855）；戳記只說明檔是預印本，查詢的標題與第一作者取自條目，被判為別篇的檔不查。條目本身已是正式版時不查。
-- **三個來源的順序**：arXiv 摘要頁 → DataCite 的 `IsVersionOf`／`IsPreviousVersionOf`（後者沒有量過）→ 只在前兩者都沒有給出任何候選時查 Crossref（issue Expected 1.3）。不打 `export.arxiv.org` 的 API（#844）。
+- **觸發條件**（封閉列舉，四個）：`fields.eprinttype` 是 `arxiv`；DOI 以 `10.48550/arXiv.` 開頭；來源網址在 `arxiv.org`；`take` 結束碼 5 之後讀首頁時看到 arXiv 版本戳記。第四個由 Claude 讀首頁判斷，因為 `take` 不回報它（#855）；戳記只說明檔是預印本，戳記上的編號只有在檔已確認是這一篇（讀過首頁、首頁標題與條目標題相符）時才拿來查，被判為別篇的檔不查。條目本身已是正式版時不查。
+- **第 0 步**：先從 DataCite 取預印本自己的標題、第一作者與首次投稿日，之後的比對與 Crossref 查詢都用它，所以只有 arXiv 編號、沒有作者的條目也查得了；取不到時結局是「沒有查完」。
+- **三個來源的順序**：arXiv 摘要頁 → DataCite 的 `IsVersionOf`／`IsPreviousVersionOf`（後者沒有量過）→ 只在前兩者都沒有給出任何候選時查 Crossref（issue Expected 1.3），回傳的記錄要過入門條件（標題相似度 ≥ 0.92 或第一作者姓氏相同）才算候選。不打 `export.arxiv.org` 的 API（#844）。
 - **反向驗證**：標題、第一作者、期刊、年份、type 五項；沒有摘要頁期刊資訊時期刊只要求不空、年份基準取自 DataCite 的首次投稿日（沒有就不算通過）；標題不到門檻但第一作者與年份都過的列為「待人工判定」。
 - **乾跑分類**：只有來源 1、2 的候選以 DOI 對到既有正式版、補卷期頁與 eprint 欄位可以直接寫；新建、以標題對到、來源 3 的候選都先給使用者看。不寫進預印本條目。
 - **結局**（封閉列舉，五種）：找到、有候選但沒有通過、查完沒有候選、沒有查完、依規則不查。只有「查完沒有候選」能寫「查過三個來源」。
@@ -35,6 +36,10 @@
 ## verify 第 1 輪之後（`idd-854-fix1`）
 
 修 11 項 Blocking（停止規則照 issue Expected 1.3、五種結局、fetch-fulltext 第 1 步就查與批次中不建條目、比第一作者、年份基準、首頁戳記只判斷預印本、arXiv 檔通過確認才存、補欄位的分類、取號與形狀不合、`IsPreviousVersionOf`）。順帶改了同幾句裡的 In-scope 列：候選 DOI 先過形狀檢查、讀回不分大小寫、`rows=5` 寫明範圍、放寬條款不適用、版本號取不到寫「版本未確認」、戳記的樣子與「預印本比正式版早幾年」改成沒有量過、補充資料的 DOI 從哪裡取。spec 五條的 `No executable check` 換成 Example 與測試（列 12）。
+
+## verify 第 2 輪之後（`idd-854-fix2`）
+
+使用者 2026-12-04 看過第 2 輪 verify 後決定照四點再修一輪（#854 的 decision 留言）：Crossref 的回傳要過入門條件才算候選，「查完沒有候選」因此走得到；新增第 0 步，從 DataCite 取預印本自己的書目；spec 補回回報兩版頁數、補充資料 DOI、正式版全文經 fetch-fulltext 取，以及情境〈A published version does not trigger the lookup again〉；戳記上的編號只在檔已確認是這一篇時才用。順帶修了第 2 輪的三個 In-scope 列：幾支測試只釘了 Example 的一半（列 9）、fetch-fulltext 第 7 步漏列「依規則不查」（列 12）、bootstrap 範例寫了手上沒有的頁數（列 15）。
 
 ## 驗證
 

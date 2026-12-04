@@ -9,6 +9,7 @@
 - `web-access.md`〈插值前先驗形狀〉加 arXiv 編號一列。
 - 新測試 `Tests/AkashicCLITests/ArxivPublishedVersionProseTests.swift` 釘住 spec `arxiv-published-version` 每個 Example 要求的文字。
 - verify 第 2 輪之後（使用者決定再修一輪）：新增第 0 步（先從 DataCite 取預印本自己的書目）、Crossref 的回傳要過入門條件才算候選、戳記上的編號只在檔已確認是這一篇時才用，spec 補回回報兩版頁數與補充資料 DOI 的條文與一個情境。
+- verify 第 3 輪之後（使用者決定再修一輪後開 PR）：兩版頁數在取正式版全文的那一批以 `akashic fulltext text` 比、補充資料 DOI 找到時就列；第 0 步的標題比對改成「待人工判定」不擋查詢；第一位作者沒有姓時第 0 步算取不到；取檔後才出現的 arXiv 訊號在存檔前補查。
 - **沒有改的**：`references/publishers.md`（arXiv 的 `fetch` 實測是 #852）；`fulltext take` 不認 arXiv 戳記（#855）。整個程序還沒有實跑過一筆（#856）。
 
 ## #791 — SessionStart 檢查的探測暫存檔（2026-11-16）：plugin 殼 0.13.20 → 0.13.21

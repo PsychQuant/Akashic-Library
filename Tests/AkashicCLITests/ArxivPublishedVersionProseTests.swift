@@ -85,6 +85,10 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
                        "fetch-fulltext 的補查")
         let idParagraph = try XCTUnwrap(SkillText.paragraph(in: try procedure(), startingWith: "**取 arXiv 編號**"), "沒有〈取 arXiv 編號〉那一段")
         assertContains(idParagraph, ["四處都取不到編號時也屬於「沒有查完」"], "取 arXiv 編號那一段")
+        let notFinished = try XCTUnwrap(SkillText.line(in: try procedure(), startingWith: "| 沒有查完 |"), "〈結局〉沒有「沒有查完」那一列")
+        assertContains(notFinished, ["四處都取不到 arXiv 編號"], "〈結局〉的「沒有查完」")
+        let when = try XCTUnwrap(SkillText.line(in: try bootstrap(), startingWith: "- **何時查**"), "akashic-bootstrap/SKILL.md 沒有何時查那一項")
+        assertContains(when, ["條目沒有 arXiv 編號時，戳記上的編號只有在"], "akashic-bootstrap 的何時查")
     }
 
     // spec-example: arxiv-published-version / Step zero reads the preprint record from DataCite
@@ -117,7 +121,11 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
         let mismatch = try XCTUnwrap(SkillText.paragraph(in: stepZero, startingWith: "**條目自己的標題與 DataCite 的標題對不上時不停下**"), "第 0 步沒有標題對不上那一段")
         assertContains(mismatch, ["照〈判定門檻〉正規化", "照常查三個來源", "待人工判定：條目標題與 DataCite 標題不一致", "印出兩個標題", "不直接寫"], "第 0 步的標題比對")
         let bootstrapLine = try XCTUnwrap(SkillText.line(in: try bootstrap(), startingWith: "- **先取預印本自己的書目**"), "akashic-bootstrap/SKILL.md 沒有預印本書目那一項")
-        assertContains(bootstrapLine, ["照常查", "待人工判定", "兩個標題"], "akashic-bootstrap 的預印本書目")
+        assertContains(bootstrapLine, ["照常查", "待人工判定", "兩個標題", "不直接寫"], "akashic-bootstrap 的預印本書目")
+        let picked = try XCTUnwrap(SkillText.line(in: try procedure(), startingWith: "- **查出來的**"), "〈乾跑的分類〉沒有「查出來的」那一條")
+        assertContains(picked, ["第 0 步標了「待人工判定：條目標題與 DataCite 標題不一致」的條目不在此列"], "乾跑分類的「查出來的」")
+        let step7 = try XCTUnwrap(SkillText.line(in: SkillText.section(try fetch(), "### 7. 回報"), containing: "正式版查詢結局"), "fetch-fulltext 第 7 步沒有列結局")
+        assertContains(step7, ["印出兩個標題"], "fetch-fulltext 第 7 步")
     }
 
     // spec-example: arxiv-published-version / Both skills name the step by its section title
@@ -129,6 +137,8 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
             XCTAssertFalse(fetch.contains(retired), "fetch-fulltext 還單寫「第 0 步」：\(retired)")
         }
         assertContains(SkillText.section(fetch, "### 6. 連結回記錄"), ["work-sources.md〈第 0 步：先取預印本自己的書目〉"], "fetch-fulltext 第 6 步")
+        let bootstrapLine = try XCTUnwrap(SkillText.line(in: try bootstrap(), startingWith: "- **先取預印本自己的書目**"), "akashic-bootstrap/SKILL.md 沒有預印本書目那一項")
+        assertContains(bootstrapLine, ["（work-sources.md〈第 0 步：先取預印本自己的書目〉）"], "akashic-bootstrap 的預印本書目")
     }
 
     // spec-example: arxiv-published-version / Crossref results pass an entry condition before they count
@@ -159,7 +169,7 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
     func testTwoVersionPageCountsComeFromThePublishedVersionBatch() throws {
         let report = try XCTUnwrap(SkillText.line(in: SkillText.section(try procedure(), "### 找到時"), startingWith: "4. **回報**"), "〈找到時〉沒有第 4 點")
         assertContains(report, ["補充資料的 DOI 在找到時就從 Crossref 記錄的欄位取", "不等檔", "取正式版全文的那一批", "`related`",
-                                "`akashic fulltext text`", "`pageCount`", "差在哪裡沒有看"], "〈找到時〉第 4 點")
+                                "`akashic fulltext text --citekey", "`pageCount`", "差在哪裡沒有看"], "〈找到時〉第 4 點")
         let step7 = try XCTUnwrap(SkillText.line(in: SkillText.section(try fetch(), "### 7. 回報"), containing: "正式版查詢結局"), "fetch-fulltext 第 7 步沒有列結局")
         assertContains(step7, ["補充資料的 DOI（取自 Crossref 記錄，不等檔）", "兩份的頁數（work-sources.md〈找到時〉第 4 點）"], "fetch-fulltext 第 7 步")
         XCTAssertFalse(step7.contains("手上有兩份檔時寫兩個版本的頁數與補充資料的 DOI"), "第 7 步還把補充資料 DOI 綁在兩份檔都在手")
@@ -174,7 +184,7 @@ final class ArxivPublishedVersionProseTests: XCTestCase {
         let req2 = try XCTUnwrap(SkillText.paragraph(in: spec, startingWith: "The lookup SHALL take candidates"), "spec Req 2 沒有寫成候選的採用順序")
         assertContains(req2, ["(1) the arXiv abstract page"], "spec Req 2")
         let req6 = try XCTUnwrap(SkillText.paragraph(in: spec, startingWith: "Before reading the three sources"), "spec 沒有 Req 6 的本文")
-        assertContains(req6, ["the Crossref search, the entry condition and the reverse verification SHALL use this record", "returned DOI"], "spec Req 6")
+        assertContains(req6, ["The Crossref search, the entry condition and the reverse verification SHALL use this record", "returned DOI"], "spec Req 6")
         XCTAssertFalse(req6.contains("Every comparison and the Crossref search SHALL use this record"), "spec Req 6 的比對範圍還比程序寬")
     }
 

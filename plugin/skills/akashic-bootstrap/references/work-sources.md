@@ -180,58 +180,75 @@ https://api.crossref.org/works?query.bibliographic=<標題>+<期刊名>&rows=5
 | 1 | 條目的 `fields.eprinttype` 是 `arxiv` | 不分大小寫 |
 | 2 | 條目的某個 DOI 以 `10.48550/arXiv.` 開頭 | 不分大小寫（DOI 本來就不分大小寫；#844 的請求用小寫 `arxiv`） |
 | 3 | 條目或檔的來源網址在 `arxiv.org` | 主機是 `arxiv.org` 或它的子網域；只看主機，不看路徑 |
-| 4 | `take` 結束碼 5 之後讀首頁時，首頁有 arXiv 的版本戳記 | **`fulltext take` 不回報這個訊號**（2026-12-04 查過，它的驗證程式沒有 arXiv 的判斷；#852 那一篇 arXiv 作者稿的 verify JSON `flags` 是空的；要它回報是 #855）。所以只在 Claude 本來就讀首頁的時候判斷：`take` 結束碼 5 之後用 Read 讀 `*.unverified.pdf` 的首頁（`akashic-fetch-fulltext` 第 4 步的表、第 6 步〈Claude 讀首頁確認〉），看到首頁邊上的 arXiv 編號與版本號那一行就算成立。**結束碼 0 的檔流程不讀首頁，不在這一條的範圍**：那時是不是預印本沒有人看，等 #855 |
+| 4 | `take` 結束碼 5 之後讀首頁時，首頁有 arXiv 的版本戳記 | **`fulltext take` 不回報這個訊號**（2026-12-04 查過，它的驗證程式沒有 arXiv 的判斷；#852 那一篇 arXiv 作者稿的 verify JSON `flags` 是空的；要它回報是 #855）。所以只在 Claude 本來就讀首頁的時候判斷：`take` 結束碼 5 之後用 Read 讀 `*.unverified.pdf` 的首頁（`akashic-fetch-fulltext` 第 4 步的表、第 6 步〈Claude 讀首頁確認〉）。戳記長什麼樣沒有量過；沒看到戳記不代表不是預印本。**結束碼 0 的檔流程不讀首頁，不在這一條的範圍**：那時是不是預印本沒有人看，等 #855。戳記只用來判斷「這份檔是預印本」：查詢用的標題與第一作者一律取自條目；verify JSON 的 `flags` 有 `supplement`、`doi_state` 是 `metadata-mismatch` 或 `page-mismatch`、或首頁標題不是條目標題時，被判為別篇的檔不查 |
 
-**條目本身已是正式版時不查**：條目的 type 是 `periodical-article`、而且有一個不以 `10.48550/` 開頭的 DOI，它就是正式版——條件 1 對它不成立（照本節建的正式版也帶 `fields.eprinttype: arxiv`，不排除的話取它的全文時會再查一次）。這時手上的檔若是 arXiv 預印本（條件 3、4，例如 #852 那一篇：條目是期刊版、arXiv 上的是作者稿），不查正式版，只照下面〈找到時〉第 3 點把檔存成另一份 source、note 寫預印本與版本號。
+**條目本身已是正式版時不查**：條目的 type 是 `periodical-article`、而且有一個不以 `10.48550/` 開頭的 DOI，它就是正式版，四個條件都不再適用（照本節建的正式版也帶 `fields.eprinttype: arxiv`，不排除的話取它的全文時會再查一次），結局是〈結局〉的「依規則不查」。這時手上的檔若是 arXiv 預印本（條件 3、4，例如 #852 那一篇：條目是期刊版、arXiv 上的是作者稿），不查正式版；那份檔**第 6 步確認通過才存**成另一份 source、note 寫預印本與版本號，確認不了就照「取不到（驗證不過）」處理——#852 那一篇就確認不了（作者稿上沒有期刊的 DOI 與卷期，第 2 條不成立），是使用者指定之後才連上的。
 
-arXiv 編號（下面寫成 `<編號>`）從觸發的那個訊號取：DOI 去掉 `10.48550/arXiv.` 前綴、網址 `/abs/` 或 `/pdf/` 後面那一段（去掉版本號 `v<數字>`）、`fields.eprint`、或首頁戳記上的編號。編號插進網址之前照 [web-access.md](web-access.md)〈插值前先驗形狀〉的 arXiv 編號一列（新式 `2301.00001`、舊式 `math/0601001`），不符合就不插。舊式編號照同一條 DataCite 網址查得到（#844 那一批有 2 筆）。
+**取 arXiv 編號**（下面寫成 `<編號>`）從觸發的那個訊號取，順序是條目的 DOI、`fields.eprint`、來源網址；條件 4 只有在條目三者都沒有時才用首頁戳記上的編號：
+
+- DOI：不分大小寫去掉 `10.48550/arXiv.` 前綴。
+- `fields.eprint`：去掉開頭的 `arXiv:`（不分大小寫）。
+- 網址：`/abs/` 或 `/pdf/` 之後的整段（舊式編號 `<類別>/<七位數>` 跨兩段，一起取），去掉結尾的 `.pdf`。
+- 一律去掉結尾的版本號 `v<數字>`，另外記下來給 note 用；任何一處都沒有版本號時，note 寫「版本未確認」，不推測。
+
+編號插進網址之前照 [web-access.md](web-access.md)〈插值前先驗形狀〉的 arXiv 編號一列（新式 `2301.00001`、舊式 `math/0601001`），不符合就不插、不查，**形狀不合的屬於「沒有查完」**（〈結局〉），回報寫「arXiv 編號 <原字串> 形狀不合，沒有查正式版」，不寫成查過三個來源。
 
 ### 依序查三個來源
 
-每一個都經 safari-browser（[web-access.md](web-access.md)），不用 `curl` 或 WebFetch。**停止規則**：某個來源給出的候選通過下面的反向驗證，就停、不再往下查；那個來源沒有給候選、或給的候選都沒有通過（含「待人工判定」），就往下一個。三個都查完仍沒有通過的，照〈沒找到時〉；途中有「待人工判定」的候選，一併列在回報裡。
+每一個都經 safari-browser（[web-access.md](web-access.md)），不用 `curl` 或 WebFetch。**停止規則**：來源 1 給出的候選通過下面的反向驗證，就停；否則看來源 2，它的候選通過就停。**來源 3（Crossref）只在來源 1、2 都沒有給出任何候選時才查**（issue Expected 1.3：「前兩者都沒有時」）：來源 1、2 有候選但都沒有通過時，不查 Crossref，照〈結局〉的「有候選但沒有通過」列出那些候選。理由：作者在摘要頁填的、DataCite 登記的關係是宣告過的版本關係；正式版常改標題（#844：43 筆裡 5 筆的標題相似度在 0.54 到 0.90 之間），這種候選沒通過時改用標題搜尋，通過的一定是另一個 DOI，不是宣告的那一篇。
 
 | 順序 | 來源 | 讀什麼 | 量測狀態 |
 |---:|---|---|---|
-| 1 | arXiv 摘要頁 `https://arxiv.org/abs/<編號>` | 頁面上作者自己填的期刊資訊（journal reference）與相關 DOI（related DOI）兩欄；照 web-access.md〈讀渲染後的頁面〉讀渲染後的文字 | 頁面在 Safari 裡載入得了：#852（2026-12-02，`fulltext fetch` 以它為 `--landing`，結束碼 7）。**這兩欄在頁面上的標籤與位置沒有量過**；第一次讀到時照 [`site-knowledge-goes-back-into-the-plugin`](../../../rules/site-knowledge-goes-back-into-the-plugin.md) 寫回這一列 |
-| 2 | DataCite `https://api.datacite.org/dois/10.48550/arxiv.<編號>` | `data.attributes.relatedIdentifiers[]` 裡 `relationType` 是 `IsVersionOf`、`relatedIdentifierType` 是 `DOI` 的那一筆的 `relatedIdentifier`。回應的 `data.attributes.doi` 與請求的 DOI 相同（不分大小寫）才收。首次投稿日取 `dates[]` 裡 `dateType` 是 `Submitted`、`dateInformation` 是 `v1` 的那一筆 | 量過：#844 的留言（2026-12-02，72 個請求開在同一個分頁、頁內 fetch、請求之間跑 `safari-browser wait --jitter cauchy`；71 個 200、1 個 404；71 筆裡 43 筆有 `IsVersionOf`）。**`IsPreviousVersionOf` 這個關係沒有量過**，看到時不當候選，回報寫明出現過哪個 DOI、這個關係沒有量過；404 是查無此筆，不是中止訊號 |
-| 3 | Crossref `https://api.crossref.org/works?query.bibliographic=<標題>+<第一作者姓氏>&rows=5&filter=type:journal-article` | 前兩個都沒有候選時才查；候選是回傳的前幾筆，每一筆都要過下面的反向驗證 | 端點與 `filter` 見上方〈Crossref — 書目的主力〉；以「標題加第一作者」查預印本的正式版這個用法沒有量過 |
+| 1 | arXiv 摘要頁 `https://arxiv.org/abs/<編號>` | 頁面上作者自己填的期刊資訊（journal reference）與相關 DOI（related DOI）兩欄；照 web-access.md〈讀渲染後的頁面〉讀渲染後的文字。相關 DOI 是候選；期刊資訊是下面反向驗證期刊與年份兩列的基準 | 頁面在 Safari 裡載入得了：#852（2026-12-02，`fulltext fetch` 以它為 `--landing`，結束碼 7）。**這兩欄在頁面上的標籤與位置沒有量過**；第一次讀到時照 [`site-knowledge-goes-back-into-the-plugin`](../../../rules/site-knowledge-goes-back-into-the-plugin.md) 寫回這一列 |
+| 2 | DataCite `https://api.datacite.org/dois/10.48550/arxiv.<編號>` | `data.attributes.relatedIdentifiers[]` 裡 `relationType` 是 `IsVersionOf` 或 `IsPreviousVersionOf`、`relatedIdentifierType` 是 `DOI` 的每一筆的 `relatedIdentifier`，都是候選。回應的 `data.attributes.doi` 與請求的 DOI 相同（不分大小寫）才收。首次投稿日取 `dates[]` 裡 `dateType` 是 `Submitted`、`dateInformation` 是 `v1` 的那一筆 | 量過：#844 的留言（2026-12-02，72 個請求開在同一個分頁、頁內 fetch、請求之間跑 `safari-browser wait --jitter cauchy`；71 個 200、1 個 404；71 筆裡 43 筆有 `IsVersionOf`；`dates[]` 的那一筆與舊式編號 2 筆也在那則留言）。**`IsPreviousVersionOf` 這個關係沒有量過**：照樣當候選、照樣反向驗證，回報寫明它出自這個沒量過的關係。404 是查無此筆，不是中止訊號 |
+| 3 | Crossref `https://api.crossref.org/works?query.bibliographic=<標題>+<第一作者姓氏>&rows=5&filter=type:journal-article` | 來源 1、2 都沒有給出任何候選時才查；候選是回傳的前 5 筆（`rows=5`，與本檔其他 Crossref 查詢相同），每一筆都要過下面的反向驗證；回報寫明只看了前 5 筆 | 端點與 `filter` 見上方〈Crossref — 書目的主力〉；以「標題加第一作者」查預印本的正式版這個用法沒有量過 |
 
 **不打 `export.arxiv.org` 的 API**：在 Safari 裡讀不到（#844：一次開了分頁卻不見、一次帶 72 個編號回 403 頁），所以來源 1 讀摘要頁、書目改由 DataCite 取。
 
 ### 候選 DOI 一律反向驗證
 
-經 safari-browser 取 `https://api.crossref.org/works/<候選 DOI>`，回應的 DOI 要等於請求的那個（web-access.md〈取一次 API〉的讀回核對）。上方〈判定門檻〉的四項本來是拿 Crossref 記錄比「手上的書目」；手上是預印本時，期刊與年份沒有同一個東西可比，所以各項的基準是：
+候選 DOI 是第三方字串（摘要頁上作者填的、DataCite 或 Crossref 回應裡的），插進網址之前照 web-access.md〈插值前先驗形狀〉的 DOI 一列（DataCite 給的若是 `https://doi.org/…` 形式，先去掉前綴再驗），不符合就不查，該候選算沒通過、寫明「DOI 格式異常」。然後經 safari-browser 取 `https://api.crossref.org/works/<候選 DOI>`，回應的 DOI 要等於請求的那個（不分大小寫；web-access.md〈取一次 API〉的讀回核對）。上方〈判定門檻〉的四項本來是拿 Crossref 記錄比「手上的書目」；手上是預印本時，期刊與年份沒有同一個東西可比，所以這裡的基準是：
 
 | 項目 | 拿 Crossref 記錄的 | 對什麼比 | 過的條件 |
 |---|---|---|---|
-| 標題 | `title` | 預印本的標題 | 正規化（同〈判定門檻〉）後相似度 ≥ 0.92 |
+| 標題 | `title` | 條目的標題 | 正規化（同〈判定門檻〉）後相似度 ≥ 0.92 |
+| 第一作者 | `author[0].family` | 條目第一作者的姓氏 | 正規化後相同。每一個候選都要過這一列：沒有期刊資訊時，期刊與年份兩列只剩寬鬆的條件，來源 1 的候選與那兩列的基準又出自同一份作者自填資料 |
 | 期刊 | `container-title` | 來源 1 讀到的期刊資訊（有的時候） | 相似度 ≥ 0.75；**沒有**期刊資訊時只要求 `container-title` 不空，回報寫「沒有預印本端的刊名可比」 |
-| 年份 | `published` 的年 | 來源 1 期刊資訊裡的年份（有的時候） | 差 ≤ 1；**沒有**時，出版年不早於預印本首次投稿年減一，差幾年照實列出（預印本常比正式版早一到數年） |
+| 年份 | `published` 的年 | 來源 1 期刊資訊裡的年份（有的時候） | 差 ≤ 1；**沒有**時，出版年不早於預印本首次投稿年減一，差幾年照實列出。**年份需要首次投稿日時一律讀 DataCite**（來源 2 的 `dates[]` 那一筆；查詢在來源 1 就停下時也讀），**沒有這筆紀錄時年份不算通過**——預印本與正式版相隔幾年沒有量過，不拿別的值頂替 |
 | type | `type` | — | `journal-article` |
 
-四項全過才算驗證通過。**標題不到 0.92、但第一作者的姓氏相同而且年份那一列成立** → 列為「待人工判定」，不自動採用、不寫入：正式版常改標題（#844：43 筆正式版裡 5 筆與 arXiv 版的標題相似度在 0.54 到 0.90 之間），這時要人看兩份首頁才判得了。其他沒過的候選照〈這一步為什麼不能用 OpenAlex 的關鍵字搜尋〉的規矩標 TODO，不猜。
+五項全過才算驗證通過。〈判定門檻〉的放寬條款（刊名 1.0 且年份吻合時標題降到 0.85）在這裡不適用：正式版改標題正是要人看的情形。**標題不到 0.92、但第一作者與年份兩列都過** → 列為「待人工判定」，不自動採用、不寫入：正式版常改標題（#844 的 5 筆），這時要人看兩份首頁才判得了。其他沒過的候選照〈這一步為什麼不能用 OpenAlex 的關鍵字搜尋〉的規矩不猜，在〈結局〉的「有候選但沒有通過」列出它沒過的是哪幾項。
 
 ### 找到時
 
-1. **條目**：正式版建成一筆 `periodical-article`（`akashic_create_entry`），或對到 store 裡已有的那一筆（先照 SKILL.md 第 1 步用 DOI 查，命中就不再建）。預印本的 arXiv 編號記在正式版的 `fields.eprint`、`fields.eprinttype` 記 `arxiv`（新建時放進 `fields`；既有條目用 `enrich` 補，它只補不存在的鍵，見 [writing-to-the-store.md](writing-to-the-store.md)）。這兩個欄位寫進期刊條目之後，`akashic export-bib` 匯出的參考文獻會不會把 arXiv 編號印出來沒有量過。
-2. **兩筆都在 store 時**以 `akashic_link` 的 `related` 連起來（上方〈找 store 內部的重複〉：版本沿革不是消歧的對象），**不合併、不刪預印本**。
-3. **全文**：正式版的全文照 `akashic-fetch-fulltext` 取。已經在手的 arXiv 檔保留為另一份 source，`note` 寫「preprint（arXiv <編號> v<版本>）」，不讓它看起來像正式版。
-4. **回報兩個版本的頁數**；頁數差很多時寫明差在哪裡（例如證明移到補充資料），並列出 Crossref 記錄或出版商頁面上補充資料的 DOI，讓使用者決定要不要取。
+1. **條目**：正式版建成一筆 `periodical-article`（`akashic_create_entry`），或對到 store 裡已有的那一筆——照 SKILL.md 第 1 步先用 DOI 查，沒中再用標題與年份比對 `export-tables` 的 `publication` 表（store 裡可能已有一筆沒有 DOI 的正式版）。預印本的 arXiv 編號記在正式版的 `fields.eprint`、`fields.eprinttype` 記 `arxiv`（新建時放進 `fields`；既有條目用 `enrich` 補，它只補不存在的鍵，既有而值不同的不覆寫、列進乾跑給使用者看，見 [writing-to-the-store.md](writing-to-the-store.md)）。這兩個欄位寫進期刊條目之後，`akashic export-bib` 匯出的參考文獻會怎麼排沒有量過（#857）。
+2. **兩筆都在 store 時**以 `akashic_link` 的 `related` 連起來（上方〈找 store 內部的重複〉：版本沿革不是消歧的對象），**不合併、不刪預印本**，正式版的 DOI、卷期頁與其他欄位一律不寫進預印本條目。
+3. **全文**：正式版的全文照 `akashic-fetch-fulltext` 取。已經在手的 arXiv 檔，照那個 skill 第 6 步確認通過才存成另一份 source，`note` 寫「preprint（arXiv <編號> v<版本>）」，不讓它看起來像正式版；確認不了照「取不到（驗證不過）」處理。
+4. **回報**：有證據的才寫——手上有兩份檔時寫兩個版本的頁數，頁數差很多時寫明差在哪裡（例如證明移到補充資料）；補充資料的 DOI 只從 Crossref 記錄的欄位取，要讀出版商頁面時只經 `https://doi.org/<正式版 DOI>`，不開 Crossref 回應裡的網址（web-access.md〈開哪個網址〉）。「找到正式版」與「取到正式版全文」分開寫。
 
-**乾跑的分類**（SKILL.md 第 4 步）：新建正式版條目屬於「挑出來的」（citekey、日期、作者拆分都是判斷），先給使用者看乾跑、同意後才寫；替既有條目補上已反向驗證的 DOI 與卷期頁屬於「查出來的」，確認 diff 後可以直接寫。
+**乾跑的分類**（SKILL.md 第 4 步）：
 
-### 沒找到時
+- **查出來的**（確認 diff 後可以直接寫）只有一種：候選出自來源 1 或 2、通過驗證，以那個 DOI 對到 store 裡既有的正式版條目，替它補卷、期、頁與 `fields.eprint`／`fields.eprinttype`。
+- **挑出來的**（先給使用者看乾跑、同意後才寫）：新建正式版條目（citekey、日期、作者拆分都是判斷）；以標題與年份對到的既有條目（替它補 DOI 也是）；**來源 3 的候選一律是挑出來的**（那是「用標題比對出 DOI」）。
+- 不論哪一種，**不寫進預印本條目**。
 
-三個來源都沒有給出通過驗證的候選：
+### 結局
 
-- **不改條目**。
-- 回報寫「查過 arXiv 摘要頁、DataCite、Crossref 三個來源，沒有找到正式版」與查詢日期（帶 `+08:00`）；不寫成「沒有正式版」——可能只是還沒登記，或作者沒有填。
-- 這一次同時要把 arXiv 檔存成 source（取全文的流程）時，同一句與日期也寫進那份 source 的 `note`；沒有要存的檔（只是建檔、補書目）時只寫在回報裡。
-- 「待人工判定」的候選不算沒找到：回報列出候選與四項的比對結果，條目同樣不改。
+每一次查詢以下面其中一種結束，回報（與同一次要存的 source 的 `note`）寫出是哪一種。這是封閉列舉，只有這五種，不得依性質相似類推第六種：
+
+| 結局 | 什麼時候 | 寫什麼 | 條目 |
+|---|---|---|---|
+| 找到 | 有候選通過驗證 | 正式版的 DOI、刊名卷期頁、五項的比對結果、出自哪個來源 | 照〈找到時〉與乾跑的分類 |
+| 有候選但沒有通過 | 來源 1、2（或 3）給了候選，都沒通過 | 每個候選的 DOI、來源、沒過的是哪幾項；符合條件的標「待人工判定」 | 不動 |
+| 查完沒有候選 | 三個來源都查了，都沒有給出任何候選 | 「查過 arXiv 摘要頁、DataCite、Crossref 三個來源，沒有找到正式版」與查詢日期（帶 `+08:00`）；不寫成「沒有正式版」——可能只是還沒登記，或作者沒有填 | 不動 |
+| 沒有查完 | 中途停下：中止條款、每日上限、頁面讀不到、arXiv 編號形狀不合 | 「沒有查完：停在 <哪一個來源>，<原因>」 | 不動 |
+| 依規則不查 | 條目本身已是正式版 | 「條目已是正式版，沒有查」 | 不動 |
+
+只有「查完沒有候選」能寫「查過三個來源」。這一次同時要把 arXiv 檔存成 source（取全文的流程）時，同一句與日期也寫進那份 source 的 `note`；沒有要存的檔（只是建檔、補書目）時只寫在回報裡（要不要另留持久紀錄是 #858）。
 
 ### 這一節的誠實邊界
 
-這一節是 2026-12-04 依 #854 寫的，**整個程序還沒有實跑過一筆**。上面寫「量過」的只有表裡註明的那幾項；第一次照做時量到的站別行為（摘要頁兩欄的樣子、DataCite 對剛投稿的預印本有沒有紀錄、Crossref 查詢的命中情形），照 [`site-knowledge-goes-back-into-the-plugin`](../../../rules/site-knowledge-goes-back-into-the-plugin.md) 寫回這一節。
+這一節是 2026-12-04 依 #854 寫的，**整個程序還沒有實跑過一筆**（實跑是 #856）。上面寫「量過」的只有表裡註明的那幾項；第一次照做時量到的站別行為（摘要頁兩欄的樣子、首頁戳記的樣子、DataCite 對剛投稿的預印本有沒有紀錄、Crossref 查詢的命中情形），照 [`site-knowledge-goes-back-into-the-plugin`](../../../rules/site-knowledge-goes-back-into-the-plugin.md) 寫回這一節。
 
 ## Europe PMC — 作者機構的主力
 

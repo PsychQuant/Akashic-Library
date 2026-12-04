@@ -4,8 +4,8 @@
 
 ## 2. 修正文字
 
-- [ ] 2.1 `plugin/skills/akashic-bootstrap/references/work-sources.md`：停止規則照 issue Expected 1.3；DataCite 兩種關係都當候選；反向驗證加第一作者、年份基準取自 DataCite；五種結局（封閉列舉）；取號邊界與形狀不合的出口；乾跑分類只讓來源 1、2 以 DOI 對到正式版的補欄位直接寫；首頁戳記只判斷預印本；arXiv 檔通過確認才存。驗證：1.1 的測試通過
-- [ ] 2.2 `plugin/skills/akashic-bootstrap/SKILL.md` 第 2 步摘要與第 4 步乾跑列法、`plugin/skills/akashic-fetch-fulltext/SKILL.md` 第 1、5、6、7 步：fetch-fulltext 在第 1 步查、批次中不建條目、note 寫五種結局。驗證：1.1 的測試通過，讀 SKILL 散文的既有測試照樣通過
+- [x] 2.1 `plugin/skills/akashic-bootstrap/references/work-sources.md`：停止規則照 issue Expected 1.3；DataCite 兩種關係都當候選；反向驗證加第一作者、年份基準取自 DataCite；五種結局（封閉列舉）；取號邊界與形狀不合的出口；乾跑分類只讓來源 1、2 以 DOI 對到正式版的補欄位直接寫；首頁戳記只判斷預印本；arXiv 檔通過確認才存。驗證：1.1 的測試通過
+- [x] 2.2 `plugin/skills/akashic-bootstrap/SKILL.md` 第 2 步摘要與第 4 步乾跑列法、`plugin/skills/akashic-fetch-fulltext/SKILL.md` 第 1、5、6、7 步：fetch-fulltext 在第 1 步查、批次中不建條目、note 寫五種結局。驗證：1.1 的測試通過，讀 SKILL 散文的既有測試照樣通過
 
 ## 3. 紀錄與守衛
 

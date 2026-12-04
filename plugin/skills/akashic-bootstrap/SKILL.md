@@ -94,6 +94,15 @@ akashic_graph(focus: …, depth: …)     # 鄰域圖，person 節點會出現
 
 **Semantic Scholar 是另一條路**：有金鑰走金鑰，沒金鑰最後才用 safari-browser。先跑 `akashic s2 status --json`（MCP：`akashic_s2` 的 `endpoint: status`），**看 `keychain.present` 與 `keychain.readable`，不要只看結束碼**：都是 true → 用 `akashic_s2`，不得經 safari-browser 查 S2；`present` 為 false（keychain 明確說找不到）→ 先請使用者**自己**照 [`references/semantic-scholar.md`](references/semantic-scholar.md) 存金鑰，使用者不存或存不了才最後照 web-access.md、不帶金鑰查；`present` 為 true 但 `readable` 為 false（項目在，現在讀不到：鎖著、權限、內容壞或別的 keychain 錯誤）**不是沒有金鑰**——停下回報，請使用者看查詢子命令的錯誤訊息後自己處理（解鎖與重存都是使用者自己在 Terminal 的動作，登入密碼與金鑰不進對話、agent 不代跑），不要只再跑一次 add（項目已存在會回重複項目），**也不退到 safari-browser**；其他任何結果（`status` 結束碼 1 或 64、MCP 的「未知工具」或 `status` 回 `isError`、`BASE_URL` 生效時 `present`／`readable` 是 null）同樣停下回報（裝的 binary 可能比這份文字舊）；**查詢本身**回結束碼 3、1、64 時，重跑 `status --json` 再選路，不直接退到 safari-browser。鎖著與權限分不出來（同一個狀態碼）：先請使用者解鎖，解鎖後仍讀不到才查權限。它的回應是線索，不是寫入的依據。
 
+**work 是 arXiv 預印本時，要查它的正式發表版本**（#854；程序以 [`references/work-sources.md`](references/work-sources.md)〈arXiv 預印本：查正式發表的版本〉為準）：
+
+- **何時查**：條目的 `fields.eprinttype` 是 `arxiv`、某個 DOI 以 `10.48550/arXiv.` 開頭（不分大小寫）、來源網址在 `arxiv.org`、或 `take` 結束碼 5 之後讀首頁時看到 arXiv 版本戳記（`fulltext take` 不回報這一項，由你讀首頁判斷；戳記只說明檔是預印本；條目沒有 arXiv 編號時，戳記上的編號只有在檔已確認是這一篇——讀過首頁、首頁標題與條目標題相符——時才拿來查，確認不了時結局是「沒有查完」），任一成立。條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查。
+- **先取預印本自己的書目**（work-sources.md〈第 0 步：先取預印本自己的書目〉）：從 DataCite（`10.48550/arxiv.<編號>`）取標題、第一作者與首次投稿日，之後 Crossref 的查詢、入門條件與反向驗證都用它；取不到（含第一作者沒有姓，不自己拆）時結局是「沒有查完」。條目自己的標題與它對不上時照常查，回報標「待人工判定」並印出兩個標題，不直接寫。
+- **依序查三個來源**：arXiv 摘要頁 `arxiv.org/abs/<編號>` 的期刊資訊與相關 DOI 兩欄（兩欄的樣子沒有量過）→ DataCite 上 `10.48550/arxiv.<編號>` 的 `relatedIdentifiers` 中 `IsVersionOf` 或 `IsPreviousVersionOf` 的 DOI（前者 #844 量過，後者沒有）→ 只在來源 1、2 都沒有給出任何候選時，Crossref `query.bibliographic` 以標題加第一作者、`filter=type:journal-article`、前 5 筆；回傳的記錄要過入門條件（標題相似度 ≥ 0.92，或第一作者姓氏相同）才算候選。候選通過反向驗證就停；來源 1、2 有候選但都沒通過時不查 Crossref，列出那些候選。
+- **候選一律反向驗證**：標題、第一作者、期刊、年份、type 五項；正式版標題不到門檻、但第一作者與年份兩項都過的列為「待人工判定」，不寫入。各項拿什麼比什麼見那一節。
+- **找到時**：正式版建成（或以 DOI、標題與年份對到）一筆 `periodical-article`，`fields.eprint`／`fields.eprinttype` 記 arXiv 編號與 `arxiv`；預印本也在 store 時以 `related` 相連，不合併、不刪，正式版的欄位不寫進預印本條目。只有「來源 1、2 的候選以 DOI 對到既有正式版、補卷期頁與 eprint 欄位」可以直接寫（第 0 步標了標題不一致的除外）；新建、以標題對到的、來源 3 的候選都先給使用者看乾跑。
+- **結局**是封閉的五種：找到、有候選但沒有通過、查完沒有候選、沒有查完、依規則不查。只有「查完沒有候選」寫「查過三個來源，沒有找到正式版」、Crossref 回傳幾筆與查詢日期；不寫成「沒有正式版」。
+
 ### 3. 驗證：換路徑，不是換門檻
 
 **相似度高不等於是同一個東西。** 提高信心的方法不是把單一訊號的門檻拉高，而是再走一條**路徑不同**的檢核——路徑不同，錯誤才不會一致地重複。
@@ -168,6 +177,14 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
 ### 作者歸戶（1021 個作者槽）
   zeng2026ambient[3]  「Liu, Po-Chen」 → liu-po-chen（alias 完全命中）
   …
+
+### arXiv 預印本的正式版（3 筆查過）
+  lee2023preprint     找到 → 10.xxxx/…  Journal of …, 12(3), 45–68  DataCite IsVersionOf
+                        標題 0.95／第一作者 Lee＝Lee／期刊 —（無預印本端刊名）／年份 2023 vs 首次投稿 2021（DataCite）／journal-article
+                        新建 periodical-article（挑出來的），與 lee2023preprint 以 related 相連；正式版頁碼 45–68（Crossref `page`），補充資料 10.xxxx/…（Crossref 記錄）；手上沒有檔，兩版頁數未比
+  wang2022arxiv       有候選但沒有通過 → 10.yyyy/…（摘要頁的相關 DOI）標題 0.71，第一作者與年份過——待人工判定；沒查 Crossref
+  chen2024arxiv       查完沒有候選：摘要頁與 DataCite 沒有候選；Crossref 回傳 5 筆，都沒過入門條件（標題 < 0.92、第一作者不同）
+                        查過 arXiv 摘要頁、DataCite、Crossref 三個來源，沒有找到正式版（2026-12-04）——條目不動
 
 ### 待人工判定（3 筆）
   wei2025clinical     標題相似度僅 0.51，最佳候選是另一篇論文——未採用

@@ -9,5 +9,5 @@
 
 ## 3. 版號與紀錄
 
-- [ ] 3.1 plugin 殼版號 0.13.21 → 0.13.22：`plugin/.claude-plugin/plugin.json`、`.githooks/plugin-shell-versions.txt` 接一列（摘要照守衛印出的值）、`plugin/CHANGELOG.md` 頂端一節、`changelog/2026-12-04-arxiv-published-version-854.md`。驗證：`akashic-guards plugin-shell-version` 通過
-- [ ] 3.2 跑 `.githooks/run-guards.sh`，全部守衛通過（含規則覆蓋與 plugin 殼版號）。驗證：結束碼 0
+- [x] 3.1 plugin 殼版號 0.13.21 → 0.13.22：`plugin/.claude-plugin/plugin.json`、`.githooks/plugin-shell-versions.txt` 接一列（摘要照守衛印出的值）、`plugin/CHANGELOG.md` 頂端一節、`changelog/2026-12-04-arxiv-published-version-854.md`。驗證：`akashic-guards plugin-shell-version` 通過
+- [x] 3.2 跑 `.githooks/run-guards.sh`，全部守衛通過（含規則覆蓋與 plugin 殼版號）。驗證：結束碼 0

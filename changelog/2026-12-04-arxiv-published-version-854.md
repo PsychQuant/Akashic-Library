@@ -51,4 +51,5 @@
 - `Tests/AkashicCLITests/ArxivPublishedVersionProseTests.swift` 十二支：修正前的文字上十支失敗（`dbe13851`；另外兩支釘的文字原本就在），修正後全過；連同讀 SKILL 散文的既有測試五類，136 支全過。
 - `.githooks/run-guards.sh`：第一版在 `7b389203` 上跑過一次、修正後在 `9241f3f7` 上再跑一次，兩次結束碼都是 0。
 - 修正輪 2（`idd-854-fix2`）：測試增為十五支，先單獨提交（`693589ef`），在那一版的文字上六支失敗；文字修正與封存在 `0d1dff58`，十五支全過，連同 `FulltextDivisionOfLabourTests`、`FulltextClickProcedureTests` 一起跑，0 失敗；`.githooks/run-guards.sh` 在 `0d1dff58` 上結束碼 0。`spectra-verify`（`idd-854-fix2`）沒有 CRITICAL，WARNING 五項：「確認」一詞兩義、404 的去向、紅燈證據、兩支測試仍是全節搜尋、本節沒更新，皆已在封存前處理。
+- 修正輪 3（`idd-854-fix3`）：測試增為二十三支，先單獨提交（`c4c6ddec`），在 `58c68557` 的文字上九支失敗；列 1 加強的幾支在那一版會過，改以刪掉對應句子的負例確認會紅（觸發條件第 1 列、封閉列舉句、第 6 步「被判為別篇不查」、取號段「否則屬於沒有查完」、fetch 第 1 步的 DOI 觸發、spec Req 4 的回報句，六次都紅）。`spectra-verify`（`idd-854-fix3`）沒有 CRITICAL，WARNING 七項，在封存前改了六項（含紅燈 commit 之後另加的幾個 needle），第七項是本條紀錄。文字修正與封存在 `2d0cd5b7`，二十三支全過，連同 `FulltextDivisionOfLabourTests`、`FulltextClickProcedureTests` 一起跑，0 失敗；`.githooks/run-guards.sh` 在 `2d0cd5b7` 上結束碼 0。
 - `spectra-verify`（`idd-854-fix1`）：兩項 CRITICAL 是 tasks 3.1、3.2 沒勾（照上一句跑完後勾）；WARNING 兩項（RENAMED 沒生效、note 沒寫第五種結局與日期）已改，RENAMED 拿掉、沿用原本的 requirement 名稱。

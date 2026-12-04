@@ -10,4 +10,4 @@
 ## 3. 紀錄與守衛
 
 - [x] 3.1 `plugin/CHANGELOG.md`、`changelog/2026-12-04-arxiv-published-version-854.md` 照修正後的內容改；`.githooks/plugin-shell-versions.txt` 最後一列換成守衛印出的摘要。驗證：`akashic-guards plugin-shell-version` 通過
-- [ ] 3.2 `bash .githooks/run-guards.sh` 結束碼 0
+- [x] 3.2 `bash .githooks/run-guards.sh` 結束碼 0

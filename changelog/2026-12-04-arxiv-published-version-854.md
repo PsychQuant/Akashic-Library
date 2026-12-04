@@ -38,5 +38,6 @@
 
 ## 驗證
 
-- `Tests/AkashicCLITests/ArxivPublishedVersionProseTests.swift` 十二支：修正前的文字上十支失敗（`dbe13851`），修正後全過；連同讀 SKILL 散文的既有測試五類，136 支全過。
-- `.githooks/run-guards.sh`：見 #854 的 Implementation Complete（第一版在 `7b389203` 上跑過一次，結束碼 0）。
+- `Tests/AkashicCLITests/ArxivPublishedVersionProseTests.swift` 十二支：修正前的文字上十支失敗（`dbe13851`；另外兩支釘的文字原本就在），修正後全過；連同讀 SKILL 散文的既有測試五類，136 支全過。
+- `.githooks/run-guards.sh`：第一版在 `7b389203` 上跑過一次、修正後在 `9241f3f7` 上再跑一次，兩次結束碼都是 0。
+- `spectra-verify`（`idd-854-fix1`）：兩項 CRITICAL 是 tasks 3.1、3.2 沒勾（照上一句跑完後勾）；WARNING 兩項（RENAMED 沒生效、note 沒寫第五種結局與日期）已改，RENAMED 拿掉、沿用原本的 requirement 名稱。

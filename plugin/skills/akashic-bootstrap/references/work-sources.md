@@ -180,18 +180,20 @@ https://api.crossref.org/works?query.bibliographic=<標題>+<期刊名>&rows=5
 | 1 | 條目的 `fields.eprinttype` 是 `arxiv` | 不分大小寫 |
 | 2 | 條目的某個 DOI 以 `10.48550/arXiv.` 開頭 | 不分大小寫（DOI 本來就不分大小寫；#844 的請求用小寫 `arxiv`） |
 | 3 | 條目或檔的來源網址在 `arxiv.org` | 主機是 `arxiv.org` 或它的子網域；只看主機，不看路徑 |
-| 4 | 取得的檔首頁有 arXiv 的版本戳記 | **`fulltext take` 不回報這個訊號**（2026-12-04 查過，它的驗證程式沒有 arXiv 的判斷；#852 那一篇 arXiv 作者稿的 verify JSON `flags` 是空的；要它回報是 #855）。所以由 Claude 讀首頁判斷：`take` 結束碼 5 之後本來就要用 Read 讀首頁（`akashic-fetch-fulltext` 第 6 步），看到首頁邊上的 arXiv 編號與版本號那一行就算成立。結束碼 0 的檔流程不讀首頁，這個條件不會被看見 |
+| 4 | `take` 結束碼 5 之後讀首頁時，首頁有 arXiv 的版本戳記 | **`fulltext take` 不回報這個訊號**（2026-12-04 查過，它的驗證程式沒有 arXiv 的判斷；#852 那一篇 arXiv 作者稿的 verify JSON `flags` 是空的；要它回報是 #855）。所以只在 Claude 本來就讀首頁的時候判斷：`take` 結束碼 5 之後用 Read 讀 `*.unverified.pdf` 的首頁（`akashic-fetch-fulltext` 第 4 步的表、第 6 步〈Claude 讀首頁確認〉），看到首頁邊上的 arXiv 編號與版本號那一行就算成立。**結束碼 0 的檔流程不讀首頁，不在這一條的範圍**：那時是不是預印本沒有人看，等 #855 |
 
-arXiv 編號（下面寫成 `<編號>`）從觸發的那個訊號取：DOI 去掉 `10.48550/arXiv.` 前綴、網址 `/abs/` 或 `/pdf/` 後面那一段（去掉版本號 `v<數字>`）、`fields.eprint`、或首頁戳記上的編號。編號插進網址之前照 [web-access.md](web-access.md)〈插值前先驗形狀〉：新式（`2301.00001` 這種四位數、點、四或五位數）與舊式（`<類別>/<七位數>`，如 `math/0601001`）以外的形狀不插。舊式編號照同一條 DataCite 網址查得到（#844 那一批有 2 筆）。
+**條目本身已是正式版時不查**：條目的 type 是 `periodical-article`、而且有一個不以 `10.48550/` 開頭的 DOI，它就是正式版——條件 1 對它不成立（照本節建的正式版也帶 `fields.eprinttype: arxiv`，不排除的話取它的全文時會再查一次）。這時手上的檔若是 arXiv 預印本（條件 3、4，例如 #852 那一篇：條目是期刊版、arXiv 上的是作者稿），不查正式版，只照下面〈找到時〉第 3 點把檔存成另一份 source、note 寫預印本與版本號。
+
+arXiv 編號（下面寫成 `<編號>`）從觸發的那個訊號取：DOI 去掉 `10.48550/arXiv.` 前綴、網址 `/abs/` 或 `/pdf/` 後面那一段（去掉版本號 `v<數字>`）、`fields.eprint`、或首頁戳記上的編號。編號插進網址之前照 [web-access.md](web-access.md)〈插值前先驗形狀〉的 arXiv 編號一列（新式 `2301.00001`、舊式 `math/0601001`），不符合就不插。舊式編號照同一條 DataCite 網址查得到（#844 那一批有 2 筆）。
 
 ### 依序查三個來源
 
-每一個都經 safari-browser（[web-access.md](web-access.md)），不用 `curl` 或 WebFetch。前一個給出候選 DOI 就停，不再往下查；給了候選但反向驗證沒過，才往下一個。
+每一個都經 safari-browser（[web-access.md](web-access.md)），不用 `curl` 或 WebFetch。**停止規則**：某個來源給出的候選通過下面的反向驗證，就停、不再往下查；那個來源沒有給候選、或給的候選都沒有通過（含「待人工判定」），就往下一個。三個都查完仍沒有通過的，照〈沒找到時〉；途中有「待人工判定」的候選，一併列在回報裡。
 
 | 順序 | 來源 | 讀什麼 | 量測狀態 |
 |---:|---|---|---|
 | 1 | arXiv 摘要頁 `https://arxiv.org/abs/<編號>` | 頁面上作者自己填的期刊資訊（journal reference）與相關 DOI（related DOI）兩欄；照 web-access.md〈讀渲染後的頁面〉讀渲染後的文字 | 頁面在 Safari 裡載入得了：#852（2026-12-02，`fulltext fetch` 以它為 `--landing`，結束碼 7）。**這兩欄在頁面上的標籤與位置沒有量過**；第一次讀到時照 [`site-knowledge-goes-back-into-the-plugin`](../../../rules/site-knowledge-goes-back-into-the-plugin.md) 寫回這一列 |
-| 2 | DataCite `https://api.datacite.org/dois/10.48550/arxiv.<編號>` | `data.attributes.relatedIdentifiers[]` 裡 `relationType` 是 `IsVersionOf`、`relatedIdentifierType` 是 `DOI` 的那一筆的 `relatedIdentifier`。回應的 `data.attributes.doi` 與請求的 DOI 相同（不分大小寫）才收。首次投稿日取 `dates[]` 裡 `dateType` 是 `Submitted`、`dateInformation` 是 `v1` 的那一筆 | 量過：#844 的留言（2026-12-02，72 個請求開在同一個分頁、頁內 fetch、請求之間跑 `safari-browser wait --jitter cauchy`；71 個 200、1 個 404；71 筆裡 43 筆有 `IsVersionOf`）。**`IsPreviousVersionOf` 這個關係沒有量過**，看到時照樣當候選，回報寫明它沒量過；404 是查無此筆，不是中止訊號 |
+| 2 | DataCite `https://api.datacite.org/dois/10.48550/arxiv.<編號>` | `data.attributes.relatedIdentifiers[]` 裡 `relationType` 是 `IsVersionOf`、`relatedIdentifierType` 是 `DOI` 的那一筆的 `relatedIdentifier`。回應的 `data.attributes.doi` 與請求的 DOI 相同（不分大小寫）才收。首次投稿日取 `dates[]` 裡 `dateType` 是 `Submitted`、`dateInformation` 是 `v1` 的那一筆 | 量過：#844 的留言（2026-12-02，72 個請求開在同一個分頁、頁內 fetch、請求之間跑 `safari-browser wait --jitter cauchy`；71 個 200、1 個 404；71 筆裡 43 筆有 `IsVersionOf`）。**`IsPreviousVersionOf` 這個關係沒有量過**，看到時不當候選，回報寫明出現過哪個 DOI、這個關係沒有量過；404 是查無此筆，不是中止訊號 |
 | 3 | Crossref `https://api.crossref.org/works?query.bibliographic=<標題>+<第一作者姓氏>&rows=5&filter=type:journal-article` | 前兩個都沒有候選時才查；候選是回傳的前幾筆，每一筆都要過下面的反向驗證 | 端點與 `filter` 見上方〈Crossref — 書目的主力〉；以「標題加第一作者」查預印本的正式版這個用法沒有量過 |
 
 **不打 `export.arxiv.org` 的 API**：在 Safari 裡讀不到（#844：一次開了分頁卻不見、一次帶 72 個編號回 403 頁），所以來源 1 讀摘要頁、書目改由 DataCite 取。

@@ -6,7 +6,7 @@ When a work in the Akashic store, or a file obtained for it, is an arXiv preprin
 
 ### Requirement: The published-version lookup SHALL run on four triggers
 
-The akashic-bootstrap skill (when it creates a work or completes its bibliographic fields) and the akashic-fetch-fulltext skill (when it obtains a full text) SHALL run the published-version lookup when any one of these holds: the work's `fields.eprinttype` is `arxiv` (case-insensitive); one of its DOIs starts with `10.48550/arXiv.` (case-insensitive); the URL the work or file came from is on `arxiv.org`; or the first page of the obtained file carries an arXiv version stamp. The skills SHALL state that `fulltext take` does not report an arXiv stamp, so the fourth trigger is judged by Claude reading the first page.
+The akashic-bootstrap skill (when it creates a work or completes its bibliographic fields) and the akashic-fetch-fulltext skill (when it obtains a full text) SHALL run the published-version lookup when any one of these holds: the work's `fields.eprinttype` is `arxiv` (case-insensitive); one of its DOIs starts with `10.48550/arXiv.` (case-insensitive); the URL the work or file came from is on `arxiv.org`; or, when Claude reads the first page of a file after `fulltext take` ended with exit 5, that page carries an arXiv version stamp. The skills SHALL state that `fulltext take` does not report an arXiv stamp, so the fourth trigger is judged by Claude reading the first page, and that a file taken with exit 0 is not covered by it. The lookup SHALL NOT run for a work that is already a published version: one whose type is `periodical-article` and that has a DOI not starting with `10.48550/`. In akashic-fetch-fulltext the lookup SHALL run before the file is stored, so that the stored source's note can carry its result.
 
 No executable check: the lookup is performed by the model following the skill text; a check that the text contains a sentence verifies wording, not behaviour. Acceptance is traceability of each trigger to a sentence in the skill text, and the first real run writes its observations back under site-knowledge-goes-back-into-the-plugin.
 
@@ -15,16 +15,26 @@ No executable check: the lookup is performed by the model following the skill te
 - **WHEN** bootstrap completes a work whose only DOI is `10.48550/arxiv.2301.00001`
 - **THEN** it SHALL run the published-version lookup before its dry-run report
 
+#### Scenario: A published version does not trigger the lookup again
+
+- **WHEN** a `periodical-article` work with DOI `10.1000/journal.1` carries `fields.eprinttype: arxiv`
+- **THEN** the lookup SHALL NOT run for it
+
 ### Requirement: The lookup SHALL read three sources in a fixed order through safari-browser
 
-The lookup SHALL read, in this order and stopping at the first that yields a candidate DOI: (1) the arXiv abstract page `https://arxiv.org/abs/<id>` for its journal reference and related DOI fields; (2) the DataCite record `https://api.datacite.org/dois/10.48550/arxiv.<id>`, taking the entry of `relatedIdentifiers` whose `relationType` is `IsVersionOf` and whose `relatedIdentifierType` is `DOI`; (3) only when both give nothing, a Crossref `query.bibliographic` search on the title and first author with `filter=type:journal-article`. Every request SHALL go through safari-browser as web-access.md describes. The skill text SHALL mark as not measured the label and position of the two abstract-page fields and the relation type `IsPreviousVersionOf`, and SHALL NOT read the `export.arxiv.org` API.
+The lookup SHALL read, in this order, stopping at the first source whose candidate passes the reverse verification and moving to the next source when a source gives no candidate or only candidates that fail (including candidates held for human judgement): (1) the arXiv abstract page `https://arxiv.org/abs/<id>` for its journal reference and related DOI fields; (2) the DataCite record `https://api.datacite.org/dois/10.48550/arxiv.<id>`, taking the entry of `relatedIdentifiers` whose `relationType` is `IsVersionOf` and whose `relatedIdentifierType` is `DOI`; (3) only when both give nothing, a Crossref `query.bibliographic` search on the title and first author with `filter=type:journal-article`. Every request SHALL go through safari-browser as web-access.md describes. The skill text SHALL mark as not measured the label and position of the two abstract-page fields and the relation type `IsPreviousVersionOf`; a DOI under `IsPreviousVersionOf` SHALL NOT be taken as a candidate and SHALL be named in the report. The skills SHALL NOT read the `export.arxiv.org` API.
 
 No executable check: same reason as the trigger requirement; the order is followed by the model reading the procedure.
 
 #### Scenario: DataCite gives the published DOI
 
-- **WHEN** the abstract page shows no journal reference and the DataCite record has an `IsVersionOf` entry of type DOI
-- **THEN** that DOI SHALL be the candidate and Crossref SHALL NOT be searched
+- **WHEN** the abstract page shows no journal reference and the DataCite record has an `IsVersionOf` entry of type DOI that passes the reverse verification
+- **THEN** that DOI SHALL be taken and Crossref SHALL NOT be searched
+
+#### Scenario: A failed candidate moves the lookup on
+
+- **WHEN** the DataCite `IsVersionOf` DOI fails the reverse verification
+- **THEN** the lookup SHALL go on to the Crossref search
 
 ### Requirement: Every candidate DOI SHALL be reverse-verified against the preprint
 

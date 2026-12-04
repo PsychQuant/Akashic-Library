@@ -137,7 +137,7 @@ DOI 解不開是 `doi-not-resolved`：分頁停在 doi.org（看主機，不是�
 
 每筆 work 需要：DOI、標題、頁碼範圍（`fields.pages`，沒有就算了）、type——從 `akashic_get_entry` 讀。**DOI 只從它的 `doi` 取**（陣列：有多個時逐個各跑一次流程，不猜取哪個；零個就是「取不到（記錄沒有 DOI）」）。這些值都是第三方字串（Crossref、WoS、Zotero 匯入的），插進網址或命令前要先驗形狀——見第 3、4 步；DOI 先過 [web-access.md](../akashic-bootstrap/references/web-access.md)〈插值前先驗形狀〉的 DOI 一列，不符（含 `#`、`?`、`%`、引號、`$`、反引號、反斜線、空白，或有 `.`／`..` 的路徑段）就不插進任何網址或命令，該篇是「取不到」、寫「DOI 格式異常」。**type 是 `unpublished-work` 或 DOI 前綴 `10.31234`（PsyArXiv）的就是 preprint**——從記錄判斷，不從檔案判斷：2026-09-24 量過，一份 PsyArXiv preprint 的前兩頁不含 psyarxiv／arxiv／preprint 任何一字。
 
-**arXiv 預印本要另外查正式版**（#854）：記錄的 `fields.eprinttype` 是 `arxiv`、某個 DOI 以 `10.48550/arXiv.` 開頭（不分大小寫）、或來源網址在 `arxiv.org` 時，這一篇照常跑完本流程之後，照 akashic-bootstrap 的 [work-sources.md](../akashic-bootstrap/references/work-sources.md)〈arXiv 預印本：查正式發表的版本〉查正式版：依序查 arXiv 摘要頁、DataCite 的 `IsVersionOf`、Crossref；候選一律反向驗證；找到時正式版另建（或對到）一筆、取它的全文，這一份 arXiv 檔保留為另一份 source；沒找到時條目不動。第四個觸發條件（首頁有 arXiv 版本戳記）在第 6 步讀首頁時判斷。
+**arXiv 預印本要另外查正式版**（#854）：記錄的 `fields.eprinttype` 是 `arxiv`、某個 DOI 以 `10.48550/arXiv.` 開頭（不分大小寫）、或來源網址在 `arxiv.org` 時，這一篇照常做到第 4 步（`take`），**在第 5 步存檔之前**照 akashic-bootstrap 的 [work-sources.md](../akashic-bootstrap/references/work-sources.md)〈arXiv 預印本：查正式發表的版本〉查正式版：依序查 arXiv 摘要頁、DataCite 的 `IsVersionOf`、Crossref，某個來源的候選通過反向驗證就停；第 5 步的 note 因此帶得上查詢結果。找到時正式版另建（或對到）一筆、取它的全文，這一份 arXiv 檔保留為另一份 source；沒找到時條目不動。第四個觸發條件（`take` 結束碼 5 之後讀首頁時看到 arXiv 版本戳記）在第 4 步讀首頁時判斷，同樣在第 5 步之前查。條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查，手上的 arXiv 檔照第 5 步寫預印本與版本號。
 
 ### 2. 先找合法開放版本
 
@@ -528,7 +528,7 @@ akashic_store_source(path=<pdf>, media_type="application/pdf",
 
 另外這幾種一律**不確認**，列入「取不到（驗證不過）」並寫明是哪一種，`*.unverified.pdf` 的路徑附在回報裡，由使用者決定：verify JSON 的 `flags` 有 `supplement`、`doi_state` 是 `metadata-mismatch` 或 `page-mismatch`（檔案或首頁自己說它是別篇）、首頁看起來是勘誤、回應文或補充資料、頁面讀不出來（掃描檔字跡不清）。三條成立時照常存、連，`note` 寫「Claude 讀首頁確認為這篇：<日期>；首頁的刊名卷期頁、DOI、第一作者；verify 的 flags：<…>」——note 照實寫是 Claude 判的，不寫成人工確認。
 
-**讀首頁時看到 arXiv 版本戳記**（首頁邊上印著 arXiv 編號與版本號的那一行）：這份是 arXiv 預印本，不論上面三條成不成立，都照第 1 步那一段查正式版（#854 的第四個觸發條件；`take` 不回報這個訊號，要它回報是 #855）。三條成立時這份照常存、連，note 照第 5 步寫預印本與版本號；不成立時照上面那一段列入「取不到（驗證不過）」，回報裡寫明它是 arXiv 預印本與正式版查詢的結果。
+**讀首頁時看到 arXiv 版本戳記**（首頁邊上印著 arXiv 編號與版本號的那一行；第 4 步結束碼 5 讀首頁時就看得到）：這份是 arXiv 預印本，不論上面三條成不成立，都在第 5 步存檔之前照第 1 步那一段查正式版（#854 的第四個觸發條件；`take` 不回報這個訊號，要它回報是 #855；結束碼 0 的檔不讀首頁，不在範圍）。三條成立時這份照常存、連，note 照第 5 步寫預印本與版本號；不成立時照上面那一段列入「取不到（驗證不過）」，回報裡寫明它是 arXiv 預印本與正式版查詢的結果。
 
 > 為什麼：2026-11-02 一篇增刊論文（頁碼 iii11–iii24）因為沒有 XMP DOI、羅馬字頁碼又比不了而停在結束碼 5；標題與首頁 DOI 其實都對。Claude 本來就能讀 PDF 頁面，卻照舊規則停下來請使用者確認。
 

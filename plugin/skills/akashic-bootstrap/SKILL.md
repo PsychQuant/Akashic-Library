@@ -96,8 +96,8 @@ akashic_graph(focus: …, depth: …)     # 鄰域圖，person 節點會出現
 
 **work 是 arXiv 預印本時，要查它的正式發表版本**（#854；程序以 [`references/work-sources.md`](references/work-sources.md)〈arXiv 預印本：查正式發表的版本〉為準）：
 
-- **何時查**：條目的 `fields.eprinttype` 是 `arxiv`、某個 DOI 以 `10.48550/arXiv.` 開頭（不分大小寫）、來源網址在 `arxiv.org`、或取得的檔首頁有 arXiv 版本戳記（`fulltext take` 不回報這一項，由你讀首頁判斷），任一成立。
-- **依序查三個來源**，前一個給出候選就停：arXiv 摘要頁 `arxiv.org/abs/<編號>` 的期刊資訊與相關 DOI 兩欄（兩欄的樣子沒有量過）→ DataCite 上 `10.48550/arxiv.<編號>` 的 `relatedIdentifiers` 中 `IsVersionOf` 的 DOI（#844 量過）→ 前兩者都沒有時，Crossref `query.bibliographic` 以標題加第一作者、`filter=type:journal-article`。
+- **何時查**：條目的 `fields.eprinttype` 是 `arxiv`、某個 DOI 以 `10.48550/arXiv.` 開頭（不分大小寫）、來源網址在 `arxiv.org`、或 `take` 結束碼 5 之後讀首頁時看到 arXiv 版本戳記（`fulltext take` 不回報這一項，由你讀首頁判斷），任一成立。條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查。
+- **依序查三個來源**，某個來源的候選通過反向驗證就停，沒有候選或都沒過才往下一個：arXiv 摘要頁 `arxiv.org/abs/<編號>` 的期刊資訊與相關 DOI 兩欄（兩欄的樣子沒有量過）→ DataCite 上 `10.48550/arxiv.<編號>` 的 `relatedIdentifiers` 中 `IsVersionOf` 的 DOI（#844 量過）→ 前兩者都沒有通過的候選時，Crossref `query.bibliographic` 以標題加第一作者、`filter=type:journal-article`。
 - **候選一律反向驗證**；正式版標題不到門檻、但第一作者與年份吻合的列為「待人工判定」，不寫入。各項拿什麼比什麼見那一節。
 - **找到時**：正式版建成（或對到）一筆 `periodical-article`，`fields.eprint`／`fields.eprinttype` 記 arXiv 編號與 `arxiv`；預印本也在 store 時以 `related` 相連，不合併、不刪；全文照 akashic-fetch-fulltext 取，手上的 arXiv 檔保留為另一份 source；回報兩個版本的頁數與補充資料的 DOI。
 - **沒找到時**：條目不動；回報寫「查過三個來源，沒有找到正式版」與查詢日期，不寫成「沒有正式版」。

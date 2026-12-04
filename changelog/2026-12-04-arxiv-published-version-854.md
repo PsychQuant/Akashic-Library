@@ -1,16 +1,16 @@
 # #854：條目或檔案是 arXiv 預印本時，查出正式發表的版本
 
-`akashic-bootstrap` 與 `akashic-fetch-fulltext` 原本沒有任何一步以「這是 arXiv 預印本」為條件去查正式版：`work-sources.md` 只把 arXiv 預印本列為取作者機構的第 3 順位來源，`take` 分得出正式版、作者稿與補充資料，但取到預印本時流程就停在那裡。這一張補上那一段程序。規格：新 capability `arxiv-published-version`（Spectra change `idd-854-skill-arxiv`），五條 requirement。
+`akashic-bootstrap` 與 `akashic-fetch-fulltext` 原本沒有任何一步以「這是 arXiv 預印本」為條件去查正式版：`work-sources.md` 只把 arXiv 預印本列為取作者機構的第 3 順位來源，`take` 分得出正式版、作者稿與補充資料，但取到預印本時流程就停在那裡。這一張補上那一段程序。規格：capability `arxiv-published-version`，經兩個 Spectra change（`idd-854-skill-arxiv`、verify 第 1 輪之後的 `idd-854-fix1`），五條 requirement、十二個 Example，各有一支帶 `spec-example` 標記的測試。
 
-## 改了什麼
+## 改了什麼（現況）
 
 - **完整程序只寫一份**：`plugin/skills/akashic-bootstrap/references/work-sources.md`〈arXiv 預印本：查正式發表的版本〉。兩個 SKILL.md 寫觸發條件、來源順序與處置摘要，指到那一節。
-- **觸發條件**（封閉列舉，四個）：`fields.eprinttype` 是 `arxiv`；DOI 以 `10.48550/arXiv.` 開頭；來源網址在 `arxiv.org`；取得的檔首頁有 arXiv 版本戳記。第四個由 Claude 讀首頁判斷，因為 `take` 不回報它（#855）。
-- **三個來源的順序**：arXiv 摘要頁 → DataCite 的 `IsVersionOf` → Crossref 標題查詢；某個來源的候選通過反向驗證就停，沒有候選或都沒過才往下一個。`IsPreviousVersionOf` 沒有量過，不當候選、只在回報列出。不打 `export.arxiv.org` 的 API（#844）。
-- **不重複查**：條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查。第四個觸發條件只涵蓋 `take` 結束碼 5 之後讀過首頁的檔；`akashic-fetch-fulltext` 的查詢排在第 5 步存檔之前，note 才帶得上結果。
-- `web-access.md`〈插值前先驗形狀〉加 arXiv 編號一列（新式與舊式）。
-- **反向驗證的基準**：預印本沒有期刊、正式版的年份常晚，所以期刊與年份改對摘要頁的期刊資訊比，沒有時改用較寬的條件並在回報寫明；標題不到門檻但第一作者與年份吻合的列為「待人工判定」。
-- **沒找到時不改條目**：與 issue 的 Expected 第 4 點（寫進 note）一起讀，只有同一次要存預印本檔時才寫進那份 source 的 note。
+- **觸發條件**（封閉列舉，四個）：`fields.eprinttype` 是 `arxiv`；DOI 以 `10.48550/arXiv.` 開頭；來源網址在 `arxiv.org`；`take` 結束碼 5 之後讀首頁時看到 arXiv 版本戳記。第四個由 Claude 讀首頁判斷，因為 `take` 不回報它（#855）；戳記只說明檔是預印本，查詢的標題與第一作者取自條目，被判為別篇的檔不查。條目本身已是正式版時不查。
+- **三個來源的順序**：arXiv 摘要頁 → DataCite 的 `IsVersionOf`／`IsPreviousVersionOf`（後者沒有量過）→ 只在前兩者都沒有給出任何候選時查 Crossref（issue Expected 1.3）。不打 `export.arxiv.org` 的 API（#844）。
+- **反向驗證**：標題、第一作者、期刊、年份、type 五項；沒有摘要頁期刊資訊時期刊只要求不空、年份基準取自 DataCite 的首次投稿日（沒有就不算通過）；標題不到門檻但第一作者與年份都過的列為「待人工判定」。
+- **乾跑分類**：只有來源 1、2 的候選以 DOI 對到既有正式版、補卷期頁與 eprint 欄位可以直接寫；新建、以標題對到、來源 3 的候選都先給使用者看。不寫進預印本條目。
+- **結局**（封閉列舉，五種）：找到、有候選但沒有通過、查完沒有候選、沒有查完、依規則不查。只有「查完沒有候選」能寫「查過三個來源」。
+- **fetch-fulltext**：在第 1 步就查（沒有 DOI 的條目也查），批次中不建條目，結果列進第 7 步回報當乾跑；arXiv 檔通過第 6 步確認才存。
 
 ## 量過與沒量過
 
@@ -18,14 +18,25 @@
 |---|---|---|
 | `arxiv.org/abs/<編號>` 在 Safari 裡載入得了 | 量過（1 篇） | #852，2026-12-02 |
 | 摘要頁的期刊資訊、相關 DOI 兩欄的標籤與位置 | 沒有量過 | — |
-| DataCite `10.48550/arxiv.<編號>` 的頁內 fetch、`IsVersionOf` 的欄位 | 量過（72 個請求，71 個 200，43 筆有 `IsVersionOf`） | #844 的留言，2026-12-02 |
+| DataCite `10.48550/arxiv.<編號>` 的頁內 fetch、`IsVersionOf`、`dates[]` 的首次投稿日 | 量過（72 個請求，71 個 200，43 筆有 `IsVersionOf`） | #844 的留言，2026-12-02 |
 | `IsPreviousVersionOf` | 沒有量過 | — |
+| 首頁 arXiv 戳記的樣子 | 沒有量過 | — |
 | 以「標題加第一作者」向 Crossref 查預印本的正式版 | 沒有量過 | — |
 | `export.arxiv.org` API 在 Safari 裡 | 量過：讀不到（分頁不見一次、403 一次） | #844 |
 
-整個程序還沒有實跑過一筆。issue 的驗收條件 1–3（對一筆真的條目跑出乾跑報告）這一次沒有跑；驗收是文字可追溯，第一次實跑時照 `site-knowledge-goes-back-into-the-plugin` 寫回。
+整個程序還沒有實跑過一筆。issue 的驗收條件 1–3（對一筆真的條目跑出乾跑報告）沒有跑，轉到 #856。
+
+## 第一版（`422bf972`、`6cea38b6`、`b73c30b2`）
+
+- 第一版的停止規則是「前一個給出候選就停」，`spectra-verify` 指出三處不一致後改成「候選都沒過就往下一個」；~~那一次改完說「四項 WARNING 都在封存前改掉」~~（撤回：表的第 3 列沒改到，verify 第 1 輪列 2）。
+- ~~`IsPreviousVersionOf` 看到時不當候選~~（撤回：與 issue Expected 1.2 不符，verify 第 1 輪列 11）。
+- ~~fetch-fulltext「找到時正式版另建一筆、取它的全文」~~（撤回：批次中不建條目，verify 第 1 輪列 1）。
+
+## verify 第 1 輪之後（`idd-854-fix1`）
+
+修 11 項 Blocking（停止規則照 issue Expected 1.3、五種結局、fetch-fulltext 第 1 步就查與批次中不建條目、比第一作者、年份基準、首頁戳記只判斷預印本、arXiv 檔通過確認才存、補欄位的分類、取號與形狀不合、`IsPreviousVersionOf`）。順帶改了同幾句裡的 In-scope 列：候選 DOI 先過形狀檢查、讀回不分大小寫、`rows=5` 寫明範圍、放寬條款不適用、版本號取不到寫「版本未確認」、戳記的樣子與「預印本比正式版早幾年」改成沒有量過、補充資料的 DOI 從哪裡取。spec 五條的 `No executable check` 換成 Example 與測試（列 12）。
 
 ## 驗證
 
-- `.githooks/run-guards.sh` 全部守衛通過（含 plugin 殼版號）。
-- Spectra：`spectra validate`、`spectra analyze` 沒有 Critical 或 Warning；`spectra-verify` 第一次提出四項 WARNING（停止規則三處不一致、fetch-fulltext 的查詢與存檔順序、第四個觸發條件的範圍、正式版會再觸發一次），都在封存前改掉。連結檢查（`spec-change.py links`）見 #854 的 Implementation Complete。
+- `Tests/AkashicCLITests/ArxivPublishedVersionProseTests.swift` 十二支：修正前的文字上十支失敗（`dbe13851`），修正後全過；連同讀 SKILL 散文的既有測試五類，136 支全過。
+- `.githooks/run-guards.sh`：見 #854 的 Implementation Complete（第一版在 `7b389203` 上跑過一次，結束碼 0）。

@@ -1,5 +1,13 @@
 # Changelog
 
+## #854 — arXiv 預印本查正式發表的版本（2026-12-04）：plugin 殼 0.13.21 → 0.13.22，契約版本不變（13）
+
+細節在 `changelog/2026-12-04-arxiv-published-version-854.md`。**只改 Markdown，加上版號與版號表**；沒有改 `akashic` CLI，不需要重建。
+
+- `akashic-bootstrap` 的 `references/work-sources.md` 新增〈arXiv 預印本：查正式發表的版本〉：四個觸發條件（封閉列舉）、依序查三個來源（arXiv 摘要頁、DataCite 的 `IsVersionOf`、Crossref 標題查詢；每個來源寫明量過或沒量過，引 #844、#852）、候選 DOI 的反向驗證基準、找到與沒找到時的處置、乾跑的分類。
+- `akashic-bootstrap/SKILL.md` 第 2 步加入口與摘要、第 4 步的乾跑清單加列法；`akashic-fetch-fulltext/SKILL.md` 第 1 步認 arXiv 預印本、第 5 步預印本的 note、第 6 步讀首頁看到 arXiv 戳記也觸發、第 7 步回報正式版查詢結果。
+- **沒有改的**：`references/publishers.md`（arXiv 的 `fetch` 實測是 #852）；`fulltext take` 不認 arXiv 戳記（#855）。整個程序還沒有實跑過一筆。
+
 ## #791 — SessionStart 檢查的探測暫存檔（2026-11-16）：plugin 殼 0.13.20 → 0.13.21
 
 細節在 `changelog/2026-11-16-check-cli-probe-tempdir-791.md`。binary 與契約版本不變，不需要重建 CLI。

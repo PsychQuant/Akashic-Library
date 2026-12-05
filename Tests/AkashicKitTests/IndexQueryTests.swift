@@ -295,3 +295,100 @@ final class PersonQueryTests: XCTestCase {
         XCTAssertTrue(try engine.coAuthors(of: "chen-chun-houh").isEmpty)
     }
 }
+
+/// #720：author 篩選也比對已歸戶作者的 person 名字。名字是虛構的。
+extension IndexQueryTests {
+    private func addFerrandEntries(names: PersonNames) throws -> QueryEngine {
+        let literal = Entry(id: UUID(), citekey: "ferrand2001literal", type: .periodicalArticle,
+                            title: "A literal-author paper", authors: [.literal("Ada Ferrand")], date: "2001")
+        try store.writeEntry(literal)
+        let resolved = Entry(id: UUID(), citekey: "ferrand2002resolved", type: .periodicalArticle,
+                             title: "A resolved-author paper", authors: [.key("ferrand-ada")], date: "2002")
+        try store.writeEntry(resolved)
+        try store.writePerson(Person(key: "ferrand-ada", names: names))
+        _ = try LibraryIndex(store: store).rebuild()
+        return try QueryEngine(indexPath: store.indexURL)
+    }
+
+    // spec-example: author-search-filter / A surname returns the literal entry and the resolved entry
+    func testAuthorSurnameReturnsLiteralAndResolvedEntries() throws {
+        let engine2 = try addFerrandEntries(names: PersonNames(authorized: ["Ada Ferrand"]))
+        var filter = QueryFilter()
+        filter.author = "Ferrand"
+        XCTAssertEqual(engine2.citekeysOf(try engine2.find(filter)),
+                       ["ferrand2001literal", "ferrand2002resolved"])
+    }
+
+    // spec-example: author-search-filter / A variant name of the person matches
+    func testAuthorVariantNameOfPersonMatches() throws {
+        let engine2 = try addFerrandEntries(names: PersonNames(authorized: ["Ada Ferrand"], variant: ["Ada Ferrand-Lowe"]))
+        var filter = QueryFilter()
+        filter.author = "lowe"
+        XCTAssertEqual(engine2.citekeysOf(try engine2.find(filter)), ["ferrand2002resolved"])
+    }
+
+    /// 一筆作者歸戶到 `key` 的條目，與那個 person（名字自訂、虛構）；重建 index。
+    private func addResolved(citekey: String, key: String, names: PersonNames) throws -> QueryEngine {
+        let entry = Entry(id: UUID(), citekey: citekey, type: .periodicalArticle,
+                          title: "A resolved-author paper", authors: [.key(key)], date: "2003")
+        try store.writeEntry(entry)
+        try store.writePerson(Person(key: key, names: names))
+        _ = try LibraryIndex(store: store).rebuild()
+        return try QueryEngine(indexPath: store.indexURL)
+    }
+
+    private func found(_ engine: QueryEngine, _ value: String) throws -> [String] {
+        var filter = QueryFilter()
+        filter.author = value
+        return engine.citekeysOf(try engine.find(filter))
+    }
+
+    // spec-example: author-search-filter / LIKE metacharacters in the value do not act as wildcards on names
+    func testAuthorNameMatchEscapesLikeWildcards() throws {
+        let engine2 = try addResolved(citekey: "cree2003resolved", key: "cree-ada",
+                                      names: PersonNames(authorized: ["Ada Cree"]))
+        XCTAssertTrue(try found(engine2, "cree").contains("cree2003resolved"), "前提：名字子字串查得到這一筆")
+        // `_` 若是萬用字元，`c_e` 會中 "Cree" 的 "cre"
+        XCTAssertFalse(try found(engine2, "c_e").contains("cree2003resolved"))
+    }
+}
+
+extension IndexQueryTests {
+    // spec-example: author-search-filter / A name containing a LIKE metacharacter is found by that text
+    func testAuthorNameWithLikeMetacharacterIsFoundByThatText() throws {
+        // 空格的名字屬於另一個人：`a_f` 若被當成萬用字元，會中 "Ada Ferrand" 的 "a F"
+        _ = try addResolved(citekey: "ferrand2003plain", key: "ferrand-ada",
+                            names: PersonNames(authorized: ["Ada Ferrand"]))
+        let engine2 = try addResolved(citekey: "ferrand2004underscore", key: "ferrand-ada-u",
+                                      names: PersonNames(variant: ["Ada_Ferrand"]))
+        XCTAssertEqual(try found(engine2, "a_f"), ["ferrand2004underscore"])
+    }
+
+    // spec-example: author-search-filter / Percent and backslash in a name are found by that text
+    func testAuthorNamePercentAndBackslashAreFoundByThatText() throws {
+        _ = try addResolved(citekey: "ferrand2003plain", key: "ferrand-ada",
+                            names: PersonNames(authorized: ["Ada Ferrand"]))
+        _ = try addResolved(citekey: "ferrand2005percent", key: "ferrand-ada-p",
+                            names: PersonNames(variant: ["Ada%Ferrand"]))
+        let engine2 = try addResolved(citekey: "ferrand2006backslash", key: "ferrand-ada-b",
+                                      names: PersonNames(variant: ["Ada\\Ferrand"]))
+        XCTAssertEqual(try found(engine2, "a%f"), ["ferrand2005percent"])
+        XCTAssertEqual(try found(engine2, "a\\f"), ["ferrand2006backslash"])
+    }
+
+    // spec-example: author-search-filter / A value spanning two names does not match
+    func testAuthorValueSpanningTwoNamesDoesNotMatch() throws {
+        let engine2 = try addResolved(citekey: "ferrand2002resolved", key: "ferrand-ada",
+                                      names: PersonNames(authorized: ["Ada Ferrand"], variant: ["Ada Ferrand-Lowe"]))
+        XCTAssertTrue(try found(engine2, "Ferrand").contains("ferrand2002resolved"), "前提：單一名字的子字串查得到")
+        XCTAssertFalse(try found(engine2, "Ferrand\nAda").contains("ferrand2002resolved"))
+        XCTAssertFalse(try found(engine2, "Ferrand\r\nAda").contains("ferrand2002resolved"))
+    }
+
+    // spec-example: author-search-filter / A person without names is not matched through names
+    func testAuthorPersonWithoutNamesIsNotMatchedThroughNames() throws {
+        let engine2 = try addResolved(citekey: "nameless2007resolved", key: "nameless-person",
+                                      names: PersonNames(authorized: [], variant: []))
+        XCTAssertFalse(try found(engine2, "").contains("nameless2007resolved"))
+    }
+}

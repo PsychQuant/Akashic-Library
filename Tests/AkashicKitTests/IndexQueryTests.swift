@@ -295,3 +295,59 @@ final class PersonQueryTests: XCTestCase {
         XCTAssertTrue(try engine.coAuthors(of: "chen-chun-houh").isEmpty)
     }
 }
+
+/// #720：author 篩選也比對已歸戶作者的 person 名字。名字是虛構的。
+extension IndexQueryTests {
+    private func addFerrandEntries(names: PersonNames) throws -> QueryEngine {
+        let literal = Entry(id: UUID(), citekey: "ferrand2001literal", type: .periodicalArticle,
+                            title: "A literal-author paper", authors: [.literal("Ada Ferrand")], date: "2001")
+        try store.writeEntry(literal)
+        let resolved = Entry(id: UUID(), citekey: "ferrand2002resolved", type: .periodicalArticle,
+                             title: "A resolved-author paper", authors: [.key("ferrand-ada")], date: "2002")
+        try store.writeEntry(resolved)
+        try store.writePerson(Person(key: "ferrand-ada", names: names))
+        _ = try LibraryIndex(store: store).rebuild()
+        return try QueryEngine(indexPath: store.indexURL)
+    }
+
+    // spec-example: author-search-filter / A surname returns the literal entry and the resolved entry
+    func testAuthorSurnameReturnsLiteralAndResolvedEntries() throws {
+        let engine2 = try addFerrandEntries(names: PersonNames(authorized: ["Ada Ferrand"]))
+        var filter = QueryFilter()
+        filter.author = "Ferrand"
+        XCTAssertEqual(engine2.citekeysOf(try engine2.find(filter)),
+                       ["ferrand2001literal", "ferrand2002resolved"])
+    }
+
+    // spec-example: author-search-filter / A variant name of the person matches
+    func testAuthorVariantNameOfPersonMatches() throws {
+        let engine2 = try addFerrandEntries(names: PersonNames(authorized: ["Ada Ferrand"], variant: ["Ada Ferrand-Lowe"]))
+        var filter = QueryFilter()
+        filter.author = "lowe"
+        XCTAssertEqual(engine2.citekeysOf(try engine2.find(filter)), ["ferrand2002resolved"])
+    }
+
+    // spec-example: author-search-filter / LIKE metacharacters in the value do not act as wildcards on names
+    func testAuthorNameMatchEscapesLikeWildcards() throws {
+        // fixture 的 person 名字有 "Che Cheng"、"Chun-Houh Chen"：`_` 若是萬用字元，`c_e` 會中 "che"
+        var filter = QueryFilter()
+        filter.author = "c_e"
+        XCTAssertTrue(try engine.find(filter).isEmpty)
+    }
+}
+
+extension IndexQueryTests {
+    // spec-example: author-search-filter / A name containing a LIKE metacharacter is found by that text
+    func testAuthorNameWithLikeMetacharacterIsFoundByThatText() throws {
+        let resolved = Entry(id: UUID(), citekey: "ferrand2002resolved", type: .periodicalArticle,
+                             title: "A resolved-author paper", authors: [.key("ferrand-ada")], date: "2002")
+        try store.writeEntry(resolved)
+        try store.writePerson(Person(key: "ferrand-ada",
+                                     names: PersonNames(authorized: ["Ada Ferrand"], variant: ["Ada_Ferrand"])))
+        _ = try LibraryIndex(store: store).rebuild()
+        let engine2 = try QueryEngine(indexPath: store.indexURL)
+        var filter = QueryFilter()
+        filter.author = "a_f"
+        XCTAssertEqual(engine2.citekeysOf(try engine2.find(filter)), ["ferrand2002resolved"])
+    }
+}

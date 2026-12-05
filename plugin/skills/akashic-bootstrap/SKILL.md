@@ -49,6 +49,8 @@ akashic_person(name: "cheng")         # 模糊姓名 → 候選
 akashic_person(key: "cheng-che")      # 確定的人 → 著作 + 合著者
 ```
 
+`akashic_search` 的 `author` 三種都比：person key 完全命中，或姓名子字串（已歸戶作者比對 person 的所有名字，未歸戶作者比對 literal；不分大小寫）。所以用姓查得到已歸戶成 person 的作者，不必先知道 person key（#720 之前只比對 literal，歸戶過的作者用名字查不到）。
+
 **`akashic_search` 沒有標題或 DOI 條件**（#638）。建檔之前這樣查：
 
 - **DOI**：`akashic_enrich`（`dry_run` 預設就是 true）或 `akashic enrich --from <提案檔>`（不帶 `--apply` 就是乾跑），提案只帶 `doi`。零寫入，回的是命中的 citekey、`ambiguous`（多筆命中）或 `notFound`。CLI 另外可以用 `akashic create-entry --dry-run`：它會列出 DOI 已在庫的那幾筆（#637）。

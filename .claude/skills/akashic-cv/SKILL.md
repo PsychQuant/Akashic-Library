@@ -46,7 +46,7 @@ compatibility: Requires the `akashic` CLI and (for Tier 1) che-zotero-mcp.
 akashic query --author <person-key>          # 這個人現在庫內有幾篇
 ```
 
-（`query` 的旗標是 `--author`——它吃 person key 完全命中或 literal 子字串。
+（`query` 的旗標是 `--author`——它吃 person key 完全命中，或姓名子字串（已歸戶作者比對 person 的所有名字，未歸戶作者比對 literal）。
 `resolve-people` 那邊才叫 `--person`，兩者不同名。）
 
 沒有 `orcid` 欄就先問使用者，或從 person 的 `profile.contacts` 找 homepage。

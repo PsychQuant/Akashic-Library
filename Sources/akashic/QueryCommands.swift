@@ -12,7 +12,7 @@ struct Query: ParsableCommand {
 
     @OptionGroup var options: LibraryOptions
 
-    @Option(name: .long, help: "作者（person key 完全命中或 literal 子字串）") var author: String?
+    @Option(name: .long, help: "作者（person key 完全命中，或姓名子字串：已歸戶作者比對 person 的所有名字，未歸戶作者比對 literal）") var author: String?
     @Option(name: .long, help: "期刊（case-insensitive 完全命中）") var journal: String?
     @Option(name: .long, help: "tag") var tag: String?
     @Option(name: .customLong("in-library"), help: "library key 篩選（#13 membership views；--library 是 root 路徑）") var inLibrary: String?

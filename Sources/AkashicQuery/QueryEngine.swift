@@ -3,7 +3,9 @@ import AkashicCore
 import AkashicSQLite
 
 public struct QueryFilter: Equatable {
-    /// person key 完全命中，或 literal 的 case-insensitive 子字串。
+    /// 三種作者位置任一命中即選（#720）：person key 完全命中；已歸戶作者所指 person 的任一名字
+    /// （authorized 與 variant，即 index `people.names`）的子字串；未歸戶 literal 的子字串。
+    /// 子字串比對不分大小寫（SQLite `lower()`，只摺疊 ASCII），`%`、`_`、`\` 照字面比對。
     public var author: String?
     public var yearFrom: Int?
     public var yearTo: Int?
@@ -67,9 +69,14 @@ public struct QueryEngine {
             conditions.append("""
                 uuid IN (SELECT entry_uuid FROM authors
                          WHERE person_key = ?
+                            OR person_key IN (SELECT key FROM people
+                                              WHERE lower(names) LIKE '%' || lower(?) || '%' ESCAPE '\\')
                             OR lower(literal) LIKE '%' || lower(?) || '%' ESCAPE '\\')
                 """)
+            // #720：已歸戶作者在 authors 表沒有名字（literal 是 NULL），名字只在 people.names——
+            // 少了中間那一支，歸戶越完整、用名字查到的越少。
             bind.append(author)
+            bind.append(Self.escapeLike(author))
             bind.append(Self.escapeLike(author))
         }
         if let from = filter.yearFrom {

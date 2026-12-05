@@ -15,4 +15,4 @@
 
 ## 3. 版號與紀錄
 
-- [ ] 3.1 plugin/.claude-plugin/plugin.json 的 version 0.13.22 → 0.13.23（binary_version 不動：MCP 的 release binary 要另外發版）；plugin/CHANGELOG.md 加一節、changelog/2026-12-05-author-filter-person-names-720.md 寫細節，寫明要重建本機 `akashic` CLI 與 MCP server 才生效；.githooks/plugin-shell-versions.txt 加一列，摘要用守衛算出的值。驗收：`bash .githooks/run-guards.sh` 結束碼 0
+- [x] 3.1 plugin/.claude-plugin/plugin.json 的 version 0.13.22 → 0.13.23（binary_version 不動：MCP 的 release binary 要另外發版）；plugin/CHANGELOG.md 加一節、changelog/2026-12-05-author-filter-person-names-720.md 寫細節，寫明要重建本機 `akashic` CLI 與 MCP server 才生效；.githooks/plugin-shell-versions.txt 加一列，摘要用守衛算出的值。驗收：`bash .githooks/run-guards.sh` 結束碼 0

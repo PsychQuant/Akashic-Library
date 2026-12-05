@@ -1,5 +1,13 @@
 # Changelog
 
+## #720 — `akashic_search` 的 author 篩選也比對已歸戶作者的名字（2026-12-05）：plugin 殼 0.13.22 → 0.13.23，契約版本不變（13）
+
+細節在 `changelog/2026-12-05-author-filter-person-names-720.md`。**改到 `akashic` binary（`QueryEngine.find`）**：本機的 `akashic` CLI 要重建才生效；MCP server 照 `binary_version` 下載 release binary，這次沒有發版，`binary_version` 不動，要等下一次 release 才帶到 MCP。
+
+- `akashic_search(author:)` 與 `akashic query --author` 原本只比對 person key（整串相同）與未歸戶的 literal，已歸戶作者用名字查不到；現在也比對已歸戶作者所指 person 的所有名字（authorized 與 variant）的子字串。
+- `akashic_search` 的 author 說明、`--author` 的 help、`akashic-bootstrap` 第 1 步寫明三種比對。
+- **沒有改的**：團體作者用名字或 key 都查不到（#862）。
+
 ## #854 — arXiv 預印本查正式發表的版本（2026-12-04）：plugin 殼 0.13.21 → 0.13.22，契約版本不變（13）
 
 細節在 `changelog/2026-12-04-arxiv-published-version-854.md`。**只改 Markdown 與一支讀散文的測試，加上版號與版號表**；沒有改 `akashic` CLI，不需要重建。

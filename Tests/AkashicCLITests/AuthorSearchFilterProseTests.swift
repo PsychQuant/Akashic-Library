@@ -51,8 +51,10 @@ final class AuthorSearchFilterProseTests: XCTestCase {
     func testMCPDescriptionAndCLIHelpNamePersonNamesAndLiterals() throws {
         assertContains(try mcpAuthorLine(), needles, "akashic_search 的 author 說明")
         let query = try file("Sources/akashic/QueryCommands.swift")
+        // 只認去掉前導空白後以 Option 屬性開頭的宣告行：註解掉的舊宣告不能替它過關（#720 verify 第 2 輪第 3 列）
         let cliAuthor = query.split(separator: "\n")
-            .first { $0.contains("@Option(") && $0.contains("var author: String?") }.map(String.init) ?? ""
+            .map { $0.drop { $0 == " " || $0 == "\t" } }
+            .first { $0.hasPrefix("@Option(") && $0.contains("var author: String?") }.map(String.init) ?? ""
         assertContains(cliAuthor, needles, "akashic query --author 的 help")
     }
 
@@ -70,7 +72,8 @@ final class AuthorSearchFilterProseTests: XCTestCase {
     // spec-example: author-search-filter / Step 1 says which MCP binary has name search for resolved authors
     func testBootstrapStepOneSaysWhichMCPBinaryHasNameSearch() throws {
         assertContains(try bootstrapStepOneProse(),
-                       ["含 #720 的 binary", "用名字查不到時不能當成 store 沒有", "再用 person key 查"],
+                       ["含 #720 的 binary", "舊版的 person key 仍是完全命中", "姓名子字串只比對未歸戶的 literal",
+                        "只要結果沒有確認到要找的那一篇", "即使回了別的條目", "不能當成 store 沒有", "再用 person key 查一次"],
                        "akashic-bootstrap 第 1 步")
     }
 
@@ -80,7 +83,7 @@ final class AuthorSearchFilterProseTests: XCTestCase {
         let countLines = cv.split(separator: "\n").filter { $0.contains("這個人現在庫內有幾篇") }
         XCTAssertFalse(countLines.isEmpty, "akashic-cv 找不到算著作數那一行")
         for line in countLines {
-            XCTAssertTrue(line.contains("akashic person"), "算著作數那一行沒有用 akashic person：\(line)")
+            XCTAssertTrue(line.contains("akashic person <person-key>"), "算著作數那一行沒有用 akashic person 帶 person key：\(line)")
             XCTAssertFalse(line.contains("--author"), "算著作數那一行仍用 --author：\(line)")
         }
     }

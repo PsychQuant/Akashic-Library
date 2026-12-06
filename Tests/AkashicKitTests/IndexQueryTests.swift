@@ -382,7 +382,26 @@ extension IndexQueryTests {
                                       names: PersonNames(authorized: ["Ada Ferrand"], variant: ["Ada Ferrand-Lowe"]))
         XCTAssertTrue(try found(engine2, "Ferrand").contains("ferrand2002resolved"), "前提：單一名字的子字串查得到")
         XCTAssertFalse(try found(engine2, "Ferrand\nAda").contains("ferrand2002resolved"))
-        XCTAssertFalse(try found(engine2, "Ferrand\r\nAda").contains("ferrand2002resolved"))
+    }
+
+    // spec-example: author-search-filter / A value with a carriage return and line feed does not match across a CR LF seam
+    func testAuthorCRLFValueDoesNotMatchAcrossCRLFSeam() throws {
+        // 第一個名字以 CR 結尾，index 以 LF 接起後接縫是 CR LF。Swift 把 CR LF 當成一個 Character，
+        // 所以這支分得出「看 UTF-8 的 LF」與「看 Character 的換行」兩種判斷（#720 verify 第 2 輪第 2 列）。
+        let engine2 = try addResolved(citekey: "ferrand2008crlf", key: "ferrand-ada-cr",
+                                      names: PersonNames(authorized: ["Ada Ferrand\r"], variant: ["Ada Lowe"]))
+        XCTAssertTrue(try found(engine2, "Lowe").contains("ferrand2008crlf"), "前提：單一名字的子字串查得到")
+        XCTAssertFalse(try found(engine2, "Ferrand\r\nAda").contains("ferrand2008crlf"))
+    }
+
+    // spec-example: author-search-filter / A value with a line feed still matches a literal author
+    func testAuthorValueWithLineFeedStillMatchesLiteral() throws {
+        let literal = Entry(id: UUID(), citekey: "ferrand2009literal", type: .periodicalArticle,
+                            title: "A literal-author paper", authors: [.literal("Ada\nFerrand")], date: "2009")
+        try store.writeEntry(literal)
+        let engine2 = try addResolved(citekey: "ferrand2010resolved", key: "ferrand-ada-two",
+                                      names: PersonNames(authorized: ["Ada"], variant: ["Ferrand"]))
+        XCTAssertEqual(try found(engine2, "Ada\nFerrand"), ["ferrand2009literal"])
     }
 
     // spec-example: author-search-filter / A person without names is not matched through names

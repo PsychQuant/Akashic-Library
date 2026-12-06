@@ -56,6 +56,18 @@ The author filter of `QueryEngine.find` (used by the MCP tool `akashic_search` a
 - **WHEN** `find` runs with author `Ferrand` followed by a line feed and `Ada`
 - **THEN** that entry is not returned
 
+##### Example: A value with a carriage return and line feed does not match across a CR LF seam
+
+- **GIVEN** an entry resolved to a person whose first name ends with a carriage return (`Ada Ferrand` followed by CR) and whose second name is `Ada Lowe`, so the index joins them as `Ada Ferrand`, CR, LF, `Ada Lowe`
+- **WHEN** `find` runs with author `Ferrand` followed by CR, LF and `Ada`
+- **THEN** that entry is not returned
+
+##### Example: A value with a line feed still matches a literal author
+
+- **GIVEN** an entry whose literal author is `Ada` followed by a line feed and `Ferrand`, and an entry resolved to a person with the names `Ada` and `Ferrand`
+- **WHEN** `find` runs with author `Ada` followed by a line feed and `Ferrand`
+- **THEN** only the literal entry is returned
+
 ##### Example: A person without names is not matched through names
 
 - **GIVEN** an entry whose only author is resolved to a person with no names
@@ -65,7 +77,7 @@ The author filter of `QueryEngine.find` (used by the MCP tool `akashic_search` a
 ---
 ### Requirement: The author filter descriptions SHALL state the three conditions
 
-The description of the `author` argument of the MCP tool `akashic_search`, the help of the CLI option `akashic query --author`, and step 1 of the `akashic-bootstrap` skill SHALL say that the filter matches a person key exactly, or a substring of a resolved author's person names, or a substring of an unresolved literal author. Where they state case-insensitivity they SHALL say it covers ASCII letters only. Step 1 of the `akashic-bootstrap` skill SHALL also say that the MCP server has this behaviour only with a binary that contains #720, and that with an older binary an empty result for a name is not evidence that the store lacks the work, so the person key is queried as well. The repository skill `akashic-cv` SHALL count a person's works with `akashic person <key>`, not with `akashic query --author`.
+The description of the `author` argument of the MCP tool `akashic_search`, the help of the CLI option `akashic query --author`, and step 1 of the `akashic-bootstrap` skill SHALL say that the filter matches a person key exactly, or a substring of a resolved author's person names, or a substring of an unresolved literal author. Where they state case-insensitivity they SHALL say it covers ASCII letters only. Step 1 of the `akashic-bootstrap` skill SHALL also say that the MCP server has this behaviour only with a binary that contains #720; that an older binary still matches a person key exactly but matches a name substring only against unresolved literal authors; and that with an older binary a name query whose result does not confirm the work being looked for, including a result that lists other entries, is not evidence that the store lacks the work, so the person key is found and queried as well. The repository skill `akashic-cv` SHALL count a person's works with `akashic person <key>`, not with `akashic query --author`.
 
 #### Scenario: A reader of the tool description knows names of resolved authors are searched
 
@@ -94,10 +106,10 @@ The description of the `author` argument of the MCP tool `akashic_search`, the h
 
 - **GIVEN** step 1 of the akashic-bootstrap SKILL.md
 - **WHEN** it is read
-- **THEN** it says the MCP server needs a binary that contains #720, and that with an older binary an empty name result is followed by a person key query
+- **THEN** it says the MCP server needs a binary that contains #720, that an older binary still matches a person key exactly but matches a name substring only against unresolved literal authors, and that a name result that does not confirm the work being looked for, even when it lists other entries, is followed by a person key query
 
 ##### Example: The CV skill counts a person's works by person key
 
 - **GIVEN** the repository skill akashic-cv
 - **WHEN** its count of a person's works is read
-- **THEN** it uses `akashic person <key>` and does not use `akashic query --author` for the count
+- **THEN** it uses `akashic person` with a person key argument and does not use `akashic query --author` for the count

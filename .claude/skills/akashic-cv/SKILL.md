@@ -43,11 +43,11 @@ compatibility: Requires the `akashic` CLI and (for Tier 1) che-zotero-mcp.
 ### 0. 確認人與現況
 
 ```bash
-akashic query --author <person-key>          # 這個人現在庫內有幾篇
+akashic person <person-key>                  # 這個人現在庫內有幾篇（著作由反向邊算出）
 ```
 
-（`query` 的旗標是 `--author`——它吃 person key 完全命中或 literal 子字串。
-`resolve-people` 那邊才叫 `--person`，兩者不同名。）
+（不要用 `akashic query --author` 算篇數：它吃 person key 完全命中，或姓名子字串（已歸戶作者比對 person 的所有名字，未歸戶作者比對 literal），名字或 literal 含同一串字的別人也會算進來。
+`resolve-people` 的旗標叫 `--person`，與 `query --author` 不同名。）
 
 沒有 `orcid` 欄就先問使用者，或從 person 的 `profile.contacts` 找 homepage。
 **不要用姓名去猜 ORCID iD**——那正是階序要避免的 disambiguation。

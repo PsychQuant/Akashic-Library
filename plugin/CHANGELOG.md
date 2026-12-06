@@ -1,5 +1,15 @@
 # Changelog
 
+## #720 — `akashic_search` 的 author 篩選也比對已歸戶作者的名字（2026-12-05）：plugin 殼 0.13.22 → 0.13.23，契約版本不變（13）
+
+細節在 `changelog/2026-12-05-author-filter-person-names-720.md`。**改到 `akashic` binary（`QueryEngine.find`）**：本機的 `akashic` CLI 要重建才生效；MCP server 照 `binary_version` 下載 release binary，這次沒有發版，`binary_version` 不動，要等下一次 release 才帶到 MCP。
+
+- `akashic_search(author:)` 與 `akashic query --author` 原本只比對 person key（整串相同）與未歸戶的 literal，已歸戶作者用名字查不到；現在也比對已歸戶作者所指 person 的所有名字（authorized 與 variant）的子字串。
+- `akashic_search` 的 author 說明、`--author` 的 help、`akashic-bootstrap` 第 1 步寫明三種比對。
+- verify 第 1 輪之後（修正輪 1，change `idd-720-fix1`）：名字以單一名字為單位比對（查詢值含換行時不比對名字、沒有名字的 person 不從名字命中）；說明改寫成「僅 ASCII 字母不分大小寫」；`akashic-bootstrap` 第 1 步寫明 MCP 要換成含 #720 的 binary，舊版用名字查不到時先找 person key 再查一次。同一條 branch 還沒推上 main，版號維持 0.13.23。
+- verify 第 2 輪之後（修正輪 2，change `idd-720-fix2`）：`akashic-bootstrap` 第 1 步改寫舊版 binary 的描述與回查條件（沒有確認到要找的那一篇就再用 person key 查）；補測試。程式行為沒有改。
+- **沒有改的**：團體作者用名字或 key 都查不到（#862）；index schema 不變（不升 `schemaVersion`）。
+
 ## #854 — arXiv 預印本查正式發表的版本（2026-12-04）：plugin 殼 0.13.21 → 0.13.22，契約版本不變（13）
 
 細節在 `changelog/2026-12-04-arxiv-published-version-854.md`。**只改 Markdown 與一支讀散文的測試，加上版號與版號表**；沒有改 `akashic` CLI，不需要重建。

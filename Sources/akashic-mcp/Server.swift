@@ -83,7 +83,7 @@ actor AkashicMCPServer {
         Tool(name: "akashic_search",
              description: "搜尋文獻庫（欄位篩選；全走本地 index）。回傳 citekey/type/title/year/journal/authors 的 JSON 陣列。",
              inputSchema: obj([
-                "author": str("作者：person key 完全命中或姓名子字串"),
+                "author": str("作者：person key 完全命中，或姓名子字串（已歸戶作者比對 person 的所有名字，逐一名字比對；未歸戶作者比對 literal；僅 ASCII 字母不分大小寫）"),
                 "journal": str("期刊名（case-insensitive 完全命中）"),
                 "tag": str("tag 完全命中"),
                 "type": str("biblatex entry type（article/book/…）"),

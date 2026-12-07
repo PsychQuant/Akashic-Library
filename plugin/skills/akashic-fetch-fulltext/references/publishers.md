@@ -159,3 +159,17 @@
 **對話框探測**：第二次 `save-pdf` 之前讀到 `unknown`（`reason` 是 `incomplete`），並警告那個視窗沒能完整讀取。取鎖時存下的兩份分頁清單（23:39 與 23:40，臺北時間）裡，那個視窗只有兩個分頁，作用中的是顯示 PDF 的那一個，與 [safari-measurements.md](safari-measurements.md) 的 P2 相符；這一次沒有切換分頁的對照。Claude 沒有下按的指令，所以沒有碰到「不是 `clear` 就不按」那條規則。
 
 這一篇的 `acquisition` 是 `browser-save-pdf`，`origin` 是 `https://dl.acm.org/doi/pdf/<DOI>`；note 寫明是 Claude 讀首頁確認的。
+
+## 2026-12-07 的實測（APS、IOP、Nature 各一篇）
+
+2026-12-07（+08:00），macOS 的 Safari、safari-browser v2.9.0、`akashic fulltext contract` 印 13。執行指令的程序沒有「輔助使用」權限（[safari-measurements.md](safari-measurements.md) 的 P3）。macOS 與 Safari 的版本、網路路徑沒有記錄。**每一站只有一篇**；「取得」只代表那個網路、那一天、那個入口。
+
+| 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
+|---|---|---|---|
+| APS（`link.aps.org` → `journals.aps.org`；*Physical Review Letters*，DOI 是 `10.1103/…`）| 入口 `https://doi.org/<DOI>`：先落在 `link.aps.org`，再轉到 `journals.aps.org/prl/abstract/<DOI>`，結束碼 7 `left-site`。改以使用者同意的 `journals.aps.org` 摘要頁當 `--landing`：結束碼 1 `points off-site`，頁面宣告的 PDF 連結是 `http://link.aps.org/pdf/<DOI>` | 摘要頁上的「PDF」按鈕，href 是相對路徑 `/prl/pdf/<DOI>`。**使用者親手按**，同一個分頁顯示 PDF；`save-pdf` 取得 6 頁，`take` 結束碼 0（PDF metadata 的 DOI 相符）。這一下有沒有記進帳本，沒有記錄 | 1 篇成功 |
+| IOP（`iopscience.iop.org`；*Journal of Physics D*）| 入口 `https://doi.org/<DOI>`：直接到 `/article/<DOI>`，`fetch` 自己走到 `/article/<DOI>/pdf`，結束碼 7 `pdf-shown` | `save-pdf` 取得 11 頁，`take` 結束碼 0。沒有出現驗證頁 | 1 篇成功 |
+| Nature（`www.nature.com`）| 入口 `https://doi.org/<DOI>`：到 `/articles/<id>`，`fetch` 導到 `/articles/<id>.pdf`，結束碼 7 `unverifiable`（讀不到分頁）| 約 10 秒內下載資料夾沒有新檔。之後的事沒有記錄 | 1 篇，沒有取得的紀錄 |
+
+**APS 這一篇沒有查的事。** 第一次為什麼是 `left-site` 沒有查。`fetch` 拒絕跟的那個連結既是 `http`、又在另一個主機，`points off-site` 是哪一項造成的，從這一次分不出來。改用的入口不是 `https://doi.org/<DOI>`：它碰到 SKILL 第 2 步「第 3 步的 `--landing` 一律是 `https://doi.org/<DOI>`」那一條，非 DOI 的入口怎麼定在 #828；這裡只記事實。那一天對話框探測的事在 #874。
+
+**Nature 這一篇與先前的列不同。** 〈2026-11-02 一批〉的 Nature 一列（*Scientific Reports*）同樣是 `/articles/<id>.pdf`，交接是 `pdf-shown`；這一次是 `unverifiable`。不是同一天、同一篇，為什麼不同沒有查。

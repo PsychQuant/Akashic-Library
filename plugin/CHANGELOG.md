@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 的實測：APS、IOP、Nature 各一篇（2026-12-08）：plugin 殼 0.13.23 → 0.13.24，契約版本不變（13）
+
+照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的兩個 references，加上版號、版號表與本檔；沒有改 SKILL、沒有改 `akashic` CLI**。
+
+- `references/publishers.md` 新增〈2026-12-07 的實測〉：APS 經 `doi.org` 是 `left-site`，改用使用者同意的摘要頁是 `points off-site`，使用者按頁面的「PDF」之後 `save-pdf` 取得；IOP 是 `pdf-shown`、取得；Nature 是 `unverifiable`，沒有取得的紀錄。
+- `references/safari-measurements.md` 加 P3：沒有「輔助使用」權限時 safari-browser 在 stderr 寫的字。處置在 #874。
+
 ## #720 — `akashic_search` 的 author 篩選也比對已歸戶作者的名字（2026-12-05）：plugin 殼 0.13.22 → 0.13.23，契約版本不變（13）
 
 細節在 `changelog/2026-12-05-author-filter-person-names-720.md`。**改到 `akashic` binary（`QueryEngine.find`）**：本機的 `akashic` CLI 要重建才生效；MCP server 照 `binary_version` 下載 release binary，這次沒有發版，`binary_version` 不動，要等下一次 release 才帶到 MCP。

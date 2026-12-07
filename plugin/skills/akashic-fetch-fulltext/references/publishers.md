@@ -184,7 +184,7 @@
 | ACS（`pubs.acs.org`；一篇在版文章）| 結束碼 7 `pdf-shown` | `save-pdf` 取得。檔案沒有 XMP DOI，`take` 結束碼 5（`doi_state` 是 `page-match`），讀首頁確認 | 1 篇成功 |
 | Wiley（`onlinelibrary.wiley.com`）| 結束碼 7 `html-page` | 第一次那一頁是購買／機構存取頁。約兩小時後同一篇再跑，那一頁是內嵌 PDF 閱讀器：頁面文字幾乎是空的，`snapshot` 讀不到下載元件；使用者在閱讀器按下載，`take` 結束碼 0 | 1 篇，使用者按下載取得 |
 | IEEE（`ieeexplore.ieee.org`）| 結束碼 3（頁面上沒有 `fetch` 認得的 PDF 連結）| 頁面的 PDF 按鈕 href 是 `/stamp/stamp.jsp?…`。使用者按下並下載，`take` 結束碼 0 | 1 篇，使用者按下載取得 |
-| Nature | 同一篇：第一次結束碼 7 `unverifiable`，數小時後重跑是 `pdf-shown` | 重跑之後 `save-pdf` 取得。第一次是不是〈2026-12-07 的實測〉Nature 那一列的那一次，沒有記錄 | 1 篇，第二次取得 |
+| Nature | 同一篇：2026-12-07 約 23:56 結束碼 7 `unverifiable`，2026-12-08 約 04:05 重跑是 `pdf-shown` | 重跑之後 `save-pdf` 取得。第一次就是〈2026-12-07 的實測〉Nature 那一列的那一次 | 1 篇，第二次取得 |
 
 **前一晚同一台機器對 APS 跑過什麼。** 2026-12-07 約 23:12 與 23:55（+08:00）各跑過一次 `fetch`，第二次之後使用者親手按過「PDF」。這些與 12-08 的訊號有沒有關係，沒有查。
 

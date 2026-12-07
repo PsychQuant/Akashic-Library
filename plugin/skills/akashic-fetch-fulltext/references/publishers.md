@@ -173,3 +173,13 @@
 **APS 這一篇沒有查的事。** 第一次為什麼是 `left-site` 沒有查。`fetch` 拒絕跟的那個連結既是 `http`、又在另一個主機，`points off-site` 是哪一項造成的，從這一次分不出來。改用的入口不是 `https://doi.org/<DOI>`：它碰到 SKILL 第 2 步「第 3 步的 `--landing` 一律是 `https://doi.org/<DOI>`」那一條，非 DOI 的入口怎麼定在 #828；這裡只記事實。那一天對話框探測的事在 #874。
 
 **Nature 這一篇與先前的列不同。** 〈2026-11-02 一批〉的 Nature 一列（*Scientific Reports*）同樣是 `/articles/<id>.pdf`，交接是 `pdf-shown`；這一次是 `unverifiable`。不是同一天、同一篇，為什麼不同沒有查。
+
+## 2026-12-08 的實測（APS 一次）
+
+2026-12-08 約 04:10（+08:00）。safari-browser 與 `akashic fulltext contract` 的版本、網路路徑、是哪一本刊、與〈2026-12-07 的實測〉APS 那一列是不是同一篇，沒有記錄。
+
+| 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
+|---|---|---|---|
+| APS（`link.aps.org`；DOI 是 `10.1103/…`）| 入口 `https://doi.org/<DOI>`：落在 `link.aps.org`，結束碼 6，訊號 `unusual-traffic` | 整批暫停。頁面上的字沒有記錄 | 1 次，沒有取得 |
+
+**前一晚同一台機器對 APS 跑過什麼。** 2026-12-07 約 23:12 與 23:55（+08:00）各跑過一次 `fetch`，第二次之後使用者親手按過「PDF」。這些與 12-08 的訊號有沒有關係，沒有查。

@@ -174,12 +174,18 @@
 
 **Nature 這一篇與先前的列不同。** 〈2026-11-02 一批〉的 Nature 一列（*Scientific Reports*）同樣是 `/articles/<id>.pdf`，交接是 `pdf-shown`；這一次是 `unverifiable`。不是同一天、同一篇，為什麼不同沒有查。
 
-## 2026-12-08 的實測（APS 一次）
+## 2026-12-08 的實測
 
-2026-12-08 約 04:10（+08:00）。safari-browser 與 `akashic fulltext contract` 的版本、網路路徑、是哪一本刊、與〈2026-12-07 的實測〉APS 那一列是不是同一篇，沒有記錄。
+2026-12-08（+08:00）。safari-browser 與 `akashic fulltext contract` 的版本、網路路徑沒有記錄。APS 約 04:10 那一次之外的觀察來自一個背景 session 的取全文，執行指令的程序沒有「輔助使用」權限（[safari-measurements.md](safari-measurements.md) 的 P4）。**每一站只有一篇**；「取得」只代表那個網路、那一天、那個入口。
 
 | 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
 |---|---|---|---|
-| APS（`link.aps.org`；DOI 是 `10.1103/…`）| 入口 `https://doi.org/<DOI>`：落在 `link.aps.org`，結束碼 6，訊號 `unusual-traffic` | 整批暫停。頁面上的字沒有記錄 | 1 次，沒有取得 |
+| APS（`link.aps.org`；DOI 是 `10.1103/…`）| 約 04:10，入口 `https://doi.org/<DOI>`：落在 `link.aps.org`，結束碼 6，訊號 `unusual-traffic` | 整批暫停。頁面上的字沒有記錄。稍後使用者自己開頁面下載同一個 DOI（不是經 `fetch`），`take` 結束碼 0 | `fetch` 沒有取得；使用者自己下載取得 |
+| ACS（`pubs.acs.org`；一篇在版文章）| 結束碼 7 `pdf-shown` | `save-pdf` 取得。檔案沒有 XMP DOI，`take` 結束碼 5（`doi_state` 是 `page-match`），讀首頁確認 | 1 篇成功 |
+| Wiley（`onlinelibrary.wiley.com`）| 結束碼 7 `html-page` | 第一次那一頁是購買／機構存取頁。約兩小時後同一篇再跑，那一頁是內嵌 PDF 閱讀器：頁面文字幾乎是空的，`snapshot` 讀不到下載元件；使用者在閱讀器按下載，`take` 結束碼 0 | 1 篇，使用者按下載取得 |
+| IEEE（`ieeexplore.ieee.org`）| 結束碼 3（頁面上沒有 `fetch` 認得的 PDF 連結）| 頁面的 PDF 按鈕 href 是 `/stamp/stamp.jsp?…`。使用者按下並下載，`take` 結束碼 0 | 1 篇，使用者按下載取得 |
+| Nature | 同一篇：第一次結束碼 7 `unverifiable`，數小時後重跑是 `pdf-shown` | 重跑之後 `save-pdf` 取得。第一次是不是〈2026-12-07 的實測〉Nature 那一列的那一次，沒有記錄 | 1 篇，第二次取得 |
 
 **前一晚同一台機器對 APS 跑過什麼。** 2026-12-07 約 23:12 與 23:55（+08:00）各跑過一次 `fetch`，第二次之後使用者親手按過「PDF」。這些與 12-08 的訊號有沒有關係，沒有查。
+
+**兩次結果不同的原因沒有查。** Wiley 與 Nature 各有一篇前後兩次不一樣。Wiley 閱讀器上讀不到下載元件，與〈2026-11-02 一批〉Wiley 那一列同一個樣子；〈2026-11-20 的實測〉有另一篇讀得到。

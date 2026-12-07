@@ -6,7 +6,7 @@
 
 - `references/publishers.md` 新增〈2026-12-07 的實測〉：APS 經 `doi.org` 是 `left-site`，改用使用者同意的摘要頁是 `points off-site`，使用者按頁面的「PDF」之後 `save-pdf` 取得；IOP 是 `pdf-shown`、取得；Nature 是 `unverifiable`，沒有取得的紀錄。
 - `references/safari-measurements.md` 加 P3：沒有「輔助使用」權限時 safari-browser 在 stderr 寫的字。處置在 #874。
-- `references/publishers.md` 另加〈2026-12-08 的實測〉：APS 一次 `fetch` 結束碼 6（`unusual-traffic`），與前一晚的操作有沒有關係沒有查。
+- `references/publishers.md` 另加〈2026-12-08 的實測〉：APS 一次 `fetch` 結束碼 6（`unusual-traffic`，與前一晚的操作有沒有關係沒有查），以及 ACS、Wiley、IEEE、Nature 各一篇。`safari-measurements.md` 加 P4：沒有「輔助使用」權限時對話框狀態多數是 `unknown`／`denied`。
 
 ## #720 — `akashic_search` 的 author 篩選也比對已歸戶作者的名字（2026-12-05）：plugin 殼 0.13.22 → 0.13.23，契約版本不變（13）
 

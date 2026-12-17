@@ -106,8 +106,10 @@ public final class FulltextFetch {
     /// 13＝#781 第 4 輪 verify 之後（2026-11-20）：新增 `fulltext same-target`（skill 按了之後視窗多一個分頁時，比它的網址是不是按的那個連結；
     /// `FulltextSameTarget`），`tab-unchanged` 的 stderr 提示改成照 skill 的落點表判。`fetch`、`take`、`attempt` 的結束碼與 stdout 都與版本 12 相同；
     /// 調它是因為 SKILL 的落點那一段要呼叫 `same-target`，沒有這個子命令的 CLI（印 12 以下的）配上新的 SKILL，按了之後開的新分頁一律認不出來。
+    /// 14＝#894（2026-12-17）：Internet Archive 的 item 頁先選 `_text.pdf`（見 `linkJS`）。子命令、結束碼、stdout、交接的原因與提示都與版本 13 相同；
+    /// 調它是因為 SKILL 的〈Internet Archive 的 item 頁〉一節依賴這個選法，印 13 的 CLI 在那種頁面會取到影像版而沒有任何訊息。
     /// 前三版的 CLI 沒有 `contract` 子命令——數字只是給歷史一個名字，第 0 步擋它們靠的是「沒有這個子命令」。
-    public static let contractVersion = 13
+    public static let contractVersion = 14
 
     public struct Options {
         public var window: Int
@@ -1774,8 +1776,13 @@ public final class FulltextFetch {
     /// 讀頁面的 PDF 連結：表單（POST）、`citation_pdf_url` 中繼標籤、或幾種連結樣式（GET）。`f.action` 與 `a.href` 瀏覽器已解析成絕對網址；
     /// 中繼標籤的 `content` 是原始字串，用 `new URL(…, document.baseURI)` 解析（頁面的 `<base href>` 指到別站時解析出來就是別站，由
     /// `linkTargetOrigin` 拒絕）。解析失敗時原樣交回，Swift 側拒絕。
+    ///
+    /// Internet Archive 的 item 頁（主機恰為 `archive.org`、路徑以 `/details/` 開頭）先找 `_text.pdf`（#894，使用者 2026-12-17）：那種頁面同時
+    /// 列出影像版 PDF 與帶文字層的 PDF WITH TEXT，影像版在前（2026-12-17 在一個 item 頁上量過），照下面的順序會取到影像版。只在這種頁面生效：
+    /// 別的主機、`archive.org` 的子網域與其他路徑，順序不變。這是在頁面自己的連結之間選，不是拼網址；選到的連結照常過同站檢查。
     static let linkJS = """
     (function () {
+      if (location.hostname === 'archive.org' && location.pathname.indexOf('/details/') === 0) { var t = document.querySelector('a[href$="_text.pdf"]'); if (t) { return 'GET ' + t.href; } }
       var f = document.querySelector('form.ft-download-content__form--pdf');
       if (f) { return 'POST ' + f.action; }
       var m = document.querySelector('meta[name=citation_pdf_url]');

@@ -155,7 +155,7 @@ final class FulltextClickProcedureTests: XCTestCase {
     // spec-example: fulltext-window-lock / The skill names the window-id lock
     func testTheSkillNamesTheWindowIDLock() throws {
         let text = try skill()
-        for present in ["--window-id", "2.9.0", "-ge 13"] { XCTAssertTrue(text.contains(present), "SKILL 缺 \(present)") }
+        for present in ["--window-id", "2.9.0", "-ge 14"] { XCTAssertTrue(text.contains(present), "SKILL 缺 \(present)") }
         XCTAssertFalse(text.contains("a Safari window of another profile"), "SKILL 還留著別的 profile 的停止")
     }
 

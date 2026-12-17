@@ -30,6 +30,7 @@
 | ScienceDirect（sciencedirect.com）| 「View PDF」連結有兩種形狀（`/science/article/pii/<PII>/pdf?md5=…&pid=…` 與 `/pdfft?md5=…&pid=…`），頁面上還有推薦文章的 `pdfft` 連結；由 DOI 猜 PII 不可靠。點 View PDF 先到「**Preparing your download**」中介頁（`cra_js_challenge`），再跳到 `pdf.sciencedirectassets.com` 的 S3 簽章網址（`X-Amz-Expires=300`）；對已顯示的 PDF 再發一次請求會觸發 CAPTCHA | 中介頁 → 結束碼 6 **整批暫停**（使用者 2026-10-01）；文章站上的 CAPTCHA 頁（「Are you a robot?」）→ 結束碼 8（導航之後的驗證另印 `--resume-stage followed`；驗證完分頁到 `pdf.sciencedirectassets.com` 也接得住）。導航之後分頁跑到 `pdf.sciencedirectassets.com`（別的主機）：顯示 PDF → 結束碼 7 `pdf-shown`（使用者 2026-10-02；先前是 6）；**那個主機上出現 CAPTCHA 字樣**（2026-09-28 的第二次 CAPTCHA 就是那樣）→ 結束碼 6，因為它既不是文章站、也不在已知驗證服務清單裡（使用者 2026-10-02）。**這一站目前沒有自動走得完的路**；PDF 的網路快取也不留（safari-browser#210 比對 4/4 不在快取裡）| 2026-09-28，3 篇成功（導航到簽章網址後頁內 fetch）；同晚 2 次 CAPTCHA，見 #613 |
 | Optica（opg.optica.org）| 導航之前先以 curl 打了 DOI 頁與 `viewmedia.cfm`（第二次回「Please wait...」），隨後 Safari 導航即被導到 `/captcha/` | CAPTCHA → 結束碼 8。**不要在 Safari 之外先碰這個站**（最高原則規則 1） | 2026-09-28，1 篇 |
 | OSF／PsyArXiv、機構典藏（UvA）| — | 2026-09-23 以一般 HTTP 下載成功；**這條路自 #634 起不是本 skill 的取得方式**（一律經 Safari），經 `fetch` 取這幾站沒有量過——遇到照結束碼處理，新量到的寫在這一列 | 2026-09-23，4 篇成功（一般 HTTP 下載）|
+| Internet Archive（archive.org 的 item 頁 `/details/<item>`）| DOWNLOAD OPTIONS 同時列出影像版 PDF 與帶文字層的 `_text.pdf`，影像版在前；頁面沒有 `citation_pdf_url` | `fetch`（契約版本 14 起）先選 `_text.pdf`；導航之後轉到 `dn<數字>.ca.archive.org` 顯示 PDF → 結束碼 7 `pdf-shown`，`save-pdf` 取得。入口與不取的檔見 SKILL〈Internet Archive 的 item 頁〉 | 2026-12-17，1 本成功，見〈2026-12-17 的實測〉 |
 
 ## EBSCO APA PsycInfo（PsycNet 沒有權限時的替代管道）
 
@@ -189,3 +190,22 @@
 **前一晚同一台機器對 APS 跑過什麼。** 2026-12-07 約 23:12 與 23:55（+08:00）各跑過一次 `fetch`，第二次之後使用者親手按過「PDF」。這些與 12-08 的訊號有沒有關係，沒有查。
 
 **兩次結果不同的原因沒有查。** Wiley 與 Nature 各有一篇前後兩次不一樣。Wiley 閱讀器上讀不到下載元件，與〈2026-11-02 一批〉Wiley 那一列同一個樣子；〈2026-11-20 的實測〉有另一篇讀得到。
+
+## 2026-12-17 的實測（#894：Internet Archive 的 item 頁一本）
+
+2026-12-17 13:38（+08:00），一本掃描書的 item 頁（`https://archive.org/details/<item>`，使用者在對話裡給的網址）。環境：`akashic fulltext contract` 14（這一輪的建置）、safari-browser v2.9.0-5-g87712b1、Safari 的個人 profile。公開可下載，沒有登入。
+
+| 步驟 | 量到的 |
+|---|---|
+| 改動之前（同一天稍早，只讀頁面）| 把契約 13 的連結選擇器放到這一頁算：第一個符合的是影像版 `….pdf`（頁面標 30.4M），`…_text.pdf`（頁面標 27.8M）排在後面。頁面沒有 `citation_pdf_url` |
+| `fetch` | 結束碼 7 `pdf-shown`。`attempt: archive.org 1/10`。`pdf:` 一行是 `https://archive.org/download/<item>/<檔名>_text.pdf`；`handover:` 的網址在 `dn<數字>.ca.archive.org`，路徑 `/0/items/<item>/<檔名>_text.pdf` |
+| 起點那一段 | `by=mark`：轉到另一個主機之後記號還在。`dialog=unknown`（分頁顯示 PDF，與 safari-measurements.md 的 P2 一致）|
+| `save-pdf` | 成功，`source=tab`，29,114,493 位元組、669 頁。下載資料夾沒有新檔 |
+| `take` | 結束碼 5：`title_match` 是 `exact`，`doi_state` 是 `absent`，`is_article` 是 false。檔案有文字層（`pdftotext` 讀得到內文）|
+| 版次 | item 頁登記出版年 1949；掃描檔的書名頁印 Second Edition，版權頁印 1949 與 1960 |
+
+沒有按任何東西，沒有出現驗證頁或登入頁。
+
+**沒有量到的**：只有影像版 PDF 的 item；借閱制（只能 Borrow、要登入）的 item；超過 50 MB 的檔（`save-pdf` 的說明寫 50 MB 約 30 秒）；轉址到的主機是否每次相同；同一天對 archive.org 連續取幾本之後有沒有起疑訊號。
+
+**照 SKILL 的起點那一段原文跑時被擋了一次**：那一段的 `rm -f "$D/$K.clicked" …` 被 Claude Code 內建的安全檢查拒絕（變數若是空的，路徑會展開到根目錄）。這一次改成不刪檔的寫法（暫存目錄是新的，那幾個檔不存在）。處置另開 issue。

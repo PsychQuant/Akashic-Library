@@ -562,6 +562,18 @@ CLI 是 `akashic update-entry <citekey> --add-source <digest>`，加 `--apply` �
 
 全文連回記錄之後，下一步是 [`akashic-verify-work`](../akashic-verify-work/SKILL.md)：讀這份全文的 byline 與成員名單，與 store 裡的作者列、標題、卷期頁比對，乾跑給人看、人同意後以 `update-entry --replace-authors` 整組替換作者列並記下依據（#742）。回報裡對已連回記錄的每一篇，提示可以接著跑它；**不要自動接著跑**——那一步要人確認。
 
+## Internet Archive 的 item 頁（#894；使用者 2026-12-17）
+
+使用者在對話裡給 `https://archive.org/details/<item>`（Internet Archive 的 item 頁，多半是沒有 DOI 的掃描書）要全文時走這一節。**只有 Internet Archive**（使用者 2026-12-17）：HathiTrust、Google Books 等其他典藏站不比照，遇到就列入最後交給使用者的清單。公開可下載的 item 照這一節直接下載，不必每一本先問（使用者 2026-12-17：「可以直接下載」）。
+
+1. **網址**：只用使用者給的那個網址當 `--landing`，先照 [web-access.md](../akashic-bootstrap/references/web-access.md) 寫進檔案、跑 `akashic web-read url`，印 `URL-OK` 才用。記帳的站是 `archive.org`（`fetch` 的 `attempt:` 一行印的主機）。
+2. **取哪一個檔**：`fetch` 在 item 頁先選頁面上結尾是 `_text.pdf` 的連結（頁面標 PDF WITH TEXT，帶文字層），頁面沒有才取影像版 PDF（契約版本 14 起；這是在頁面自己的連結之間選，不是拼網址）。**不取**：FULL TEXT（OCR 文字檔，使用者 2026-12-17：不用）、JP2 ZIP、torrent、`/compress/` 的整包。
+3. **`fetch` 之後**照第 3 步的表。2026-12-17 量到的一本：結束碼 7 `pdf-shown`，分頁從 `archive.org/download/…` 轉到 `dn<數字>.ca.archive.org` 並顯示 PDF，記號還在；`save-pdf` 取得（29 MB、669 頁）。細節與沒量到的情形在 [publishers.md](references/publishers.md)。
+4. **借閱制的 item**（頁面沒有可下載的 PDF 連結，只有 Borrow 或登入）：`fetch` 結束碼 3 之後照〈人機分工〉的 (b) 交給使用者，不繞過。沒有量過。
+5. **store 裡沒有這本書的 work**：先到 `akashic-bootstrap` 建 work，再回來連檔。item 頁的書目是上傳者登記的，只當線索。
+6. **確認**：`take` 必然是結束碼 5（沒有 DOI 可比）。第 6 步〈Claude 讀首頁確認〉的三條是為期刊論文寫的，書怎麼確認在 #872 裁決之前不由你確認：列入最後交給使用者的清單，`*.unverified.pdf` 的路徑附上。
+7. **版次**：連回之前，掃描檔書名頁與版權頁的年份、版次要和記錄一致。2026-12-17 那一本的 item 頁登記出版年 1949，掃描檔的書名頁印 Second Edition、版權頁印 1949 與 1960。不一致時不連，寫進回報。
+
 ## 不做的事
 
 - 不在出版商頁面內以 JS 取檔、不用任何 HTTP 客戶端取 PDF、不拼出版商的 PDF 網址、不對顯示中的 PDF 再發請求（最高原則的規則 1、2）。

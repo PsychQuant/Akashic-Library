@@ -1,5 +1,12 @@
 # Changelog
 
+## #894 — `fetch` 在 Internet Archive 的 item 頁先選帶文字層的 PDF（2026-12-17）：plugin 殼 0.13.24 → 0.13.25，契約版本 13 → 14
+
+細節在 `changelog/2026-12-17-archive-org-item-pdf-with-text-894.md`。**改到 `akashic` binary（`FulltextFetch.linkJS`、契約版本）**：本機的 `akashic` CLI 要重建，SKILL 第 0 步才會放行。
+
+- `akashic-fetch-fulltext` 的 SKILL 新增〈Internet Archive 的 item 頁〉一節：使用者給 `https://archive.org/details/<item>` 時取 PDF WITH TEXT（`_text.pdf`），不取 OCR 文字檔與其他格式；只處理 Internet Archive。
+- `references/publishers.md` 加 Internet Archive 一列與〈2026-12-17 的實測〉（一本：`pdf-shown`，`save-pdf` 取得 669 頁）。
+
 ## 2026-12-07 的實測：APS、IOP、Nature 各一篇（2026-12-08）：plugin 殼 0.13.23 → 0.13.24，契約版本不變（13）
 
 照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的兩個 references，加上版號、版號表與本檔；沒有改 SKILL、沒有改 `akashic` CLI**。

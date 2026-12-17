@@ -20,4 +20,4 @@
 ## 4. 紀錄與版號
 
 - [x] 4.1 [after: 3.4] changelog/2026-12-17-archive-org-item-pdf-with-text-894.md 寫改了什麼、為什麼、實測結果與沒有做的事；plugin/CHANGELOG.md 加一行；plugin 殼版號升一號，.githooks/plugin-shell-versions.txt 加上守衛算出的摘要。驗收：`bash .githooks/run-guards.sh` 結束碼 0
-- [ ] 4.2 [after: 4.1] 嚴格建置與全套測試。驗收：`swift build -Xswiftc -warnings-as-errors` 結束碼 0；`swift test` 沒有失敗
+- [x] 4.2 [after: 4.1] 嚴格建置與全套測試。驗收：`swift build -Xswiftc -warnings-as-errors` 結束碼 0；`swift test` 沒有失敗

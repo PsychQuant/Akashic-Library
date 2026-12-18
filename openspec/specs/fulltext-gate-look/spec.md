@@ -108,7 +108,7 @@ code:
 ---
 ### Requirement: The fetch contract version SHALL be 14
 
-`akashic fulltext contract` SHALL print `fulltext-contract 14`, and the skill's step 0 SHALL require at least 14. Version 14 SHALL mean that on an Internet Archive item page `fetch` follows the page's `_text.pdf` link before any other PDF link (see the capability `fulltext-archive-item-link`); the subcommands, the exit codes and stdout lines of `fetch`, `take` and `attempt`, the hand-over reasons, the hints and the pages that pause the whole run are those of version 13.
+`akashic fulltext contract` SHALL print `fulltext-contract 14`, and the skill's step 0 SHALL require at least 14. Version 14 SHALL mean that on an Internet Archive item page `fetch` follows only this item's own download links, the `_text.pdf` one first, and follows no link when the item lists no PDF of its own (see the capability `fulltext-archive-item-link`); the subcommands, the exit codes and stdout lines of `fetch`, `take` and `attempt`, the hand-over reasons, the hints and the pages that pause the whole run are those of version 13.
 
 #### Scenario: Contract printed
 
@@ -128,12 +128,12 @@ code:
 - **THEN** it SHALL contain `Following the link was the click: do not click it again` and `judge what happened as the skill's landing table says`, and SHALL NOT contain `wait once and then hand the item to the person`
 
 <!-- @trace
-source: idd-894-archive-org-item-pdf-with-text
+source: idd-894-fix2
 updated: 2026-12-18
 code:
   - .githooks/plugin-shell-versions.txt
+  - Sources/AkashicSkillTools/FulltextFetch.swift
   - changelog/2026-12-17-archive-org-item-pdf-with-text-894.md
-  - plugin/.claude-plugin/plugin.json
   - plugin/CHANGELOG.md
   - plugin/skills/akashic-fetch-fulltext/SKILL.md
   - plugin/skills/akashic-fetch-fulltext/references/publishers.md

@@ -8,7 +8,7 @@ An Internet Archive item page lists several downloadable files for one scanned w
 
 ### Requirement: The fetch command SHALL prefer the text-layer PDF link on an Internet Archive item page
 
-When the page's host is `archive.org` or `www.archive.org` and its path begins with `/details/<item>` (where `<item>` is the non-empty path segment after `/details/`), the script that reads the page's PDF link (`FulltextFetch.linkJS`) SHALL look only at this item's own download links: links whose protocol is `https:`, whose port is the default one, whose host is the page's host and whose path begins with `/download/<item>/`, and whose path after that prefix contains neither `%2F` nor `%5C` (in either letter case). Among them it SHALL return the first whose path ends in `_text.pdf`, and otherwise the first whose path ends in `.pdf`; the path SHALL be compared without the query string and fragment, and case-sensitively. When none of them ends in `.pdf`, the script SHALL return an empty string, so that `fetch` ends with exit code 3 (no PDF link on the page); on such a page it SHALL NOT fall back to the download form, the `citation_pdf_url` meta tag or the other link patterns. On every other page — another host, another subdomain of `archive.org`, or an `archive.org` path that does not begin with `/details/<item>` — the order SHALL be unchanged. The link SHALL still pass the same-site check before the command navigates to it, and the command's exit codes, stdout lines and hand-over reasons SHALL be unchanged.
+When the page's host is `archive.org` or `www.archive.org` and its path begins with `/details/<item>` (where `<item>` is the non-empty path segment after `/details/`), the script that reads the page's PDF link (`FulltextFetch.linkJS`) SHALL look only at this item's own download links inside the page's DOWNLOAD OPTIONS section (the `section.item-download-options` elements): links whose protocol is `https:`, whose port is the default one, whose host is the page's host and whose path begins with `/download/<item>/`, and whose path after that prefix contains none of `%2F`, `%5C` and `%25` (in either letter case). Among them it SHALL return the first whose path ends in `_text.pdf`, and otherwise the first whose path ends in `.pdf`; the path SHALL be compared without the query string and fragment, and case-sensitively. When none of them ends in `.pdf`, including when the page has no such section, the script SHALL return an empty string, so that `fetch` ends with exit code 3 (no PDF link on the page); on such a page it SHALL NOT fall back to the download form, the `citation_pdf_url` meta tag or the other link patterns. On every other page — another host, another subdomain of `archive.org`, or an `archive.org` path that does not begin with `/details/<item>` — the order SHALL be unchanged. The link SHALL still pass the same-site check before the command navigates to it, and the command's exit codes, stdout lines and hand-over reasons SHALL be unchanged.
 
 #### Scenario: Item page with both PDF links
 
@@ -56,6 +56,7 @@ When the page's host is `archive.org` or `www.archive.org` and its path begins w
 | `https://archive.org/details/book1` | `https://archive.org/download/book1/..%2Fother/x_text.pdf`, `https://archive.org/download/book1/b.pdf` | `GET https://archive.org/download/book1/b.pdf` |
 | `https://archive.org/details/book1` | `https://archive.org/download/book1/..%5Cother/x_text.pdf`, `https://archive.org/download/book1/b.pdf` | `GET https://archive.org/download/book1/b.pdf` |
 | `https://archive.org/details/book1` | `https://archive.org/download/book1/..%2fother/x_text.pdf`, `https://archive.org/download/book1/b.pdf` | `GET https://archive.org/download/book1/b.pdf` |
+| `https://archive.org/details/book1` | `https://archive.org/download/book1/..%252Fother/x_text.pdf`, `https://archive.org/download/book1/b.pdf` | `GET https://archive.org/download/book1/b.pdf` |
 
 ##### Example: The item preference comes before the form and the meta tag
 
@@ -68,6 +69,13 @@ When the page's host is `archive.org` or `www.archive.org` and its path begins w
 - **WHEN** an item page has no link under this item's download path whose path ends in `.pdf`
 - **THEN** the script SHALL return an empty string, whatever else the page links to
 
+##### Example: Links outside the download section are not chosen
+
+| Page address | Links outside the download section | Links inside it | Returned |
+| ----- | ----- | ----- | ----- |
+| `https://archive.org/details/book1` | `https://archive.org/download/book1/old_text.pdf` | `https://archive.org/download/book1/b.pdf` | `GET https://archive.org/download/book1/b.pdf` |
+| `https://archive.org/details/book1` | `https://archive.org/download/book1/b_text.pdf` | (the page has no download section) | the empty string |
+
 ##### Example: Item pages that list no PDF of their own
 
 | Page address | What else the page has | Returned |
@@ -79,21 +87,26 @@ When the page's host is `archive.org` or `www.archive.org` and its path begins w
 
 
 
+
+
 <!-- @trace
-source: idd-894-fix3
+source: idd-894-fix4
 updated: 2026-12-18
 code:
   - .githooks/plugin-shell-versions.txt
   - Sources/AkashicSkillTools/FulltextFetch.swift
+  - Tests/AkashicKitTests/FulltextArchiveItemLinkTests.swift
   - changelog/2026-12-17-archive-org-item-pdf-with-text-894.md
+  - docs/rulings/mcp-cli-parity.md
   - plugin/CHANGELOG.md
   - plugin/skills/akashic-fetch-fulltext/SKILL.md
+  - plugin/skills/akashic-fetch-fulltext/references/publishers.md
 -->
 
 ---
 ### Requirement: The skill SHALL state how an Internet Archive item page is handled
 
-The skill `akashic-fetch-fulltext` SHALL have a section for Internet Archive item pages that states all of the following, in this order of work: the `--landing` value is the `https://archive.org/details/<item>` address the user gave in the conversation, checked with `akashic web-read url` before use; the section replaces the skill's steps 1 and 2 for such an address; the work SHALL be found in the store or created through `akashic-bootstrap` before `akashic fulltext fetch` runs, with the item page's bibliographic data treated as a lead only, and its citekey and title are what the later steps use; the site for the attempt ledger is the host that `fetch` prints on its `attempt:` line; `fetch` and `attempt` take the user-given item address as `--landing`; the skill's clicking procedure SHALL NOT be used on an item page: when `fetch` ends with exit 3, or hands over a tab that does not show a PDF, the item SHALL be handed to the user; the model SHALL check the `pdf:` line printed by `fetch`: when it is not under this item's `/download/<item>/` path, the model SHALL stop that item without `save-pdf` and hand it over; when the item lists more than one PDF of the same kind (volumes), the file name SHALL match the record's volume, and the item SHALL be handed over when that cannot be told; the OCR text file, the page-image archive, the torrent and the whole-item archive SHALL NOT be fetched; `take` is run with the record's title and without `--doi`, and a file for which `take` exits 5 SHALL be left for the user to confirm; an item that offers only lending or a login SHALL be handed to the user, whatever `fetch` reports for it; and the year and edition on the scan's title and copyright pages SHALL agree with the record before the file is linked. The skill's description SHALL name Internet Archive item addresses.
+The skill `akashic-fetch-fulltext` SHALL have a section for Internet Archive item pages that states all of the following, in this order of work: the `--landing` value is the `https://archive.org/details/<item>` address the user gave in the conversation, checked with `akashic web-read url` before use; the section replaces the skill's steps 1 and 2 for such an address; the work SHALL be found in the store or created through `akashic-bootstrap` before `akashic fulltext fetch` runs, with the item page's bibliographic data treated as a lead only, and its citekey and title are what the later steps use; the site for the attempt ledger is the host that `fetch` prints on its `attempt:` line; the item address is a further `--landing` entry and does not replace the confirmation of an open-access address; `fetch` takes the user-given item address as `--landing`, and since nothing is clicked on an item page, `fetch`'s own ledger entry is the only one; the skill's clicking procedure SHALL NOT be used on an item page: when `fetch` ends with exit 3, or hands over a tab that does not show a PDF, the item SHALL be handed to the user, except that a `tab-unchanged` hand-over first follows the step-3 table's check of the download folder; the model SHALL check the `pdf:` line printed by `fetch`: when it is not under the `/download/<item>/` path of the item in the user-given address, the model SHALL stop that item without `save-pdf` and hand it over; when the record names a volume, the file name SHALL match it, and the item SHALL be handed over when that cannot be told; the OCR text file, the page-image archive, the torrent and the whole-item archive SHALL NOT be fetched; `take` is run with the record's title and without `--doi`, and a file for which `take` exits 5 SHALL be left for the user to confirm; an item that offers only lending or a login SHALL be handed to the user when `fetch` ends with exit 3 or hands over a tab that does not show a PDF, while the exits that stop the batch or the site keep their own handling; and the year and edition on the scan's title and copyright pages SHALL agree with the record before the file is linked. The skill's description SHALL name Internet Archive item addresses.
 
 #### Scenario: The model is given an item address
 
@@ -131,12 +144,15 @@ The skill `akashic-fetch-fulltext` SHALL have a section for Internet Archive ite
 - **THEN** it SHALL contain `attempt:` and the phrase `不 save-pdf`
 
 <!-- @trace
-source: idd-894-fix3
+source: idd-894-fix4
 updated: 2026-12-18
 code:
   - .githooks/plugin-shell-versions.txt
   - Sources/AkashicSkillTools/FulltextFetch.swift
+  - Tests/AkashicKitTests/FulltextArchiveItemLinkTests.swift
   - changelog/2026-12-17-archive-org-item-pdf-with-text-894.md
+  - docs/rulings/mcp-cli-parity.md
   - plugin/CHANGELOG.md
   - plugin/skills/akashic-fetch-fulltext/SKILL.md
+  - plugin/skills/akashic-fetch-fulltext/references/publishers.md
 -->

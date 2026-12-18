@@ -6,26 +6,37 @@ import JavaScriptCore
 /// `FulltextFetch.linkJS` 在這種頁面先選 `_text.pdf`；其他頁面的順序不變（#894，使用者 2026-12-17 選的做法 A）。
 /// 做法同 `FulltextJavaScriptTests`：JavaScriptCore 沒有 DOM，所以在假的 `document` 與 `location` 上執行那一段 JS。
 final class FulltextArchiveItemLinkTests: XCTestCase {
-    /// 在位址 `page`、依序有 `links` 這幾個 `<a href>` 的頁面上執行 `linkJS`。假的 `querySelector` 只認 `linkJS` 用得到的
-    /// 幾種選擇器（`a[href$="…"]`、`a[href*="…"]`），其餘回 null（頁面沒有下載表單、沒有 `citation_pdf_url`）。
-    private func link(onPage page: String, links: [String], file: StaticString = #filePath, line: UInt = #line) throws -> String {
+    /// 在位址 `page`、依序有 `links` 這幾個 `<a href>` 的頁面上執行 `linkJS`（`meta` 不是 nil 時頁面另有 `citation_pdf_url`）。
+    /// 每個連結像瀏覽器的 `<a>` 一樣帶 `href`、`hostname`、`pathname`（不含查詢字串與片段）；假的 `querySelector` 認
+    /// `linkJS` 用得到的屬性選擇器（`a[href$="…"]`、`a[href*="…"]`、`meta[name=citation_pdf_url]`），`querySelectorAll('a[href]')`
+    /// 回全部連結；下載表單一律沒有。連結在測試裡都寫成絕對網址，所以 `href` 屬性與解析後的 `a.href` 相同。
+    private func link(onPage page: String, links: [String], meta: String? = nil,
+                      file: StaticString = #filePath, line: UInt = #line) throws -> String {
         let context = try XCTUnwrap(JSContext(), file: file, line: line)
         var thrown: String?
         context.exceptionHandler = { _, e in thrown = e?.toString() }
         let url = try XCTUnwrap(URLComponents(string: page), file: file, line: line)
-        context.setObject(links, forKeyedSubscript: "LINKS" as NSString)
+        let anchors: [[String: String]] = try links.map { h in
+            let c = try XCTUnwrap(URLComponents(string: h), file: file, line: line)
+            return ["href": h, "hostname": c.host ?? "", "pathname": c.percentEncodedPath]
+        }
+        context.setObject(anchors, forKeyedSubscript: "LINKS" as NSString)
+        context.setObject(meta ?? "", forKeyedSubscript: "META" as NSString)
         context.setObject(url.host ?? "", forKeyedSubscript: "HOST" as NSString)
-        context.setObject(url.path, forKeyedSubscript: "PATH" as NSString)
+        context.setObject(url.percentEncodedPath, forKeyedSubscript: "PATH" as NSString)
         context.evaluateScript("""
         var location = { hostname: HOST, pathname: PATH, href: 'https://' + HOST + PATH };
+        function URL(u, base) { this.href = u; }
         var document = { baseURI: location.href,
+          querySelectorAll: function (s) { return s === 'a[href]' ? LINKS : []; },
           querySelector: function (s) {
+            if (s === 'meta[name=citation_pdf_url]') { return META ? { content: META } : null; }
             var m = /^a\\[href(\\$|\\*)="([^"]*)"\\]$/.exec(s);
             if (!m) { return null; }
             for (var i = 0; i < LINKS.length; i++) {
-              var h = LINKS[i];
+              var h = LINKS[i].href;
               var hit = m[1] === '$' ? h.slice(-m[2].length) === m[2] : h.indexOf(m[2]) !== -1;
-              if (hit) { return { href: h }; }
+              if (hit) { return LINKS[i]; }
             }
             return null;
           } };
@@ -67,11 +78,73 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
                        "GET https://web.archive.org/a.pdf")
     }
 
+    // spec-example: fulltext-archive-item-link / Item page links that are not this item's files
+    // spectra-scenario: fulltext-archive-item-link / Only this item's download links are preferred
+    // spectra-scenario: fulltext-archive-item-link / Only this item's download links are preferred / Item page links that are not this item's files
+    func testOnlyThisItemsDownloadLinksArePreferred() throws {
+        // 描述裡別的 item 的 _text.pdf 排在前面：取這個 item 自己的 _text.pdf
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/other/x_text.pdf", "https://archive.org/download/book1/b.pdf",
+            "https://archive.org/download/book1/b_text.pdf"]), "GET https://archive.org/download/book1/b_text.pdf")
+        // 這個 item 沒有 _text.pdf：取它自己的影像版，不取別的 item 的 _text.pdf
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/other/x_text.pdf", "https://archive.org/download/book1/b.pdf"]),
+                       "GET https://archive.org/download/book1/b.pdf")
+        // item 頁的子路徑；_text.pdf 帶查詢字串
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1/page/n5", links: [
+            "https://archive.org/download/book1/b.pdf", "https://archive.org/download/book1/b_text.pdf?x=1"]),
+                       "GET https://archive.org/download/book1/b_text.pdf?x=1")
+        // www.archive.org
+        XCTAssertEqual(try link(onPage: "https://www.archive.org/details/book1", links: [
+            "https://www.archive.org/download/book1/b.pdf", "https://www.archive.org/download/book1/b_text.pdf"]),
+                       "GET https://www.archive.org/download/book1/b_text.pdf")
+    }
+
+    // spec-example: fulltext-archive-item-link / The item preference comes before the form and the meta tag
+    // spectra-scenario: fulltext-archive-item-link / Only this item's download links are preferred / The item preference comes before the form and the meta tag
+    func testTheItemPreferenceComesBeforeTheFormAndTheMetaTag() throws {
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/book1/b.pdf", "https://archive.org/download/book1/b_text.pdf"],
+                                meta: "https://archive.org/download/book1/b.pdf"),
+                       "GET https://archive.org/download/book1/b_text.pdf")
+        // 負對照：同一個 meta 在別的主機的頁面上照原本的順序先被採用
+        XCTAssertEqual(try link(onPage: "https://pub.example/details/book1", links: [
+            "https://pub.example/download/book1/b_text.pdf"], meta: "https://pub.example/m.pdf"), "GET https://pub.example/m.pdf")
+    }
+
     /// 假頁面的負對照：假的 `querySelector` 真的照順序回第一個符合的連結——否則上面幾支對任何 `linkJS` 都會過。
     func testTheStubPageReturnsTheFirstMatchingLink() throws {
         XCTAssertEqual(try link(onPage: "https://pub.example/a", links: ["https://pub.example/x.html", "https://pub.example/b.pdf", "https://pub.example/c.pdf"]),
                        "GET https://pub.example/b.pdf")
         XCTAssertEqual(try link(onPage: "https://pub.example/a", links: ["https://pub.example/x.html"]), "")
+    }
+
+    private func itemSection() throws -> String {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let skill = try String(contentsOf: repo.appendingPathComponent("plugin/skills/akashic-fetch-fulltext/SKILL.md"), encoding: .utf8)
+        let start = try XCTUnwrap(skill.range(of: "\n## Internet Archive 的 item 頁"), "SKILL.md 要有〈Internet Archive 的 item 頁〉一節")
+        let rest = skill[start.upperBound...]
+        let end = rest.range(of: "\n## ", range: rest.index(after: rest.startIndex)..<rest.endIndex)?.lowerBound ?? rest.endIndex
+        return String(rest[..<end])
+    }
+
+    // spec-example: fulltext-archive-item-link / The work comes before the fetch
+    // spectra-scenario: fulltext-archive-item-link / The model is given an item address / The work comes before the fetch
+    func testTheWorkComesBeforeTheFetch() throws {
+        let section = try itemSection()
+        let boot = try XCTUnwrap(section.range(of: "akashic-bootstrap"), "那一節要寫到 akashic-bootstrap")
+        let fetch = try XCTUnwrap(section.range(of: "akashic fulltext fetch"), "那一節要寫到 akashic fulltext fetch")
+        XCTAssertLessThan(boot.lowerBound, fetch.lowerBound, "先建 work，再 fetch")
+        XCTAssertTrue(section.contains("pdf:"), "那一節要叫模型核對 fetch 印的 pdf: 一行")
+    }
+
+    // spec-example: fulltext-archive-item-link / The description names item addresses
+    // spectra-scenario: fulltext-archive-item-link / The model is given an item address / The description names item addresses
+    func testTheDescriptionNamesItemAddresses() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let skill = try String(contentsOf: repo.appendingPathComponent("plugin/skills/akashic-fetch-fulltext/SKILL.md"), encoding: .utf8)
+        let description = try XCTUnwrap(skill.split(separator: "\n").first { $0.hasPrefix("description:") })
+        XCTAssertTrue(description.contains("archive.org/details"))
     }
 
     // spec-example: fulltext-archive-item-link / The section names the item address, the excluded files and the hand-overs

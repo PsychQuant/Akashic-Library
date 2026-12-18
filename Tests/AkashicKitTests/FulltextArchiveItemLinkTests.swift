@@ -9,8 +9,8 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
     /// 在位址 `page`、依序有 `links` 這幾個 `<a href>` 的頁面上執行 `linkJS`（`meta` 不是 nil 時頁面另有 `citation_pdf_url`）。
     /// 每個連結像瀏覽器的 `<a>` 一樣帶 `href`、`hostname`、`pathname`（不含查詢字串與片段）；假的 `querySelector` 認
     /// `linkJS` 用得到的屬性選擇器（`a[href$="…"]`、`a[href*="…"]`、`meta[name=citation_pdf_url]`），`querySelectorAll('a[href]')`
-    /// 回全部連結；下載表單一律沒有。連結在測試裡都寫成絕對網址，所以 `href` 屬性與解析後的 `a.href` 相同。
-    private func link(onPage page: String, links: [String], meta: String? = nil,
+    /// 回全部連結；`form` 不是 nil 時頁面另有下載表單。連結在測試裡都寫成絕對網址，所以 `href` 屬性與解析後的 `a.href` 相同。
+    private func link(onPage page: String, links: [String], meta: String? = nil, form: String? = nil,
                       file: StaticString = #filePath, line: UInt = #line) throws -> String {
         let context = try XCTUnwrap(JSContext(), file: file, line: line)
         var thrown: String?
@@ -22,6 +22,7 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         }
         context.setObject(anchors, forKeyedSubscript: "LINKS" as NSString)
         context.setObject(meta ?? "", forKeyedSubscript: "META" as NSString)
+        context.setObject(form ?? "", forKeyedSubscript: "FORM" as NSString)
         context.setObject(url.host ?? "", forKeyedSubscript: "HOST" as NSString)
         context.setObject(url.percentEncodedPath, forKeyedSubscript: "PATH" as NSString)
         context.evaluateScript("""
@@ -31,6 +32,7 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
           querySelectorAll: function (s) { return s === 'a[href]' ? LINKS : []; },
           querySelector: function (s) {
             if (s === 'meta[name=citation_pdf_url]') { return META ? { content: META } : null; }
+            if (s === 'form.ft-download-content__form--pdf') { return FORM ? { action: FORM } : null; }
             var m = /^a\\[href(\\$|\\*)="([^"]*)"\\]$/.exec(s);
             if (!m) { return null; }
             for (var i = 0; i < LINKS.length; i++) {
@@ -106,6 +108,11 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
             "https://archive.org/download/book1/b.pdf", "https://archive.org/download/book1/b_text.pdf"],
                                 meta: "https://archive.org/download/book1/b.pdf"),
+                       "GET https://archive.org/download/book1/b_text.pdf")
+        // 頁面另有下載表單：item 的偏好仍在表單之前
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/book1/b.pdf", "https://archive.org/download/book1/b_text.pdf"],
+                                form: "https://archive.org/form-download"),
                        "GET https://archive.org/download/book1/b_text.pdf")
         // 負對照：同一個 meta 在別的主機的頁面上照原本的順序先被採用
         XCTAssertEqual(try link(onPage: "https://pub.example/details/book1", links: [

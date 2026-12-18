@@ -106,7 +106,7 @@ public final class FulltextFetch {
     /// 13＝#781 第 4 輪 verify 之後（2026-11-20）：新增 `fulltext same-target`（skill 按了之後視窗多一個分頁時，比它的網址是不是按的那個連結；
     /// `FulltextSameTarget`），`tab-unchanged` 的 stderr 提示改成照 skill 的落點表判。`fetch`、`take`、`attempt` 的結束碼與 stdout 都與版本 12 相同；
     /// 調它是因為 SKILL 的落點那一段要呼叫 `same-target`，沒有這個子命令的 CLI（印 12 以下的）配上新的 SKILL，按了之後開的新分頁一律認不出來。
-    /// 14＝#894（2026-12-17）：Internet Archive 的 item 頁先選 `_text.pdf`（見 `linkJS`）。子命令、結束碼、stdout、交接的原因與提示都與版本 13 相同；
+    /// 14＝#894（2026-12-17）：Internet Archive 的 item 頁只在這個 item 的 `/download/<item>/` 底下找，先選 `_text.pdf`、再選 `.pdf`（見 `linkJS`）。子命令、結束碼、stdout、交接的原因與提示都與版本 13 相同；
     /// 調它是因為 SKILL 的〈Internet Archive 的 item 頁〉一節依賴這個選法，印 13 的 CLI 在那種頁面會取到影像版而沒有任何訊息。
     /// 前三版的 CLI 沒有 `contract` 子命令——數字只是給歷史一個名字，第 0 步擋它們靠的是「沒有這個子命令」。
     public static let contractVersion = 14

@@ -11,14 +11,17 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
     /// `linkJS` 用得到的屬性選擇器（`a[href$="…"]`、`a[href*="…"]`、`meta[name=citation_pdf_url]`），`querySelectorAll('a[href]')`
     /// 回全部連結；`form` 不是 nil 時頁面另有下載表單。連結也帶 `protocol`、`port`；以 `/` 開頭的連結是相對連結，`a.href` 是以頁面主機
     /// 解析後的網址，屬性選擇器比對的仍是原字串。
-    private func link(onPage page: String, links: [String], meta: String? = nil, form: String? = nil,
+    /// `links` 放在 DOWNLOAD OPTIONS 區（`section.item-download-options`）裡，`outside` 放在那一區之外（例如上傳者寫的描述），
+    /// 兩者都在整頁 `a[href]` 裡，`outside` 在前；`noSection` 為真時頁面沒有那一區（`links` 仍在整頁裡）。
+    private func link(onPage page: String, links: [String], outside: [String] = [], noSection: Bool = false,
+                      meta: String? = nil, form: String? = nil,
                       file: StaticString = #filePath, line: UInt = #line) throws -> String {
         let context = try XCTUnwrap(JSContext(), file: file, line: line)
         var thrown: String?
         context.exceptionHandler = { _, e in thrown = e?.toString() }
         let url = try XCTUnwrap(URLComponents(string: page), file: file, line: line)
         // 以 `/` 開頭的是相對連結：照瀏覽器以頁面的主機解析，`href` 屬性保留原字串（屬性選擇器比對的是它）。
-        let anchors: [[String: String]] = try links.map { h in
+        let anchor: (String) throws -> [String: String] = { h in
             // 瀏覽器解析後的 a.href 不帶預設埠號（https 的 :443）
             let resolved = (h.hasPrefix("/") ? "https://\(url.host ?? "")" + h : h).replacingOccurrences(of: "https://archive.org:443/", with: "https://archive.org/")
             let c = try XCTUnwrap(URLComponents(string: resolved), file: file, line: line)
@@ -27,7 +30,9 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
                     // 瀏覽器把 https 的 :443 正規化成空字串（預設埠號）
                     "port": c.port.flatMap { $0 == 443 && c.scheme == "https" ? nil : String($0) } ?? ""]
         }
-        context.setObject(anchors, forKeyedSubscript: "LINKS" as NSString)
+        let inside = try links.map(anchor)
+        context.setObject(try outside.map(anchor) + inside, forKeyedSubscript: "LINKS" as NSString)
+        context.setObject(noSection ? [] : inside, forKeyedSubscript: "SECTION" as NSString)
         context.setObject(meta ?? "", forKeyedSubscript: "META" as NSString)
         context.setObject(form ?? "", forKeyedSubscript: "FORM" as NSString)
         context.setObject(url.host ?? "", forKeyedSubscript: "HOST" as NSString)
@@ -36,7 +41,7 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         var location = { hostname: HOST, pathname: PATH, href: 'https://' + HOST + PATH };
         function URL(u, base) { this.href = u; }
         var document = { baseURI: location.href,
-          querySelectorAll: function (s) { return s === 'a[href]' ? LINKS : []; },
+          querySelectorAll: function (s) { return s === 'a[href]' ? LINKS : s === 'section.item-download-options a[href]' ? SECTION : []; },
           querySelector: function (s) {
             if (s === 'meta[name=citation_pdf_url]') { return META ? { content: META } : null; }
             if (s === 'form.ft-download-content__form--pdf') { return FORM ? { action: FORM } : null; }
@@ -135,6 +140,20 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
             "https://archive.org/download/book1/..%2fother/x_text.pdf", "https://archive.org/download/book1/b.pdf"]),
                        "GET https://archive.org/download/book1/b.pdf")
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/book1/..%252Fother/x_text.pdf", "https://archive.org/download/book1/b.pdf"]),
+                       "GET https://archive.org/download/book1/b.pdf")
+    }
+
+    // spec-example: fulltext-archive-item-link / Links outside the download section are not chosen
+    // spectra-scenario: fulltext-archive-item-link / An item page without its own PDF yields no link / Links outside the download section are not chosen
+    func testLinksOutsideTheDownloadSectionAreNotChosen() throws {
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1",
+                                links: ["https://archive.org/download/book1/b.pdf"],
+                                outside: ["https://archive.org/download/book1/old_text.pdf"]),
+                       "GET https://archive.org/download/book1/b.pdf")
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1",
+                                links: ["https://archive.org/download/book1/b_text.pdf"], noSection: true), "")
     }
 
     // spec-example: fulltext-archive-item-link / Item pages that list no PDF of their own

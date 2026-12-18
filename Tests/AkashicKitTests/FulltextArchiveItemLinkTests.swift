@@ -129,6 +129,12 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
             "https://archive.org/download/book1/..%2Fother/x_text.pdf", "https://archive.org/download/book1/b.pdf"]),
                        "GET https://archive.org/download/book1/b.pdf")
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/book1/..%5Cother/x_text.pdf", "https://archive.org/download/book1/b.pdf"]),
+                       "GET https://archive.org/download/book1/b.pdf")
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/book1/..%2fother/x_text.pdf", "https://archive.org/download/book1/b.pdf"]),
+                       "GET https://archive.org/download/book1/b.pdf")
     }
 
     // spec-example: fulltext-archive-item-link / Item pages that list no PDF of their own

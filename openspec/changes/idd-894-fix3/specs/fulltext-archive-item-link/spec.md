@@ -48,6 +48,8 @@ When the page's host is `archive.org` or `www.archive.org` and its path begins w
 | `https://archive.org/details/book1` | `https://archive.org:8443/download/book1/x_text.pdf`, `https://archive.org/download/book1/b_text.pdf` | `GET https://archive.org/download/book1/b_text.pdf` |
 | `https://archive.org/details/book1` | `https://archive.org:443/download/book1/b_text.pdf` | `GET https://archive.org/download/book1/b_text.pdf` |
 | `https://archive.org/details/book1` | `https://archive.org/download/book1/..%2Fother/x_text.pdf`, `https://archive.org/download/book1/b.pdf` | `GET https://archive.org/download/book1/b.pdf` |
+| `https://archive.org/details/book1` | `https://archive.org/download/book1/..%5Cother/x_text.pdf`, `https://archive.org/download/book1/b.pdf` | `GET https://archive.org/download/book1/b.pdf` |
+| `https://archive.org/details/book1` | `https://archive.org/download/book1/..%2fother/x_text.pdf`, `https://archive.org/download/book1/b.pdf` | `GET https://archive.org/download/book1/b.pdf` |
 
 ##### Example: The item preference comes before the form and the meta tag
 
@@ -73,7 +75,7 @@ When the page's host is `archive.org` or `www.archive.org` and its path begins w
 ---
 ### Requirement: The skill SHALL state how an Internet Archive item page is handled
 
-The skill `akashic-fetch-fulltext` SHALL have a section for Internet Archive item pages that states all of the following, in this order of work: the `--landing` value is the `https://archive.org/details/<item>` address the user gave in the conversation, checked with `akashic web-read url` before use; the section replaces the skill's steps 1 and 2 for such an address; the work SHALL be found in the store or created through `akashic-bootstrap` before `akashic fulltext fetch` runs, with the item page's bibliographic data treated as a lead only, and its citekey and title are what the later steps use; the site for the attempt ledger is the host that `fetch` prints on its `attempt:` line; `fetch` and `attempt` take the user-given item address as `--landing`; when `fetch` ends with exit 3 on an item page, the item SHALL be handed to the user and the skill's clicking procedure SHALL NOT be used on that page; the model SHALL check the `pdf:` line printed by `fetch`: when it is not under this item's `/download/<item>/` path, the model SHALL stop that item without `save-pdf` and hand it over; when the item lists more than one PDF of the same kind (volumes), the file name SHALL match the record's volume, and the item SHALL be handed over when that cannot be told; the OCR text file, the page-image archive, the torrent and the whole-item archive SHALL NOT be fetched; `take` is run with the record's title and without `--doi`, and a file for which `take` exits 5 SHALL be left for the user to confirm; an item that offers only lending or a login SHALL be handed to the user, whatever `fetch` reports for it; and the year and edition on the scan's title and copyright pages SHALL agree with the record before the file is linked. The skill's description SHALL name Internet Archive item addresses.
+The skill `akashic-fetch-fulltext` SHALL have a section for Internet Archive item pages that states all of the following, in this order of work: the `--landing` value is the `https://archive.org/details/<item>` address the user gave in the conversation, checked with `akashic web-read url` before use; the section replaces the skill's steps 1 and 2 for such an address; the work SHALL be found in the store or created through `akashic-bootstrap` before `akashic fulltext fetch` runs, with the item page's bibliographic data treated as a lead only, and its citekey and title are what the later steps use; the site for the attempt ledger is the host that `fetch` prints on its `attempt:` line; `fetch` and `attempt` take the user-given item address as `--landing`; the skill's clicking procedure SHALL NOT be used on an item page: when `fetch` ends with exit 3, or hands over a tab that does not show a PDF, the item SHALL be handed to the user; the model SHALL check the `pdf:` line printed by `fetch`: when it is not under this item's `/download/<item>/` path, the model SHALL stop that item without `save-pdf` and hand it over; when the item lists more than one PDF of the same kind (volumes), the file name SHALL match the record's volume, and the item SHALL be handed over when that cannot be told; the OCR text file, the page-image archive, the torrent and the whole-item archive SHALL NOT be fetched; `take` is run with the record's title and without `--doi`, and a file for which `take` exits 5 SHALL be left for the user to confirm; an item that offers only lending or a login SHALL be handed to the user, whatever `fetch` reports for it; and the year and edition on the scan's title and copyright pages SHALL agree with the record before the file is linked. The skill's description SHALL name Internet Archive item addresses.
 
 #### Scenario: The model is given an item address
 
@@ -110,15 +112,4 @@ The skill `akashic-fetch-fulltext` SHALL have a section for Internet Archive ite
 - **WHEN** it is read
 - **THEN** it SHALL contain `attempt:` and the phrase `不 save-pdf`
 
-<!-- @trace
-source: idd-894-fix2
-updated: 2026-12-18
-code:
-  - .githooks/plugin-shell-versions.txt
-  - Sources/AkashicSkillTools/FulltextFetch.swift
-  - changelog/2026-12-17-archive-org-item-pdf-with-text-894.md
-  - plugin/CHANGELOG.md
-  - plugin/skills/akashic-fetch-fulltext/SKILL.md
-  - plugin/skills/akashic-fetch-fulltext/references/publishers.md
--->
 

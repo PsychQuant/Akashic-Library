@@ -9,16 +9,20 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
     /// 在位址 `page`、依序有 `links` 這幾個 `<a href>` 的頁面上執行 `linkJS`（`meta` 不是 nil 時頁面另有 `citation_pdf_url`）。
     /// 每個連結像瀏覽器的 `<a>` 一樣帶 `href`、`hostname`、`pathname`（不含查詢字串與片段）；假的 `querySelector` 認
     /// `linkJS` 用得到的屬性選擇器（`a[href$="…"]`、`a[href*="…"]`、`meta[name=citation_pdf_url]`），`querySelectorAll('a[href]')`
-    /// 回全部連結；`form` 不是 nil 時頁面另有下載表單。連結在測試裡都寫成絕對網址，所以 `href` 屬性與解析後的 `a.href` 相同。
+    /// 回全部連結；`form` 不是 nil 時頁面另有下載表單。連結也帶 `protocol`、`port`；以 `/` 開頭的連結是相對連結，`a.href` 是以頁面主機
+    /// 解析後的網址，屬性選擇器比對的仍是原字串。
     private func link(onPage page: String, links: [String], meta: String? = nil, form: String? = nil,
                       file: StaticString = #filePath, line: UInt = #line) throws -> String {
         let context = try XCTUnwrap(JSContext(), file: file, line: line)
         var thrown: String?
         context.exceptionHandler = { _, e in thrown = e?.toString() }
         let url = try XCTUnwrap(URLComponents(string: page), file: file, line: line)
+        // 以 `/` 開頭的是相對連結：照瀏覽器以頁面的主機解析，`href` 屬性保留原字串（屬性選擇器比對的是它）。
         let anchors: [[String: String]] = try links.map { h in
-            let c = try XCTUnwrap(URLComponents(string: h), file: file, line: line)
-            return ["href": h, "hostname": c.host ?? "", "pathname": c.percentEncodedPath]
+            let resolved = h.hasPrefix("/") ? "https://\(url.host ?? "")" + h : h
+            let c = try XCTUnwrap(URLComponents(string: resolved), file: file, line: line)
+            return ["attr": h, "href": resolved, "hostname": c.host ?? "", "pathname": c.percentEncodedPath,
+                    "protocol": (c.scheme ?? "") + ":", "port": c.port.map(String.init) ?? ""]
         }
         context.setObject(anchors, forKeyedSubscript: "LINKS" as NSString)
         context.setObject(meta ?? "", forKeyedSubscript: "META" as NSString)
@@ -36,7 +40,7 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
             var m = /^a\\[href(\\$|\\*)="([^"]*)"\\]$/.exec(s);
             if (!m) { return null; }
             for (var i = 0; i < LINKS.length; i++) {
-              var h = LINKS[i].href;
+              var h = LINKS[i].attr;
               var hit = m[1] === '$' ? h.slice(-m[2].length) === m[2] : h.indexOf(m[2]) !== -1;
               if (hit) { return LINKS[i]; }
             }
@@ -100,6 +104,26 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         XCTAssertEqual(try link(onPage: "https://www.archive.org/details/book1", links: [
             "https://www.archive.org/download/book1/b.pdf", "https://www.archive.org/download/book1/b_text.pdf"]),
                        "GET https://www.archive.org/download/book1/b_text.pdf")
+        // 相對連結（真的 DOWNLOAD OPTIONS 是這樣寫的）
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "/download/book1/b.pdf", "/download/book1/b_text.pdf"]), "GET https://archive.org/download/book1/b_text.pdf")
+        // http: 的連結不被偏好（同站檢查會拒絕它）
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "http://archive.org/download/book1/x_text.pdf", "https://archive.org/download/book1/b_text.pdf"]),
+                       "GET https://archive.org/download/book1/b_text.pdf")
+        // 副檔名分大小寫
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/book1/B_TEXT.PDF", "https://archive.org/download/book1/b.pdf"]),
+                       "GET https://archive.org/download/book1/b.pdf")
+    }
+
+    // spec-example: fulltext-archive-item-link / Item pages that list no PDF of their own
+    // spectra-scenario: fulltext-archive-item-link / An item page without its own PDF yields no link
+    // spectra-scenario: fulltext-archive-item-link / An item page without its own PDF yields no link / Item pages that list no PDF of their own
+    func testAnItemPageWithoutItsOwnPDFYieldsNoLink() throws {
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: ["https://archive.org/download/other/x_text.pdf"]), "")
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [], meta: "https://archive.org/download/other/x.pdf"), "")
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: ["https://archive.org/download/book1/b.epub"]), "")
     }
 
     // spec-example: fulltext-archive-item-link / The item preference comes before the form and the meta tag
@@ -143,6 +167,14 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         let fetch = try XCTUnwrap(section.range(of: "akashic fulltext fetch"), "那一節要寫到 akashic fulltext fetch")
         XCTAssertLessThan(boot.lowerBound, fetch.lowerBound, "先建 work，再 fetch")
         XCTAssertTrue(section.contains("pdf:"), "那一節要叫模型核對 fetch 印的 pdf: 一行")
+    }
+
+    // spec-example: fulltext-archive-item-link / The section stops on a pdf line outside the item
+    // spectra-scenario: fulltext-archive-item-link / The model is given an item address / The section stops on a pdf line outside the item
+    func testTheSectionStopsOnAPdfLineOutsideTheItem() throws {
+        let section = try itemSection()
+        XCTAssertTrue(section.contains("attempt:"))
+        XCTAssertTrue(section.contains("不 save-pdf"), "pdf: 一行不在這個 item 的路徑底下時要停、不 save-pdf")
     }
 
     // spec-example: fulltext-archive-item-link / The description names item addresses

@@ -333,6 +333,7 @@ final class FulltextFetchPathTests: XCTestCase {
     }
 
     // spec-example: fulltext-gate-look / The tab-unchanged hint points to the landing table
+    // spectra-scenario: fulltext-gate-look / Contract printed / The tab-unchanged hint points to the landing table
     func testATabThatDoesNotMoveIsHandedOver() {
         var s = Scenario(); s.afterNavURL = ""
         assertHandover(run(s), .tabUnchanged)

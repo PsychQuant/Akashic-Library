@@ -375,6 +375,7 @@ final class SkillToolsCLITests: XCTestCase {
 
     /// SKILL 第 0 步要求的版本就是這個 binary 印的版本：版本號往上調時 SKILL 要一起調（要求高於 binary，真的 CLI 也過不了第 0 步；
     /// 要求低於 binary，舊的 CLI 會被放過）。
+    // spectra-scenario: fulltext-gate-look / Contract printed
     func testTheContractVersionTheSkillRequiresIsTheOneThisCLIPrints() throws {
         let block = try stepZeroBlock()
         let required = block.range(of: #"-ge [0-9]+"#, options: .regularExpression).map { Int(block[$0].dropFirst(4))! }

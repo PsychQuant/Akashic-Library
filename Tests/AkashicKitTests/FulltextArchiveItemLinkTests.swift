@@ -36,6 +36,7 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
     }
 
     // spec-example: fulltext-archive-item-link / An item page with both files yields the text-layer PDF
+    // spectra-scenario: fulltext-archive-item-link / Item page with both PDF links
     // spectra-scenario: fulltext-archive-item-link / Item page with both PDF links / An item page with both files yields the text-layer PDF
     func testItemPageWithBothFilesYieldsTheTextLayerPDF() throws {
         let answer = try link(onPage: "https://archive.org/details/dli.ernet.17775", links: [
@@ -59,7 +60,7 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         XCTAssertEqual(try link(onPage: "https://pub.example/details/x", links: ["https://pub.example/a.pdf", "https://pub.example/a_text.pdf"]),
                        "GET https://pub.example/a.pdf")
         // archive.org 上不是 item 頁的路徑
-        XCTAssertEqual(try link(onPage: "https://archive.org/search", links: ["https://archive.org/a.pdf", "https://archive.org/a_text.pdf"]),
+        XCTAssertEqual(try link(onPage: "https://archive.org/search?query=x", links: ["https://archive.org/a.pdf", "https://archive.org/a_text.pdf"]),
                        "GET https://archive.org/a.pdf")
         // archive.org 的子網域（Wayback Machine）
         XCTAssertEqual(try link(onPage: "https://web.archive.org/details/x", links: ["https://web.archive.org/a.pdf", "https://web.archive.org/a_text.pdf"]),
@@ -74,6 +75,7 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
     }
 
     // spec-example: fulltext-archive-item-link / The section names the item address, the excluded files and the hand-overs
+    // spectra-scenario: fulltext-archive-item-link / The model is given an item address
     // spectra-scenario: fulltext-archive-item-link / The model is given an item address / The section names the item address, the excluded files and the hand-overs
     func testTheSkillSectionNamesTheItemAddressTheExcludedFilesAndTheHandOvers() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

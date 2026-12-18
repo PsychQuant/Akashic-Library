@@ -6,6 +6,8 @@
 
 ## 改了什麼
 
+（這一節是第一版。兩輪 verify 之後，`linkJS` 的選法與 SKILL 那一節又改過，見下方〈verify 第 1 輪之後〉與〈verify 第 2 輪之後〉。）
+
 - `Sources/AkashicSkillTools/FulltextFetch.swift`：`linkJS` 在頁面主機恰為 `archive.org`、路徑以 `/details/` 開頭時，先回第一個 `a[href$="_text.pdf"]`；沒有才照原本的順序（下載表單、`citation_pdf_url`、四種連結樣式）。別的主機、`archive.org` 的子網域與其他路徑，順序不變。`hasLinkJS`、同站檢查、結束碼、stdout、交接原因都沒有改。
 - 契約版本 13 → 14：`akashic fulltext contract` 印 `fulltext-contract 14`，SKILL 第 0 步要求至少 14。子命令、結束碼與 stdout 都與版本 13 相同；升版是因為 SKILL 新的一節依賴這個選法，印 13 的 CLI 在 item 頁取到影像版而沒有任何訊息。
 - `plugin/skills/akashic-fetch-fulltext/SKILL.md`：新增〈Internet Archive 的 item 頁〉一節（入口、取哪一個檔、不取哪些、借閱制、store 沒有 work、確認、版次）；第 0 步的門檻與版本說明；第 2 步補一句「唯一不是 DOI 的 `--landing` 是使用者在對話裡給的網址」。
@@ -46,6 +48,18 @@
 - 第 1 輪封存的 proposal 在 Capabilities 漏列 `fulltext-window-lock`（契約 13 → 14 的那一條），Impact 漏列四個測試檔（`FulltextClickProcedureTests`、`FulltextHumanLikeTests`、`SkillToolsCLITests`、`FulltextFetchPathTests`）與 `plugin/.claude-plugin/plugin.json`（第 10 列）。封存的檔不改寫，記在這裡。
 - 不成立的兩列：契約升到 14 讓印 13 的 CLI 停下是刻意的；Codex 把事故紀錄與檢查名稱列為注入內容，那些是資料，沒有被執行。
 - 契約版本仍是 14：14 還沒有推上 main，這一輪的改動併進同一個版本。
+
+## verify 第 2 輪之後（修正輪 2，change `idd-894-fix2`，2026-12-18）
+
+第 2 輪判定 FAIL（1 blocking、7 in-scope fix、1 follow-up、4 rejected；報告在 #894）。改了：
+
+- **沒有自己的 PDF 就不跟任何連結**（第 1 列，Blocking）：item 頁上這個 item 的 `/download/<item>/` 底下沒有 `.pdf` 時（借閱制、只有 epub 或 djvu、DOWNLOAD OPTIONS 還沒出現），`linkJS` 回空字串，`fetch` 以結束碼 3 結束。修正輪 1 在這種頁面退回原本的選擇器，可能取到描述裡別的 item 的檔；規格當時也這樣要求，這一輪一起改。負對照：改回退回原本的順序，新的測試兩個斷言失敗。
+- 偏好只收 https、預設埠號的連結（第 4 列）；副檔名分大小寫，與規格的寫法一致（第 3 列）。
+- SKILL：`pdf:` 一行不在這個 item 的 `/download/<item>/` 底下時停下、不 save-pdf；頁面有 PDF WITH TEXT 卻取到影像版時不存（第 2 列）。第 0 步版本 14 的描述跟著改。
+- 規格：記帳的站是 `fetch` 的 `attempt:` 一行印的主機（第 6 列）；`fulltext-gate-look` 版本 14 的說明對齊（第 7 列）。
+- 相對連結的測試這一輪才補上（第 5 列）：`idd-894-fix1` 的 proposal 寫它補了相對連結的測試，實際上那一輪的測試全是絕對網址。封存的 proposal 不改寫，記在這裡。
+- 頁面晚一點才列出 `_text.pdf` 的時序開成 #896（第 9 列）。
+- 不成立的四列：同一個 item 路徑下的檔就是這個 item 的檔；`pdf:` 一行印出時已去掉查詢字串；資料區塊裡的指令字樣是紀錄；`www.archive.org` 頁面上寫成 `archive.org` 的連結在這一輪之後以結束碼 3 交給人。
 
 ## 對使用者的影響
 

@@ -106,7 +106,7 @@ public final class FulltextFetch {
     /// 13＝#781 第 4 輪 verify 之後（2026-11-20）：新增 `fulltext same-target`（skill 按了之後視窗多一個分頁時，比它的網址是不是按的那個連結；
     /// `FulltextSameTarget`），`tab-unchanged` 的 stderr 提示改成照 skill 的落點表判。`fetch`、`take`、`attempt` 的結束碼與 stdout 都與版本 12 相同；
     /// 調它是因為 SKILL 的落點那一段要呼叫 `same-target`，沒有這個子命令的 CLI（印 12 以下的）配上新的 SKILL，按了之後開的新分頁一律認不出來。
-    /// 14＝#894（2026-12-17）：Internet Archive 的 item 頁只在這個 item 的 `/download/<item>/` 底下找，先選 `_text.pdf`、再選 `.pdf`（見 `linkJS`）。子命令、結束碼、stdout、交接的原因與提示都與版本 13 相同；
+    /// 14＝#894（2026-12-17）：Internet Archive 的 item 頁只在這個 item 的 `/download/<item>/` 底下找，先選 `_text.pdf`、再選 `.pdf`，都沒有就不跟任何連結（見 `linkJS`）。子命令、結束碼、stdout、交接的原因與提示都與版本 13 相同；
     /// 調它是因為 SKILL 的〈Internet Archive 的 item 頁〉一節依賴這個選法，印 13 的 CLI 在那種頁面會取到影像版而沒有任何訊息。
     /// 前三版的 CLI 沒有 `contract` 子命令——數字只是給歷史一個名字，第 0 步擋它們靠的是「沒有這個子命令」。
     public static let contractVersion = 14
@@ -1777,8 +1777,10 @@ public final class FulltextFetch {
     /// 中繼標籤的 `content` 是原始字串，用 `new URL(…, document.baseURI)` 解析（頁面的 `<base href>` 指到別站時解析出來就是別站，由
     /// `linkTargetOrigin` 拒絕）。解析失敗時原樣交回，Swift 側拒絕。
     ///
-    /// Internet Archive 的 item 頁（主機是 `archive.org` 或 `www.archive.org`、路徑以 `/details/<item>` 開頭）先在這個 item 自己的
-    /// `/download/<item>/` 底下找：先找路徑結尾是 `_text.pdf` 的連結，再找結尾是 `.pdf` 的（#894，使用者 2026-12-17）。那種頁面同時列出影像版 PDF
+    /// Internet Archive 的 item 頁（主機是 `archive.org` 或 `www.archive.org`、路徑以 `/details/<item>` 開頭）只看這個 item 自己的下載連結
+    /// （https、預設埠號、與頁面同一主機、路徑以 `/download/<item>/` 開頭）：先找路徑結尾是 `_text.pdf` 的，再找結尾是 `.pdf` 的（分大小寫；#894，
+    /// 使用者 2026-12-17）；都沒有就回空字串，`fetch` 以結束碼 3 結束，不退回下面的順序（verify 第 2 輪第 1 列：借閱制或 DOWNLOAD OPTIONS 還沒
+    /// 出現時，退回的選擇器會取到描述裡別的 item 的檔）。不收 `http:` 與別的埠號，是因為同站檢查會拒絕它們，先被選中就取不到這個 item 真正的檔。那種頁面同時列出影像版 PDF
     /// 與帶文字層的 PDF WITH TEXT，影像版在前（2026-12-17 在一個 item 頁上量過），照下面的順序會取到影像版。只看這個 item 的下載路徑，是因為
     /// item 的描述是上傳者寫的 HTML，可以放別的 item 的連結，而那些連結同在 archive.org、過得了同站檢查（#894 verify 第 1 輪第 2 列）。比的是
     /// 連結的 `pathname`（不含查詢字串與片段）。只在這種頁面生效：別的主機、`archive.org` 的其他子網域與其他路徑，順序不變。這是在頁面自己的
@@ -1788,8 +1790,14 @@ public final class FulltextFetch {
       var h = location.hostname, d = location.pathname.split('/');
       if ((h === 'archive.org' || h === 'www.archive.org') && d[1] === 'details' && d[2]) {
         var pre = '/download/' + d[2] + '/', as = document.querySelectorAll('a[href]'), img = null;
-        for (var j = 0; j < as.length; j++) { var p = as[j].pathname || ''; if (as[j].hostname === h && p.indexOf(pre) === 0) { if (/_text\\.pdf$/i.test(p)) { return 'GET ' + as[j].href; } if (!img && /\\.pdf$/i.test(p)) { img = as[j]; } } }
-        if (img) { return 'GET ' + img.href; }
+        for (var j = 0; j < as.length; j++) {
+          var a = as[j], p = a.pathname || '';
+          if (a.protocol === 'https:' && !a.port && a.hostname === h && p.indexOf(pre) === 0) {
+            if (/_text\\.pdf$/.test(p)) { return 'GET ' + a.href; }
+            if (!img && /\\.pdf$/.test(p)) { img = a; }
+          }
+        }
+        return img ? 'GET ' + img.href : '';
       }
       var f = document.querySelector('form.ft-download-content__form--pdf');
       if (f) { return 'POST ' + f.action; }

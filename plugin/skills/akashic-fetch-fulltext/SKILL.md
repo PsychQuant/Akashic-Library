@@ -570,7 +570,7 @@ CLI 是 `akashic update-entry <citekey> --add-source <digest>`，加 `--apply` �
 
 1. **網址**：只用使用者給的那個網址當 `--landing`，先照 [web-access.md](../akashic-bootstrap/references/web-access.md) 寫進檔案、跑 `akashic web-read url`，印 `URL-OK` 才用。記帳的站是 `fetch` 的 `attempt:` 一行印的主機：2026-12-17 那一本是 `archive.org`；分頁停在 `www.archive.org` 時帳記在 `www.archive.org`（帳本不去掉 `www.`，兩者各算各的；沒有量過 `www.archive.org` 會不會轉到 `archive.org`），`attempt` 也照印出的主機帶。
 2. **先找或建 work，再取檔**：在 store 找這本書（書名、作者、年份）；沒有就先照 `akashic-bootstrap` 建 work。item 頁的書目是上傳者登記的，只當線索。之後各段的 `<citekey>` 用這筆 work 的 citekey，`take` 的 `--title` 用它的標題。
-3. **`akashic fulltext fetch`**：照第 3 步跑。`fetch` 在 item 頁只看這個 item 自己的下載連結（https、與頁面同一主機、路徑在 `/download/<item>/` 底下）：先選路徑結尾是 `_text.pdf` 的（頁面標 PDF WITH TEXT，帶文字層），沒有才選影像版 `.pdf`；兩者都沒有（借閱制、只有 epub 之類、DOWNLOAD OPTIONS 還沒出現）就不跟任何連結，以結束碼 3 結束（契約版本 14 起；這是在頁面自己的連結之間選，不是拼網址）。**核對 `fetch` 印的 `pdf:` 一行**（印出時已去掉查詢字串）：
+3. **`akashic fulltext fetch`**：照第 3 步跑。`fetch` 在 item 頁只看這個 item 自己的下載連結（https、預設埠號、與頁面同一主機、路徑在 `/download/<item>/` 底下）：先選路徑結尾是 `_text.pdf` 的（頁面標 PDF WITH TEXT，帶文字層），沒有才選影像版 `.pdf`；兩者都沒有（借閱制、只有 epub 之類、DOWNLOAD OPTIONS 還沒出現）就不跟任何連結，以結束碼 3 結束（契約版本 14 起；這是在頁面自己的連結之間選，不是拼網址）。**核對 `fetch` 印的 `pdf:` 一行**（印出時已去掉查詢字串）：
    - 不在這個 item 的 `/download/<item>/` 底下：停下這一篇，不 save-pdf、不再按，列入最後交給使用者的清單。
    - 在底下但結尾不是 `_text.pdf`：讀那一頁的 DOWNLOAD OPTIONS。確實沒有 PDF WITH TEXT 才往下；有的話（頁面晚一點才列出它，#896），不存已顯示的影像版、不再按，列入最後交給使用者的清單。
    **不取**：FULL TEXT（OCR 文字檔，使用者 2026-12-17：不用）、JP2 ZIP、torrent、`/compress/` 的整包。

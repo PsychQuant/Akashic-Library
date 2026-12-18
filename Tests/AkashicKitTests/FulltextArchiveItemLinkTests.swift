@@ -174,7 +174,8 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
     func testTheSectionStopsOnAPdfLineOutsideTheItem() throws {
         let section = try itemSection()
         XCTAssertTrue(section.contains("attempt:"))
-        XCTAssertTrue(section.contains("不 save-pdf"), "pdf: 一行不在這個 item 的路徑底下時要停、不 save-pdf")
+        let bullet = section.split(separator: "\n").first { $0.contains("不在這個 item 的 `/download/<item>/` 底下") }
+        XCTAssertTrue(bullet?.contains("不 save-pdf") ?? false, "pdf: 一行不在這個 item 的路徑底下的那一條要寫不 save-pdf")
     }
 
     // spec-example: fulltext-archive-item-link / The description names item addresses

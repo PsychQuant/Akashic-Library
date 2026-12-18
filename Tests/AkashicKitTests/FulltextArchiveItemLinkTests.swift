@@ -19,10 +19,13 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         let url = try XCTUnwrap(URLComponents(string: page), file: file, line: line)
         // 以 `/` 開頭的是相對連結：照瀏覽器以頁面的主機解析，`href` 屬性保留原字串（屬性選擇器比對的是它）。
         let anchors: [[String: String]] = try links.map { h in
-            let resolved = h.hasPrefix("/") ? "https://\(url.host ?? "")" + h : h
+            // 瀏覽器解析後的 a.href 不帶預設埠號（https 的 :443）
+            let resolved = (h.hasPrefix("/") ? "https://\(url.host ?? "")" + h : h).replacingOccurrences(of: "https://archive.org:443/", with: "https://archive.org/")
             let c = try XCTUnwrap(URLComponents(string: resolved), file: file, line: line)
             return ["attr": h, "href": resolved, "hostname": c.host ?? "", "pathname": c.percentEncodedPath,
-                    "protocol": (c.scheme ?? "") + ":", "port": c.port.map(String.init) ?? ""]
+                    "protocol": (c.scheme ?? "") + ":",
+                    // 瀏覽器把 https 的 :443 正規化成空字串（預設埠號）
+                    "port": c.port.flatMap { $0 == 443 && c.scheme == "https" ? nil : String($0) } ?? ""]
         }
         context.setObject(anchors, forKeyedSubscript: "LINKS" as NSString)
         context.setObject(meta ?? "", forKeyedSubscript: "META" as NSString)
@@ -115,6 +118,17 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
             "https://archive.org/download/book1/B_TEXT.PDF", "https://archive.org/download/book1/b.pdf"]),
                        "GET https://archive.org/download/book1/b.pdf")
+        // 非預設埠號不被偏好；:443 是預設埠號，仍可選
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org:8443/download/book1/x_text.pdf", "https://archive.org/download/book1/b_text.pdf"]),
+                       "GET https://archive.org/download/book1/b_text.pdf")
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org:443/download/book1/b_text.pdf"]),
+                       "GET https://archive.org/download/book1/b_text.pdf")
+        // 前綴之後含編碼斜線的不收
+        XCTAssertEqual(try link(onPage: "https://archive.org/details/book1", links: [
+            "https://archive.org/download/book1/..%2Fother/x_text.pdf", "https://archive.org/download/book1/b.pdf"]),
+                       "GET https://archive.org/download/book1/b.pdf")
     }
 
     // spec-example: fulltext-archive-item-link / Item pages that list no PDF of their own
@@ -167,6 +181,14 @@ final class FulltextArchiveItemLinkTests: XCTestCase {
         let fetch = try XCTUnwrap(section.range(of: "akashic fulltext fetch"), "那一節要寫到 akashic fulltext fetch")
         XCTAssertLessThan(boot.lowerBound, fetch.lowerBound, "先建 work，再 fetch")
         XCTAssertTrue(section.contains("pdf:"), "那一節要叫模型核對 fetch 印的 pdf: 一行")
+    }
+
+    // spec-example: fulltext-archive-item-link / The section hands over exit 3 on an item page
+    // spectra-scenario: fulltext-archive-item-link / The model is given an item address / The section hands over exit 3 on an item page
+    func testTheSectionHandsOverExitThreeOnAnItemPage() throws {
+        let section = try itemSection()
+        XCTAssertTrue(section.contains("結束碼 3"))
+        XCTAssertTrue(section.contains("不走〈一層層按〉"), "item 頁的結束碼 3 交給使用者，不走〈一層層按〉")
     }
 
     // spec-example: fulltext-archive-item-link / The section stops on a pdf line outside the item

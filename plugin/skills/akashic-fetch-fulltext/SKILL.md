@@ -568,15 +568,16 @@ CLI 是 `akashic update-entry <citekey> --add-source <digest>`，加 `--apply` �
 
 這一節取代第 1、2 步（從 store 取 DOI、查 OpenAlex）：item 網址就是入口，沒有 DOI 也照走。依序：
 
-1. **網址**：只用使用者給的那個網址當 `--landing`，先照 [web-access.md](../akashic-bootstrap/references/web-access.md) 寫進檔案、跑 `akashic web-read url`，印 `URL-OK` 才用。記帳的站是 `fetch` 的 `attempt:` 一行印的主機：2026-12-17 那一本是 `archive.org`；分頁停在 `www.archive.org` 時帳記在 `www.archive.org`（帳本不去掉 `www.`，兩者各算各的；沒有量過 `www.archive.org` 會不會轉到 `archive.org`），`attempt` 也照印出的主機帶。
+1. **網址**：只用使用者給的那個網址當 `--landing`，先照 [web-access.md](../akashic-bootstrap/references/web-access.md) 寫進檔案、跑 `akashic web-read url`，印 `URL-OK` 才用。記帳的站是 `fetch` 的 `attempt:` 一行印的主機：2026-12-17 那一本是 `archive.org`；分頁停在 `www.archive.org` 時帳記在 `www.archive.org`（帳本不去掉 `www.`，兩者各算各的；沒有量過 `www.archive.org` 會不會轉到 `archive.org`），`attempt` 也照印出的主機帶。`fetch` 與 `attempt` 的 `--landing` 都是使用者給的那個 item 網址。
 2. **先找或建 work，再取檔**：在 store 找這本書（書名、作者、年份）；沒有就先照 `akashic-bootstrap` 建 work。item 頁的書目是上傳者登記的，只當線索。之後各段的 `<citekey>` 用這筆 work 的 citekey，`take` 的 `--title` 用它的標題。
-3. **`akashic fulltext fetch`**：照第 3 步跑。`fetch` 在 item 頁只看這個 item 自己的下載連結（https、預設埠號、與頁面同一主機、路徑在 `/download/<item>/` 底下）：先選路徑結尾是 `_text.pdf` 的（頁面標 PDF WITH TEXT，帶文字層），沒有才選影像版 `.pdf`；兩者都沒有（借閱制、只有 epub 之類、DOWNLOAD OPTIONS 還沒出現）就不跟任何連結，以結束碼 3 結束（契約版本 14 起；這是在頁面自己的連結之間選，不是拼網址）。**核對 `fetch` 印的 `pdf:` 一行**（印出時已去掉查詢字串）：
+3. **`akashic fulltext fetch`**：照第 3 步跑。`fetch` 在 item 頁只看這個 item 自己的下載連結（https、預設埠號、與頁面同一主機、路徑在 `/download/<item>/` 底下、之後不含 `%2F` 或 `%5C`）：先選路徑結尾是 `_text.pdf` 的（頁面標 PDF WITH TEXT，帶文字層），沒有才選影像版 `.pdf`；兩者都沒有（借閱制、只有 epub 之類、DOWNLOAD OPTIONS 還沒出現）就不跟任何連結，以結束碼 3 結束（契約版本 14 起；這是在頁面自己的連結之間選，不是拼網址）。**核對 `fetch` 印的 `pdf:` 一行**（印出時已去掉查詢字串）：
    - 不在這個 item 的 `/download/<item>/` 底下：停下這一篇，不 save-pdf、不再按，列入最後交給使用者的清單。
-   - 在底下但結尾不是 `_text.pdf`：讀那一頁的 DOWNLOAD OPTIONS。確實沒有 PDF WITH TEXT 才往下；有的話（頁面晚一點才列出它，#896），不存已顯示的影像版、不再按，列入最後交給使用者的清單。
+   - 在底下但結尾不是 `_text.pdf`：照常往下。`fetch` 選連結時已經在頁面上找過 `_text.pdf`，這時頁面上沒有它；頁面晚一點才列出文字版的情形見 #896（分頁已經導航到 PDF，不回頭讀原頁）。
+   - item 列出多個同類的 PDF（分冊，例如 `vol1_text.pdf`、`vol2_text.pdf`）時，`fetch` 取的是第一個：檔名要是記錄的那一冊，看不出來就不 save-pdf，列入最後交給使用者的清單。
    **不取**：FULL TEXT（OCR 文字檔，使用者 2026-12-17：不用）、JP2 ZIP、torrent、`/compress/` 的整包。
-4. **`fetch` 之後**照第 3 步的表。2026-12-17 量到的一本：結束碼 7 `pdf-shown`，分頁從 `archive.org/download/…` 轉到 `dn<數字>.ca.archive.org` 並顯示 PDF，記號還在；`save-pdf` 取得（29 MB、669 頁）。細節與沒量到的情形在 [publishers.md](references/publishers.md)。
+4. **`fetch` 之後**照第 3 步的表，只有結束碼 3 例外：item 頁的結束碼 3（這個 item 沒有自己的 PDF、只有 epub 之類，或 DOWNLOAD OPTIONS 還沒出現）一律列入最後交給使用者的清單，不走〈一層層按〉——那一段在頁面上找「這篇自己的連結」來按，沒有 item 路徑與 `_text.pdf` 優先的限制。2026-12-17 量到的一本：結束碼 7 `pdf-shown`，分頁從 `archive.org/download/…` 轉到 `dn<數字>.ca.archive.org` 並顯示 PDF，記號還在；`save-pdf` 取得（29 MB、669 頁）。細節與沒量到的情形在 [publishers.md](references/publishers.md)。
 5. **`take`**：帶第 2 步那筆記錄的 `--title`，不帶 `--doi`（沒有 DOI 可比）。2026-12-17 那一本是結束碼 5。結束碼 5 時不照第 6 步〈Claude 讀首頁確認〉自己確認：那三條是為期刊論文寫的，書怎麼確認在 #872 裁決之前不由你判，列入最後交給使用者的清單，附上 `*.unverified.pdf` 的路徑。其他結束碼照第 4 步的表。
-6. **借閱制的 item**（頁面只提供 Borrow 或登入，沒有可下載的 PDF）：`fetch` 預期以結束碼 3 結束（這個 item 沒有自己的 PDF 時不跟任何連結）；不論它怎麼結束，都照〈人機分工〉的 (b) 交給使用者，不繞過。沒有量過。
+6. **借閱制的 item**（頁面只提供 Borrow 或登入，沒有可下載的 PDF）：`fetch` 預期以結束碼 3 結束（這個 item 沒有自己的 PDF 時不跟任何連結，照第 4 項交給使用者）；不論它怎麼結束，都照〈人機分工〉的 (b) 交給使用者，不繞過。沒有量過。
 7. **版次**：連回之前，掃描檔書名頁與版權頁的年份、版次要和記錄一致。2026-12-17 那一本的 item 頁登記出版年 1949，掃描檔的書名頁印 Second Edition、版權頁印 1949 與 1960。不一致時不連，寫進回報。
 
 ## 不做的事

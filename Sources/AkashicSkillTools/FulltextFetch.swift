@@ -1778,7 +1778,7 @@ public final class FulltextFetch {
     /// `linkTargetOrigin` 拒絕）。解析失敗時原樣交回，Swift 側拒絕。
     ///
     /// Internet Archive 的 item 頁（主機是 `archive.org` 或 `www.archive.org`、路徑以 `/details/<item>` 開頭）只看這個 item 自己的下載連結
-    /// （https、預設埠號、與頁面同一主機、路徑以 `/download/<item>/` 開頭）：先找路徑結尾是 `_text.pdf` 的，再找結尾是 `.pdf` 的（分大小寫；#894，
+    /// （https、預設埠號、與頁面同一主機、路徑以 `/download/<item>/` 開頭，之後不含 `%2F`、`%5C`）：先找路徑結尾是 `_text.pdf` 的，再找結尾是 `.pdf` 的（分大小寫；#894，
     /// 使用者 2026-12-17）；都沒有就回空字串，`fetch` 以結束碼 3 結束，不退回下面的順序（verify 第 2 輪第 1 列：借閱制或 DOWNLOAD OPTIONS 還沒
     /// 出現時，退回的選擇器會取到描述裡別的 item 的檔）。不收 `http:` 與別的埠號，是因為同站檢查會拒絕它們，先被選中就取不到這個 item 真正的檔。那種頁面同時列出影像版 PDF
     /// 與帶文字層的 PDF WITH TEXT，影像版在前（2026-12-17 在一個 item 頁上量過），照下面的順序會取到影像版。只看這個 item 的下載路徑，是因為
@@ -1792,7 +1792,7 @@ public final class FulltextFetch {
         var pre = '/download/' + d[2] + '/', as = document.querySelectorAll('a[href]'), img = null;
         for (var j = 0; j < as.length; j++) {
           var a = as[j], p = a.pathname || '';
-          if (a.protocol === 'https:' && !a.port && a.hostname === h && p.indexOf(pre) === 0) {
+          if (a.protocol === 'https:' && !a.port && a.hostname === h && p.indexOf(pre) === 0 && !/%2f|%5c/i.test(p.slice(pre.length))) {
             if (/_text\\.pdf$/.test(p)) { return 'GET ' + a.href; }
             if (!img && /\\.pdf$/.test(p)) { img = a; }
           }

@@ -29,9 +29,23 @@
 - `take`：結束碼 5（`title_match` 是 `exact`，`doi_state` 是 `absent`）。檔案有文字層。
 - item 頁登記出版年 1949；掃描檔的書名頁印 Second Edition，版權頁印 1949 與 1960。
 - 沒有按任何東西，沒有出現驗證頁或登入頁。
-- 照 SKILL 起點那一段的原文跑時，其中的 `rm -f "$D/$K.clicked" …` 被 Claude Code 內建的安全檢查拒絕一次；這次改成不刪檔的寫法。處置另開 issue。
+- 照 SKILL 起點那一段的原文跑時，其中的 `rm -f "$D/$K.clicked" …` 被 Claude Code 內建的安全檢查拒絕一次；這次改成不刪檔的寫法。處置在 #895。
 
 沒有量到：只有影像版的 item、借閱制的 item、超過 50 MB 的檔、轉址到的主機是否每次相同、同一天連續取幾本之後有沒有起疑訊號。
+
+## verify 第 1 輪之後（修正輪 1，change `idd-894-fix1`，2026-12-18）
+
+第 1 輪判定 FAIL（2 blocking、8 in-scope fix、2 rejected；報告在 #894）。改了：
+
+- **只看這個 item 的下載檔**（第 2 列，Blocking）：`linkJS` 先在這個 item 的 `/download/<item>/` 底下找，路徑結尾是 `_text.pdf` 的優先，再來是 `.pdf`，都沒有才照原本的順序。item 的描述是上傳者寫的 HTML，可以放別的 item 的連結；先前取的是整頁第一個 `_text.pdf`，別的 item 的連結同在 archive.org、過得了同站檢查。比的是連結的 `pathname`，所以 `_text.pdf?x=1` 也認得；主機另收 `www.archive.org`。
+- **先建 work 再取檔**（第 1 列，Blocking）：SKILL 那一節改成先找或建 work、再 `akashic fulltext fetch`，寫明這一節取代第 1、2 步，`take` 帶記錄的 `--title`、不帶 `--doi`（`--doi` 是選填）。
+- 測試的假頁面有 `querySelectorAll`、連結有 `hostname`／`pathname`、可放 `citation_pdf_url`；新增別的 item 的連結、子路徑、查詢字串、`www`、偏好先於中繼標籤的案例（第 3 列）。負對照：拿掉 item 路徑的限定，別的 item 那一支兩個斷言失敗；把偏好移到中繼標籤之後，優先順序那一支失敗。
+- SKILL：借閱制不綁在結束碼 3、`take` 的結果不寫成保證（第 4 列）；要核對 `fetch` 印的 `pdf:` 一行（第 5 列）；description 寫到 archive.org 的 item 網址（第 7 列）；第 2 步那一句只認 Internet Archive 的 item 網址，其他使用者給的網址照原規則（第 8 列）。
+- `fulltext fetch`、`fulltext attempt` 的 `--landing` 說明不再寫「一律是 doi.org」（第 6 列）。
+- 補上 #895 的號碼（第 9 列）。
+- 第 1 輪封存的 proposal 在 Capabilities 漏列 `fulltext-window-lock`（契約 13 → 14 的那一條），Impact 漏列四個測試檔（`FulltextClickProcedureTests`、`FulltextHumanLikeTests`、`SkillToolsCLITests`、`FulltextFetchPathTests`）與 `plugin/.claude-plugin/plugin.json`（第 10 列）。封存的檔不改寫，記在這裡。
+- 不成立的兩列：契約升到 14 讓印 13 的 CLI 停下是刻意的；Codex 把事故紀錄與檢查名稱列為注入內容，那些是資料，沒有被執行。
+- 契約版本仍是 14：14 還沒有推上 main，這一輪的改動併進同一個版本。
 
 ## 對使用者的影響
 

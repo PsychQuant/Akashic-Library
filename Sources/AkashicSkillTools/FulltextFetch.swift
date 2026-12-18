@@ -1777,12 +1777,20 @@ public final class FulltextFetch {
     /// 中繼標籤的 `content` 是原始字串，用 `new URL(…, document.baseURI)` 解析（頁面的 `<base href>` 指到別站時解析出來就是別站，由
     /// `linkTargetOrigin` 拒絕）。解析失敗時原樣交回，Swift 側拒絕。
     ///
-    /// Internet Archive 的 item 頁（主機恰為 `archive.org`、路徑以 `/details/` 開頭）先找 `_text.pdf`（#894，使用者 2026-12-17）：那種頁面同時
-    /// 列出影像版 PDF 與帶文字層的 PDF WITH TEXT，影像版在前（2026-12-17 在一個 item 頁上量過），照下面的順序會取到影像版。只在這種頁面生效：
-    /// 別的主機、`archive.org` 的子網域與其他路徑，順序不變。這是在頁面自己的連結之間選，不是拼網址；選到的連結照常過同站檢查。
+    /// Internet Archive 的 item 頁（主機是 `archive.org` 或 `www.archive.org`、路徑以 `/details/<item>` 開頭）先在這個 item 自己的
+    /// `/download/<item>/` 底下找：先找路徑結尾是 `_text.pdf` 的連結，再找結尾是 `.pdf` 的（#894，使用者 2026-12-17）。那種頁面同時列出影像版 PDF
+    /// 與帶文字層的 PDF WITH TEXT，影像版在前（2026-12-17 在一個 item 頁上量過），照下面的順序會取到影像版。只看這個 item 的下載路徑，是因為
+    /// item 的描述是上傳者寫的 HTML，可以放別的 item 的連結，而那些連結同在 archive.org、過得了同站檢查（#894 verify 第 1 輪第 2 列）。比的是
+    /// 連結的 `pathname`（不含查詢字串與片段）。只在這種頁面生效：別的主機、`archive.org` 的其他子網域與其他路徑，順序不變。這是在頁面自己的
+    /// 連結之間選，不是拼網址；選到的連結照常過同站檢查。
     static let linkJS = """
     (function () {
-      if (location.hostname === 'archive.org' && location.pathname.indexOf('/details/') === 0) { var t = document.querySelector('a[href$="_text.pdf"]'); if (t) { return 'GET ' + t.href; } }
+      var h = location.hostname, d = location.pathname.split('/');
+      if ((h === 'archive.org' || h === 'www.archive.org') && d[1] === 'details' && d[2]) {
+        var pre = '/download/' + d[2] + '/', as = document.querySelectorAll('a[href]'), img = null;
+        for (var j = 0; j < as.length; j++) { var p = as[j].pathname || ''; if (as[j].hostname === h && p.indexOf(pre) === 0) { if (/_text\\.pdf$/i.test(p)) { return 'GET ' + as[j].href; } if (!img && /\\.pdf$/i.test(p)) { img = as[j]; } } }
+        if (img) { return 'GET ' + img.href; }
+      }
       var f = document.querySelector('form.ft-download-content__form--pdf');
       if (f) { return 'POST ' + f.action; }
       var m = document.querySelector('meta[name=citation_pdf_url]');

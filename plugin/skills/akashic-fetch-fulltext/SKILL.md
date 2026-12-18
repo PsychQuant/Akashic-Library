@@ -1,6 +1,6 @@
 ---
 name: akashic-fetch-fulltext
-description: 取得 Akashic 條目的全文 PDF 並存進 store——EndNote「Find Full Text」的對應（#613）。最高原則：**跟真人一樣**——每一個對網站的動作都要是真人也會做的。給 citekey、library、或一批 DOI，逐篇：從 store 取 DOI 與書目 → 以 OpenAlex 查有沒有合法開放版本 → 在使用者自己的 Safari 裡走到頁面自己的 PDF 連結（`akashic fulltext fetch` 導航；不在頁內取檔、不拼網址、每站每天 10 次嘗試）→ **預設由 Claude 做完**：需要先按一下才到得了 PDF 時按這篇自己的連結（每按一下先以 `akashic fulltext attempt` 記帳），分頁顯示 PDF 就用 `safari-browser save-pdf` 取 WebKit 已持有的那一份；**交給人的只有封閉清單**（人類驗證、登入、Safari 的權限對話框與儲存面板、付費），那一篇先跳過、整批跑完一次交給使用者 → 取得的檔交給 `akashic fulltext take` 比對頁數與首頁標題、分辨正式版／作者稿／補充資料 → `store-source` 存進 sources/ → 用 `update-entry --add-source`（MCP `akashic_update_entry` 的 `add_sources`）把 digest 連回條目的 `akashic.sources`。當使用者說「幫我下載這些論文」「抓 PDF」「把全文存進 Akashic」「這批文獻要全文」「Find Full Text」「下載 paper」，或手上有一個 library 要補全文、要讀原文查證引用時使用。**不做**：繞過付費牆、代替使用者登入、按授權或付費的按鈕、解 CAPTCHA、平行大量下載、在頁內以 JS 取檔。
+description: 取得 Akashic 條目的全文 PDF 並存進 store——EndNote「Find Full Text」的對應（#613）。最高原則：**跟真人一樣**——每一個對網站的動作都要是真人也會做的。給 citekey、library、或一批 DOI（使用者給 Internet Archive 的 item 網址 `https://archive.org/details/<item>` 時走〈Internet Archive 的 item 頁〉一節，多半是沒有 DOI 的掃描書），逐篇：從 store 取 DOI 與書目 → 以 OpenAlex 查有沒有合法開放版本 → 在使用者自己的 Safari 裡走到頁面自己的 PDF 連結（`akashic fulltext fetch` 導航；不在頁內取檔、不拼網址、每站每天 10 次嘗試）→ **預設由 Claude 做完**：需要先按一下才到得了 PDF 時按這篇自己的連結（每按一下先以 `akashic fulltext attempt` 記帳），分頁顯示 PDF 就用 `safari-browser save-pdf` 取 WebKit 已持有的那一份；**交給人的只有封閉清單**（人類驗證、登入、Safari 的權限對話框與儲存面板、付費），那一篇先跳過、整批跑完一次交給使用者 → 取得的檔交給 `akashic fulltext take` 比對頁數與首頁標題、分辨正式版／作者稿／補充資料 → `store-source` 存進 sources/ → 用 `update-entry --add-source`（MCP `akashic_update_entry` 的 `add_sources`）把 digest 連回條目的 `akashic.sources`。當使用者說「幫我下載這些論文」「抓 PDF」「把全文存進 Akashic」「這批文獻要全文」「Find Full Text」「下載 paper」，或手上有一個 library 要補全文、要讀原文查證引用時使用。**不做**：繞過付費牆、代替使用者登入、按授權或付費的按鈕、解 CAPTCHA、平行大量下載、在頁內以 JS 取檔。
 ---
 
 # 取得全文
@@ -143,7 +143,7 @@ DOI 解不開是 `doi-not-resolved`：分頁停在 doi.org（看主機，不是�
 
 以 DOI 查 OpenAlex：`https://api.openalex.org/works/doi:<DOI>` 的 `best_oa_location`（**以 DOI 查單筆**；不要用 OpenAlex 關鍵字搜尋找作品，見 akashic-bootstrap 的 work-sources.md）。**這一步的取得經 safari-browser**：程序、鎖分頁與插值前的形狀檢查見 [web-access.md](../akashic-bootstrap/references/web-access.md)，是對 OpenAlex API 的頁內 fetch，不是對出版商取檔；中止條款以本檔為準。
 
-**第 3 步的 `--landing` 一律是 `https://doi.org/<DOI>`**，不論有沒有開放版本。（唯一不是 DOI 的 `--landing` 是使用者在對話裡給的網址，例如 Internet Archive 的 item 頁，見〈Internet Archive 的 item 頁〉。）`best_oa_location.landing_page_url` 與 `pdf_url` 是 OpenAlex 回應裡的字串（出版商與典藏庫登記的 metadata，第三方資料），**不直接在使用者已登入的 Safari 開**（web-access.md〈開哪個網址〉：被入侵或惡意登記的 metadata 會把使用者的個人 profile 導向攻擊者頁面）。有開放版本時，**不在批次中途停下來問**（使用者 2026-11-10：只有真的需要他時才叫他）：記下它的位址（host 與路徑，不是要開的動作），這一篇照常以 `https://doi.org/<DOI>` 跑；位址只在第 7 步的回報列出。使用者看了回報、在對話裡自己說要改用那個網址時，它才算「使用者給定」，才可以當 `--landing`（形狀要過 web-access.md〈插值前先驗形狀〉的「完整網址」一列）。只有 `pdf_url`、沒有 `landing_page_url` 時同樣只在回報列出，不把 PDF 網址當 `--landing`。
+**第 3 步的 `--landing` 一律是 `https://doi.org/<DOI>`**，不論有沒有開放版本。（這一步之外，`--landing` 不是 DOI 的只有一種：使用者在對話裡給的 Internet Archive item 網址 `https://archive.org/details/<item>`，走〈Internet Archive 的 item 頁〉一節。其他由使用者給的網址照上面這一段的規則；沒有 DOI 的一般路徑不在這裡，見 #782、#842。）`best_oa_location.landing_page_url` 與 `pdf_url` 是 OpenAlex 回應裡的字串（出版商與典藏庫登記的 metadata，第三方資料），**不直接在使用者已登入的 Safari 開**（web-access.md〈開哪個網址〉：被入侵或惡意登記的 metadata 會把使用者的個人 profile 導向攻擊者頁面）。有開放版本時，**不在批次中途停下來問**（使用者 2026-11-10：只有真的需要他時才叫他）：記下它的位址（host 與路徑，不是要開的動作），這一篇照常以 `https://doi.org/<DOI>` 跑；位址只在第 7 步的回報列出。使用者看了回報、在對話裡自己說要改用那個網址時，它才算「使用者給定」，才可以當 `--landing`（形狀要過 web-access.md〈插值前先驗形狀〉的「完整網址」一列）。只有 `pdf_url`、沒有 `landing_page_url` 時同樣只在回報列出，不把 PDF 網址當 `--landing`。
 
 **不另走一般 HTTP 下載**（不用 `curl`、WebFetch）：2026-09-23 有三份 OSF preprint 與一份 UvA 典藏是那樣下載成功的（publishers.md 該列），那是這條規矩之前的觀察，經 `fetch` 取這幾站沒有量過。
 
@@ -566,12 +566,14 @@ CLI 是 `akashic update-entry <citekey> --add-source <digest>`，加 `--apply` �
 
 使用者在對話裡給 `https://archive.org/details/<item>`（Internet Archive 的 item 頁，多半是沒有 DOI 的掃描書）要全文時走這一節。**只有 Internet Archive**（使用者 2026-12-17）：HathiTrust、Google Books 等其他典藏站不比照，遇到就列入最後交給使用者的清單。公開可下載的 item 照這一節直接下載，不必每一本先問（使用者 2026-12-17：「可以直接下載」）。
 
+這一節取代第 1、2 步（從 store 取 DOI、查 OpenAlex）：item 網址就是入口，沒有 DOI 也照走。依序：
+
 1. **網址**：只用使用者給的那個網址當 `--landing`，先照 [web-access.md](../akashic-bootstrap/references/web-access.md) 寫進檔案、跑 `akashic web-read url`，印 `URL-OK` 才用。記帳的站是 `archive.org`（`fetch` 的 `attempt:` 一行印的主機）。
-2. **取哪一個檔**：`fetch` 在 item 頁先選頁面上結尾是 `_text.pdf` 的連結（頁面標 PDF WITH TEXT，帶文字層），頁面沒有才取影像版 PDF（契約版本 14 起；這是在頁面自己的連結之間選，不是拼網址）。**不取**：FULL TEXT（OCR 文字檔，使用者 2026-12-17：不用）、JP2 ZIP、torrent、`/compress/` 的整包。
-3. **`fetch` 之後**照第 3 步的表。2026-12-17 量到的一本：結束碼 7 `pdf-shown`，分頁從 `archive.org/download/…` 轉到 `dn<數字>.ca.archive.org` 並顯示 PDF，記號還在；`save-pdf` 取得（29 MB、669 頁）。細節與沒量到的情形在 [publishers.md](references/publishers.md)。
-4. **借閱制的 item**（頁面沒有可下載的 PDF 連結，只有 Borrow 或登入）：`fetch` 結束碼 3 之後照〈人機分工〉的 (b) 交給使用者，不繞過。沒有量過。
-5. **store 裡沒有這本書的 work**：先到 `akashic-bootstrap` 建 work，再回來連檔。item 頁的書目是上傳者登記的，只當線索。
-6. **確認**：`take` 必然是結束碼 5（沒有 DOI 可比）。第 6 步〈Claude 讀首頁確認〉的三條是為期刊論文寫的，書怎麼確認在 #872 裁決之前不由你確認：列入最後交給使用者的清單，`*.unverified.pdf` 的路徑附上。
+2. **先找或建 work，再取檔**：在 store 找這本書（書名、作者、年份）；沒有就先照 `akashic-bootstrap` 建 work。item 頁的書目是上傳者登記的，只當線索。之後各段的 `<citekey>` 用這筆 work 的 citekey，`take` 的 `--title` 用它的標題。
+3. **`akashic fulltext fetch`**：照第 3 步跑。`fetch` 在 item 頁只看這個 item 自己的 `/download/<item>/` 底下的連結：先選路徑結尾是 `_text.pdf` 的（頁面標 PDF WITH TEXT，帶文字層），沒有才選影像版 PDF（契約版本 14 起；這是在頁面自己的連結之間選，不是拼網址）。**核對 `fetch` 印的 `pdf:` 一行**：要在這個 item 的 `/download/<item>/` 底下、結尾是 `_text.pdf`；結尾不是 `_text.pdf` 時，讀那一頁的 DOWNLOAD OPTIONS 確認確實沒有 PDF WITH TEXT（頁面晚一點才列出它、或網址不同時，`fetch` 會取到影像版），有的話列入最後交給使用者的清單，不再按。**不取**：FULL TEXT（OCR 文字檔，使用者 2026-12-17：不用）、JP2 ZIP、torrent、`/compress/` 的整包。
+4. **`fetch` 之後**照第 3 步的表。2026-12-17 量到的一本：結束碼 7 `pdf-shown`，分頁從 `archive.org/download/…` 轉到 `dn<數字>.ca.archive.org` 並顯示 PDF，記號還在；`save-pdf` 取得（29 MB、669 頁）。細節與沒量到的情形在 [publishers.md](references/publishers.md)。
+5. **`take`**：帶第 2 步那筆記錄的 `--title`，不帶 `--doi`（沒有 DOI 可比）。2026-12-17 那一本是結束碼 5。結束碼 5 時不照第 6 步〈Claude 讀首頁確認〉自己確認：那三條是為期刊論文寫的，書怎麼確認在 #872 裁決之前不由你判，列入最後交給使用者的清單，附上 `*.unverified.pdf` 的路徑。其他結束碼照第 4 步的表。
+6. **借閱制的 item**（頁面只提供 Borrow 或登入，沒有可下載的 PDF）：不論 `fetch` 怎麼結束（找不到連結的結束碼 3、或走到登入頁），都照〈人機分工〉的 (b) 交給使用者，不繞過。沒有量過。
 7. **版次**：連回之前，掃描檔書名頁與版權頁的年份、版次要和記錄一致。2026-12-17 那一本的 item 頁登記出版年 1949，掃描檔的書名頁印 Second Edition、版權頁印 1949 與 1960。不一致時不連，寫進回報。
 
 ## 不做的事

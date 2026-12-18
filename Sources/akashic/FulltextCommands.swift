@@ -136,7 +136,7 @@ struct FulltextFetchCmd: ParsableCommand {
     @Option(name: .long, help: "Safari 視窗編號（從 1 起）")
     var window: Int
 
-    @Option(name: .long, help: "落地頁網址（一律是 https://doi.org/<DOI>，見 SKILL.md 第 2 步）")
+    @Option(name: .long, help: "落地頁網址：https://doi.org/<DOI>，或使用者在對話裡給的 Internet Archive item 網址（https://archive.org/details/<item>）；見 SKILL.md 第 2 步與〈Internet Archive 的 item 頁〉")
     var landing: String
 
     @Option(name: .customLong("expect-profile"), help: "選填：這個視窗必須屬於的 Safari profile；給了就在開任何分頁之前比對一次，不符或讀不出就拒絕（之後每一步不再比，#772）")
@@ -214,7 +214,7 @@ struct FulltextAttemptCmd: ParsableCommand {
     @Option(name: .long, help: "文章頁的主機（例如 journals.sagepub.com）：不帶 scheme、路徑、帳密、埠號")
     var site: String
 
-    @Option(name: .long, help: "這一篇的落地頁網址（https://doi.org/<DOI>）；只是記錄，不參與計數，查詢字串與片段不留")
+    @Option(name: .long, help: "這一篇的落地頁網址（https://doi.org/<DOI>，或使用者給的 Internet Archive item 網址）；只是記錄，不參與計數，查詢字串與片段不留")
     var landing: String
 
     @Option(name: .long, help: "每日嘗試帳本的路徑（只給測試；預設 $HOME/Library/Application Support/akashic/fulltext-attempts.jsonl）")

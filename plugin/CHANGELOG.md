@@ -6,7 +6,7 @@
 
 - `akashic-fetch-fulltext` 的 SKILL 新增〈Internet Archive 的 item 頁〉一節：使用者給 `https://archive.org/details/<item>` 時取 PDF WITH TEXT（`_text.pdf`），不取 OCR 文字檔與其他格式；只處理 Internet Archive。
 - `references/publishers.md` 加 Internet Archive 一列與〈2026-12-17 的實測〉（一本：`pdf-shown`，`save-pdf` 取得 669 頁）。
-- verify 第 1、2、3 輪之後：`fetch` 只取這個 item 自己的 `/download/<item>/` 底下的檔，沒有就不跟任何連結（結束碼 3，交給使用者、不走〈一層層按〉）；SKILL 改成先建 work 再取檔、核對 `pdf:` 一行；`--landing` 的說明不再寫「一律是 doi.org」。
+- verify 第 1–4 輪之後：`fetch` 只從 DOWNLOAD OPTIONS 區取這個 item 自己的 `/download/<item>/` 底下的檔，沒有就不跟任何連結（結束碼 3，交給使用者、不走〈一層層按〉）；SKILL 改成先建 work 再取檔、核對 `pdf:` 一行；`--landing` 的說明不再寫「一律是 doi.org」。
 
 ## 2026-12-07 的實測：APS、IOP、Nature 各一篇（2026-12-08）：plugin 殼 0.13.23 → 0.13.24，契約版本不變（13）
 

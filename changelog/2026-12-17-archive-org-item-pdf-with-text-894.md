@@ -71,6 +71,15 @@
 - 測試補非預設埠號、`:443`（假頁面照瀏覽器把預設埠號正規化）（第 5 列）；SKILL 寫明 `fetch` 與 `attempt` 的 `--landing`（第 6 列）。
 - `hasLinkJS` 的提早結束記在 #896（第 7 列）。
 
+## verify 第 4 輪之後（修正輪 4，change `idd-894-fix4`，2026-12-18）
+
+第 4 輪判定 FAIL（1 blocking、8 in-scope fix、1 follow-up、2 rejected；報告在 #894）。Blocking 那一列（Codex 連兩輪堅持：只看路徑，保證不了連結來自 DOWNLOAD OPTIONS）由使用者裁決：限定在下載區。
+
+- **`linkJS` 在 item 頁只看 `section.item-download-options` 裡的連結**：先在使用者的 Safari 讀一次 dli.ernet.17775 的 DOM（2026-12-18 16:18，只讀），這個 item 的 16 個下載連結全部在那一區，描述區沒有。頁面沒有那一區時不回任何連結（結束碼 3）。不收的編碼加上 `%25`。負對照：改回整頁 `a[href]`，新測試失敗。
+- SKILL：Internet Archive 是另一個 `--landing` 入口，不取代開放版本網址的確認流程；item 頁不跑 `attempt`；`pdf:` 的 item 以使用者給的網址為準；記錄指定卷冊時一律核對；`tab-unchanged` 先找下載資料夾；借閱制只在結束碼 3 與分頁沒有顯示 PDF 時交給使用者，結束碼 1、6、8、9 照表。
+- `docs/rulings/mcp-cli-parity.md` 的 fulltext 那一格補記契約 14。
+- `fetch` 路徑層的結束碼 3 測試開成 follow-up。
+
 ## 對使用者的影響
 
 - 本機的 `akashic` CLI 要重建才有新行為；重建之前，新的 SKILL 第 0 步會擋下印 13 的 CLI。MCP server 不受影響（`fetch` 只在 CLI）。

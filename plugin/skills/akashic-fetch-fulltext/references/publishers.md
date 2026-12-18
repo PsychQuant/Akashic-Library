@@ -30,7 +30,7 @@
 | ScienceDirect（sciencedirect.com）| 「View PDF」連結有兩種形狀（`/science/article/pii/<PII>/pdf?md5=…&pid=…` 與 `/pdfft?md5=…&pid=…`），頁面上還有推薦文章的 `pdfft` 連結；由 DOI 猜 PII 不可靠。點 View PDF 先到「**Preparing your download**」中介頁（`cra_js_challenge`），再跳到 `pdf.sciencedirectassets.com` 的 S3 簽章網址（`X-Amz-Expires=300`）；對已顯示的 PDF 再發一次請求會觸發 CAPTCHA | 中介頁 → 結束碼 6 **整批暫停**（使用者 2026-10-01）；文章站上的 CAPTCHA 頁（「Are you a robot?」）→ 結束碼 8（導航之後的驗證另印 `--resume-stage followed`；驗證完分頁到 `pdf.sciencedirectassets.com` 也接得住）。導航之後分頁跑到 `pdf.sciencedirectassets.com`（別的主機）：顯示 PDF → 結束碼 7 `pdf-shown`（使用者 2026-10-02；先前是 6）；**那個主機上出現 CAPTCHA 字樣**（2026-09-28 的第二次 CAPTCHA 就是那樣）→ 結束碼 6，因為它既不是文章站、也不在已知驗證服務清單裡（使用者 2026-10-02）。**這一站目前沒有自動走得完的路**；PDF 的網路快取也不留（safari-browser#210 比對 4/4 不在快取裡）| 2026-09-28，3 篇成功（導航到簽章網址後頁內 fetch）；同晚 2 次 CAPTCHA，見 #613 |
 | Optica（opg.optica.org）| 導航之前先以 curl 打了 DOI 頁與 `viewmedia.cfm`（第二次回「Please wait...」），隨後 Safari 導航即被導到 `/captcha/` | CAPTCHA → 結束碼 8。**不要在 Safari 之外先碰這個站**（最高原則規則 1） | 2026-09-28，1 篇 |
 | OSF／PsyArXiv、機構典藏（UvA）| — | 2026-09-23 以一般 HTTP 下載成功；**這條路自 #634 起不是本 skill 的取得方式**（一律經 Safari），經 `fetch` 取這幾站沒有量過——遇到照結束碼處理，新量到的寫在這一列 | 2026-09-23，4 篇成功（一般 HTTP 下載）|
-| Internet Archive（archive.org 的 item 頁 `/details/<item>`）| DOWNLOAD OPTIONS 同時列出影像版 PDF 與帶文字層的 `_text.pdf`，影像版在前；頁面沒有 `citation_pdf_url` | `fetch`（契約版本 14 起）只看這個 item 的 `/download/<item>/` 底下的連結，先選 `_text.pdf`、再選 `.pdf`，都沒有就以結束碼 3 結束（沒有量過）；導航之後轉到 `dn<數字>.ca.archive.org` 顯示 PDF → 結束碼 7 `pdf-shown`，`save-pdf` 取得。入口與不取的檔見 SKILL〈Internet Archive 的 item 頁〉 | 2026-12-17，1 本成功，見〈2026-12-17 的實測〉 |
+| Internet Archive（archive.org 的 item 頁 `/details/<item>`）| DOWNLOAD OPTIONS 同時列出影像版 PDF 與帶文字層的 `_text.pdf`，影像版在前；頁面沒有 `citation_pdf_url` | `fetch`（契約版本 14 起）只看 DOWNLOAD OPTIONS 區（`section.item-download-options`，2026-12-18 量）裡這個 item 的 `/download/<item>/` 底下的連結，先選 `_text.pdf`、再選 `.pdf`，都沒有就以結束碼 3 結束（沒有量過）；導航之後轉到 `dn<數字>.ca.archive.org` 顯示 PDF → 結束碼 7 `pdf-shown`，`save-pdf` 取得。入口與不取的檔見 SKILL〈Internet Archive 的 item 頁〉 | 2026-12-17，1 本成功，見〈2026-12-17 的實測〉 |
 
 ## EBSCO APA PsycInfo（PsycNet 沒有權限時的替代管道）
 
@@ -207,5 +207,7 @@
 沒有按任何東西，沒有出現驗證頁或登入頁。
 
 **沒有量到的**：只有影像版 PDF 的 item；借閱制（只能 Borrow、要登入）的 item；超過 50 MB 的檔（`save-pdf` 的說明寫 50 MB 約 30 秒）；轉址到的主機是否每次相同；同一天對 archive.org 連續取幾本之後有沒有起疑訊號。
+
+**2026-12-18 16:18（+08:00）同一頁的 DOM 量測**（只讀，不下載、不記帳；Safari 的個人 profile）：這個 item 自己的下載連結共 16 個，全部在 `section.boxy.white-bg.item-download-options` 裡（頁面恰好一個 `section.item-download-options`、裡面 19 個連結），每個格式有一個 `a.format-summary.download-pill` 與一個 `a.stealth`，另有「SHOW ALL」的連結；描述區沒有指向 `/download/` 的連結。據此 `linkJS` 在 item 頁只看那一區（使用者 2026-12-18 裁決）。沒有量到的：別的 item 頁的 DOM 是否相同；archive.org 改版之後這個 class 是否還在（不在時 `fetch` 以結束碼 3 交給人）。
 
 **照 SKILL 的起點那一段原文跑時被擋了一次**：那一段的 `rm -f "$D/$K.clicked" …` 被 Claude Code 內建的安全檢查拒絕（變數若是空的，路徑會展開到根目錄）。這一次改成不刪檔的寫法（暫存目錄是新的，那幾個檔不存在）。處置在 #895。

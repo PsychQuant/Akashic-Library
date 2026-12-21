@@ -203,6 +203,16 @@ public struct LibraryLoad {
 public final class LibraryStore {
     public let root: URL
 
+    /// 單次編輯持有一份已成功解碼、通過檔名及鍵檢查的原文。只在建立新的
+    /// writer 時填入，既有的 store 與一般載入不保留任何額外的記錄內容。
+    private struct CheckedDestination {
+        let id: UUID
+        let kind: EntityKind
+        let strict: Bool
+        let text: String
+    }
+    private var checkedDestination: CheckedDestination?
+
     /// **讀取時的記憶體覆寫**（#425 verify）：絕對路徑 → 內容。
     ///
     /// 存在的唯一理由是 `migrate-identifiers` 的乾跑：形狀升級若不寫檔，load 會對
@@ -742,13 +752,16 @@ public final class LibraryStore {
             // 形狀標籤的嚴格度與 load 同一條（format ≥ 3 缺標籤即錯）——寬鬆 peek 會把 load 隔離的無標籤檔
             // 認成同一筆而放行覆寫（#631 R1 verify Codex）
             let strict = ((try? StoreVersion.read(root: root)) ?? 1) >= 3
-            found = try EntityKind.peek(text, strict: strict)
-            switch found {
-            case .work: let e = try EntryYAML.decode(text); foundID = e.id; foundKey = e.citekey
-            case .person: let p = try PersonYAML.decode(text); foundID = p.id; foundKey = p.key
-            case .organization: let o = try OrganizationYAML.decode(text); foundID = o.id; foundKey = o.key
-            case .venue: let v = try VenueYAML.decode(text); foundID = v.id; foundKey = v.key
-            case .divergence: foundID = try DivergenceYAML.decode(text).id; foundKey = nil
+            // 重新讀取後逐位元組核對，不能用索引、檔案時間或 Swift 的字串相等
+            // 取代。此處只省下 #631 的重複解碼，後續搬移及可寫性檢查照常執行。
+            if let checked = checkedDestination, checked.id == id, checked.kind == kind,
+               checked.strict == strict, checked.text.utf8.elementsEqual(text.utf8) { return }
+            switch try DecodedEntity(text, strict: strict) {
+            case .work(let e): found = .work; foundID = e.id; foundKey = e.citekey
+            case .person(let p): found = .person; foundID = p.id; foundKey = p.key
+            case .organization(let o): found = .organization; foundID = o.id; foundKey = o.key
+            case .venue(let v): found = .venue; foundID = v.id; foundKey = v.key
+            case .divergence(let d): found = .divergence; foundID = d.id; foundKey = nil
             }
         } catch {
             throw StoreIOError.destinationHoldsAnotherRecord(
@@ -964,6 +977,29 @@ public final class LibraryStore {
     /// #648：`writeEntry` 在寫入當下跑的每一道（store root、內容閘、#631 目的檔、encode 含讀取上限），不寫任何東西。
     /// 多檔操作在第一次寫入之前對寫入集合的每一筆呼叫它——拒絕發生在任何檔落盤之前。`writeEntry` 自己也走同一個函式。
     public func preflightWrite(_ entry: Entry) throws { _ = try plannedWrite(entry) }
+
+    /// #890：只供已從磁碟唯一定位的編輯使用。仍須通過原寫入計畫的所有檢查，
+    /// 需要搬移舊檔時也照常寫。Swift 相等的字串可能有不同的 UTF-8 表示，
+    /// 因此以兩個模型各自的編碼確認，並保留原始檔現有的排版。
+    private func canKeepFile<T: Equatable>(_ old: T, _ new: T,
+                                           plan: (T) throws -> PlannedWrite) throws -> Bool {
+        guard old == new else { return false }
+        let write = try plan(new)
+        guard write.moveFrom == nil, FileManager.default.fileExists(atPath: write.dest.path) else { return false }
+        return try write.yaml.utf8.elementsEqual(plan(old).yaml.utf8)
+    }
+
+    package func canKeepFile(_ old: Entry, _ new: Entry) throws -> Bool {
+        try canKeepFile(old, new, plan: plannedWrite)
+    }
+
+    package func canKeepFile(_ old: Person, _ new: Person) throws -> Bool {
+        try canKeepFile(old, new, plan: plannedWrite)
+    }
+
+    package func canKeepFile(_ old: Venue, _ new: Venue) throws -> Bool {
+        try canKeepFile(old, new, plan: plannedWrite)
+    }
 
     func plannedWrite(_ entry: Entry) throws -> PlannedWrite {
         try assertStoreRoot()
@@ -1442,6 +1478,39 @@ public final class LibraryStore {
     /// 掃描整個 library。schema 不合的檔案進 quarantined 報告，不靜默略過、
     /// 也不讓單一壞檔中斷整批載入。
     public func load() throws -> LibraryLoad {
+        try loadFromDisk(only: nil)
+    }
+
+    /// 從磁碟讀取完整的編輯候選集。呼叫端仍須用 load 確認記錄可以唯一定位。
+    /// 只有此處回傳的 writer 能沿用指定那一筆的目的檔檢查。
+    package func loadForEditing(_ kind: EntityKind, key: String) throws -> (load: LibraryLoad, writer: LibraryStore) {
+        let writer = LibraryStore(root: root, key: self.key, environment: environment)
+        writer.textOverrides = textOverrides
+        let load = try writer.loadFromDisk(only: nil, editing: (kind, key))
+        return (load, writer)
+    }
+
+    /// 索引只提供位置。沿用全庫讀取的格式、檔名、型別與隔離檢查，
+    /// 局部結果本身不能證明唯一性。編輯端須另外確認索引與完整來源仍然相符。
+    package func readIndexedRecord(id: UUID, kind: EntityKind, key: String) throws -> LibraryLoad {
+        let entity = entityURL(id: id)
+        if !FileManager.default.fileExists(atPath: entity.path), StoreKey.isValid(key) {
+            if kind == .work { return try loadFromDisk(only: [entryURL(citekey: key)]) }
+            if kind == .person { return try loadFromDisk(only: [personURL(key: key)]) }
+        }
+        return try loadFromDisk(only: [entity])
+    }
+
+    /// 僅用於已確認沒有舊版作品檔的索引。整批讀取共用一次格式檢查。
+    package func readIndexedEntries(ids: [UUID], libraryKey: String? = nil) throws -> LibraryLoad {
+        var files = ids.map { entityURL(id: $0) }
+        if let key = libraryKey {
+            files += try yamlFiles(in: librariesDir).filter { $0.deletingPathExtension().lastPathComponent == key }
+        }
+        return try loadFromDisk(only: files)
+    }
+
+    private func loadFromDisk(only files: [URL]?, editing: (kind: EntityKind, key: String)? = nil) throws -> LibraryLoad {
         let markerURL = StoreVersion.url(in: root)
         let markerData: Data?
         if FileManager.default.fileExists(atPath: markerURL.path) {
@@ -1449,11 +1518,15 @@ public final class LibraryStore {
         } else {
             markerData = nil
         }
+        let selected = files.map { Dictionary(grouping: $0, by: { $0.deletingLastPathComponent().lastPathComponent }) }
         let source = CanonicalLoadSource(
             markerData: markerData,
             markerPath: markerURL.path,
             paths: { [self] directory in
-                try yamlFiles(in: root.appendingPathComponent(directory)).map {
+                if let selected {
+                    return (selected[directory] ?? []).map { "\(directory)/\($0.lastPathComponent)" }
+                }
+                return try yamlFiles(in: root.appendingPathComponent(directory)).map {
                     "\(directory)/\($0.lastPathComponent)"
                 }
             },
@@ -1465,7 +1538,7 @@ public final class LibraryStore {
                 if let injected = textOverrides[url.path] { return Data(injected.utf8) }
                 return try Data(contentsOf: url)
             })
-        return try load(from: source, annotateFileSituations: true)
+        return try load(from: source, annotateFileSituations: files == nil, editing: editing)
     }
 
     /// snapshot 接受 capture 後的純記憶體 decode seam；不得在這條路徑重新讀磁碟。
@@ -1496,7 +1569,8 @@ public final class LibraryStore {
         return try load(from: source, annotateFileSituations: false)
     }
 
-    private func load(from source: CanonicalLoadSource, annotateFileSituations annotate: Bool) throws -> LibraryLoad {
+    private func load(from source: CanonicalLoadSource, annotateFileSituations annotate: Bool,
+                      editing: (kind: EntityKind, key: String)? = nil) throws -> LibraryLoad {
         // #24：refuse-if-newer 必須在**逐檔 decode 之前**。等到 decode 現場才發現
         // 不對，使用者拿到的是一堆難解的 per-file 錯誤，而不是一句「請升級 binary」。
         let format = try StoreVersion.read(data: source.markerData, path: source.markerPath)
@@ -1508,6 +1582,10 @@ public final class LibraryStore {
         // `akashic migrate` 會連載入都做不到——它正是要來替那些檔貼標籤的。
         let strictLabels = format >= 3
         var result = LibraryLoad()
+        func remember(_ kind: EntityKind, _ key: String, _ id: UUID, _ text: String) {
+            guard let editing, editing.kind == kind, editing.key == key else { return }
+            checkedDestination = CheckedDestination(id: id, kind: kind, strict: strictLabels, text: text)
+        }
 
         // #35：entities/ 是 format 2 的 canonical 目錄。**與 legacy 並存讀取**——
         // 遷移是一次性動作，但舊佈局的 store（含別人的 clone、未遷移的備份）必須照樣讀。
@@ -1523,9 +1601,8 @@ public final class LibraryStore {
                         file: name, reason: "entities/ 的檔名必須是 UUID，實得「\(displaySafeInvisible(stem, max: 120))」"))
                     continue
                 }
-                switch try EntityKind.peek(text, strict: strictLabels) {
-                case .person:
-                    let person = try PersonYAML.decode(text)
+                switch try DecodedEntity(text, strict: strictLabels) {
+                case .person(let person):
                     guard person.id == stemUUID else {
                         result.quarantined.append(QuarantinedFile(
                             file: name, reason: "檔名 UUID 與 person.id「\(person.id.uuidString)」不符"))
@@ -1538,9 +1615,9 @@ public final class LibraryStore {
                     }
                     if !person.unknownFields.isEmpty { result.unknownFieldFiles.append(name) }
                     result.recordBytes[person.id] = text.utf8.count
+                    remember(.person, person.key, person.id, text)
                     result.people.append(person)
-                case .organization:
-                    let org = try OrganizationYAML.decode(text)
+                case .organization(let org):
                     guard org.id == stemUUID else {
                         result.quarantined.append(QuarantinedFile(
                             file: name,
@@ -1555,9 +1632,9 @@ public final class LibraryStore {
                     }
                     if !org.unknownFields.isEmpty { result.unknownFieldFiles.append(name) }
                     result.recordBytes[org.id] = text.utf8.count
+                    remember(.organization, org.key, org.id, text)
                     result.organizations.append(org)
-                case .venue:
-                    let v = try VenueYAML.decode(text)
+                case .venue(let v):
                     guard v.id == stemUUID else {
                         result.quarantined.append(QuarantinedFile(
                             file: name,
@@ -1572,9 +1649,9 @@ public final class LibraryStore {
                     }
                     if !v.unknownFields.isEmpty { result.unknownFieldFiles.append(name) }
                     result.recordBytes[v.id] = text.utf8.count
+                    remember(.venue, v.key, v.id, text)
                     result.venues.append(v)
-                case .divergence:
-                    let d = try DivergenceYAML.decode(text)
+                case .divergence(let d):
                     guard d.id == stemUUID else {
                         result.quarantined.append(QuarantinedFile(
                             file: name,
@@ -1593,8 +1670,7 @@ public final class LibraryStore {
                     }
                     if !d.unknownFields.isEmpty { result.unknownFieldFiles.append(name) }
                     result.divergences.append(d)
-                case .work:
-                    let entry = try EntryYAML.decode(text)
+                case .work(let entry):
                     guard entry.id == stemUUID else {
                         result.quarantined.append(QuarantinedFile(
                             file: name, reason: "檔名 UUID 與 entry.id「\(entry.id.uuidString)」不符"))
@@ -1611,6 +1687,7 @@ public final class LibraryStore {
                         continue
                     }
                     if !entry.unknownFields.isEmpty { result.unknownFieldFiles.append(name) }
+                    remember(.work, entry.citekey, entry.id, text)
                     result.entries.append(Self.normalizedAfterDecode(entry))
                 }
             } catch {

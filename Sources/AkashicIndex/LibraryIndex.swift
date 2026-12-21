@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import AkashicCore
 import AkashicStoreIO
 import AkashicSQLite
@@ -38,7 +39,11 @@ public struct LibraryIndex {
     /// 判 stale、升級後第一次使用自動重建一次。
     /// **4**＝新增 `venue_refs`／`venues`（#304）：Entry.venues 二態 ref 的反向索引
     /// （編年查詢的資料面）。
-    public static let schemaVersion: Int32 = 5
+    /// **6**：單筆讀取的 UUID、合著者顯示名、隔離檔數與來源檔案的失效條件。
+    public static let schemaVersion: Int32 = 6
+
+    // 既有第 6 版索引也能在第一次更新時補上，無須為此重建。
+    static let membershipByEntry = "CREATE INDEX IF NOT EXISTS idx_entry_libraries_entry ON entry_libraries(entry_uuid)"
 
     let store: LibraryStore
 
@@ -60,8 +65,12 @@ public struct LibraryIndex {
         // 不是往上炸——半 throw 半 swallow 的舊形狀讓 conflict copy 直接殺掉指令。
         // 若底層是持續性 I/O 問題，rebuild 自己會失敗並往上拋，不會靜默循環。
         guard FileManager.default.fileExists(atPath: indexPath.path) else { return false }
-        guard let db = try? SQLiteDB(path: indexPath.path, readOnly: true),
-              let rows = try? db.query("PRAGMA user_version") else { return false }
+        guard let db = try? SQLiteDB(path: indexPath.path, readOnly: true) else { return false }
+        return isCurrent(db, expectedRoot: expectedRoot, expectedIncarnation: expectedIncarnation)
+    }
+
+    private static func isCurrent(_ db: SQLiteDB, expectedRoot: URL, expectedIncarnation: String?) -> Bool {
+        guard let rows = try? db.query("PRAGMA user_version") else { return false }
         let version = (rows.first?["user_version"] as? Int).map(Int32.init) ?? 0
         guard version == schemaVersion else { return false }
         // schema 相符 → 身分表必在（同一次 rebuild 寫入）。查不到＝手工拼裝的
@@ -89,6 +98,47 @@ public struct LibraryIndex {
         return true
     }
 
+    /// 在同一份磁碟資料上供畫面、健康檢查及索引共用。外部不能拿任意 LibraryLoad 偽造來源。
+    public struct Records {
+        public let load: LibraryLoad
+        let inputs: IndexInputs?
+
+        public func matches(_ store: LibraryStore) -> Bool {
+            guard let inputs else { return false }
+            return inputs == IndexInputs(store)
+        }
+
+        public func hasSameSource(as other: Records) -> Bool {
+            inputs != nil && inputs == other.inputs
+        }
+    }
+
+    public func readRecords() throws -> Records {
+        let inputs = IndexInputs(store)
+        return Records(load: try store.load(), inputs: inputs)
+    }
+
+    /// 需要反映外部編輯的讀取端使用。身分、資料來源都吻合時才重用索引。
+    func freshDatabase(for inputs: IndexInputs?, using opened: SQLiteDB? = nil) -> (db: SQLiteDB, quarantined: Int)? {
+        guard let inputs, let db = opened ?? (try? SQLiteDB(path: store.indexURL.path, readOnly: true)),
+              Self.isCurrent(db, expectedRoot: store.root, expectedIncarnation: store.incarnation),
+              let row = (try? db.query("SELECT inputs, quarantined FROM index_identity"))?.first,
+              row["inputs"] as? String == inputs.digest, let count = row["quarantined"] as? Int, count >= 0
+        else { return nil }
+        return (db, count)
+    }
+
+    /// 只有真正重建時才回傳統計，讓呼叫端能正確回報本次做過的事。
+    @discardableResult
+    public func ensureFresh(reusing records: Records? = nil) throws -> IndexStats? {
+        let inputs = IndexInputs(store)
+        if freshDatabase(for: inputs) != nil { return nil }
+        if let records, let inputs, records.inputs == inputs {
+            return try rebuildAndLoad(startingWith: records).stats
+        }
+        return try rebuildAndLoad(startingWith: Records(load: store.load(), inputs: inputs)).stats
+    }
+
     /// canonical path（standardized + symlink 解析；輸入是 URL，`URL.path` 永遠
     /// 不以 `~` 開頭——tilde 展開屬收 String 的那一版）。
     /// 與 PR #121 的 `AkashicConfig.canonicalPath(String)` 同語意——merge 後應統一
@@ -104,6 +154,22 @@ public struct LibraryIndex {
 
     @discardableResult
     public func rebuild() throws -> IndexStats {
+        try rebuildAndLoad().stats
+    }
+
+    public func rebuildAndLoad() throws -> (stats: IndexStats, records: Records) {
+        try rebuildAndLoad(startingWith: readRecords())
+    }
+
+    func rebuildAndLoad(startingWith initial: Records) throws -> (stats: IndexStats, records: Records) {
+        for attempt in 0..<3 {
+            let records = try attempt == 0 ? initial : readRecords()
+            if let stats = try rebuild(using: records) { return (stats, records) }
+        }
+        throw IndexError.changedDuringUpdate
+    }
+
+    private func rebuild(using records: Records) throws -> IndexStats? {
         // **重建前提：root 得像一個 store**（#129 verify F1/F2 的配對）。身分比對
         // 讓 path flap（symlink 目標消失、volume unmount、CloudStorage 重掛）觸發
         // 重建，而 load() 對不可達的 root 會「成功地」回 0 筆——好 index 被一份
@@ -113,7 +179,7 @@ public struct LibraryIndex {
         guard LibraryStore.isLibraryRoot(store.root) else {
             throw IndexError.rootNotALibrary(store.root.path)
         }
-        let load = try store.load()
+        let load = records.load
         // #709（使用者 2026-09-30 裁決）：同一筆記錄一份在 entities/、一份是 legacy 拷貝時，以 entities/ 那份為準、略過 legacy 拷貝並回報。
         // 先前兩份一起插入：work 撞 entries 的 UNIQUE／PRIMARY KEY，整次重建失敗——寫入之後重建 index 的呼叫全部以錯誤收場，連不相干記錄的
         // 寫入也一樣。判準（同一種、同一個 id）只有一份，在 load 的 `markLegacyCopiesShadowedByEntities`；過濾也只有一份
@@ -155,109 +221,140 @@ public struct LibraryIndex {
             "CREATE TABLE tags(entry_uuid TEXT, tag TEXT)",
             "CREATE TABLE entry_libraries(entry_uuid TEXT, library_key TEXT)",
             "CREATE TABLE relations(from_uuid TEXT, kind TEXT, target TEXT)",
-            "CREATE TABLE people(key TEXT PRIMARY KEY, names TEXT)",
+            "CREATE TABLE people(key TEXT PRIMARY KEY, names TEXT, uuid TEXT NOT NULL, display_name TEXT NOT NULL)",
             // #304：venue 反向索引——邊存作品側，反向一律現算（第 14 條邊）
             "CREATE TABLE venue_refs(entry_uuid TEXT, position INT, venue_key TEXT, literal TEXT)",
-            "CREATE TABLE venues(key TEXT PRIMARY KEY, type TEXT, names TEXT)",
+            "CREATE TABLE venues(key TEXT PRIMARY KEY, type TEXT, names TEXT, uuid TEXT NOT NULL)",
             "CREATE INDEX idx_authors_entry ON authors(entry_uuid)",
             "CREATE INDEX idx_authors_key ON authors(person_key)",
             "CREATE INDEX idx_venue_refs_entry ON venue_refs(entry_uuid)",
             "CREATE INDEX idx_venues_key ON venue_refs(venue_key)",
             "CREATE INDEX idx_tags_entry ON tags(entry_uuid)",
             "CREATE INDEX idx_entry_libraries_key ON entry_libraries(library_key)",
+            Self.membershipByEntry,
             "CREATE INDEX idx_relations_from ON relations(from_uuid)",
             "CREATE INDEX idx_relations_target ON relations(target)",
             // #122：身分戳記——這份 index 是誰的、何時建的、當時多少筆
             // #130：`store_id` 是**縱深防禦**——主要保護在檔名（index 檔名帶化身
             // 前綴，換掉的 store 的 index 根本不叫這個名字）。這一欄擋的是人工
             // 改名。可空：既有 store 沒有 incarnation 檔。
-            "CREATE TABLE index_identity(only_row INT PRIMARY KEY CHECK (only_row = 1), store_root TEXT NOT NULL, store_id TEXT, built_at TEXT NOT NULL, entry_count INT NOT NULL)",
-            "PRAGMA user_version = 5",   // = schemaVersion；同步遞增
+            "CREATE TABLE index_identity(only_row INT PRIMARY KEY CHECK (only_row = 1), store_root TEXT NOT NULL, store_id TEXT, built_at TEXT NOT NULL, entry_count INT NOT NULL, inputs TEXT, quarantined INT NOT NULL)",
+            "PRAGMA user_version = 6",   // = schemaVersion；同步遞增
         ] {
             try db.execute(sql)
         }
-        try db.execute("INSERT INTO index_identity VALUES (1,?,?,?,?)",
+        try db.execute("INSERT INTO index_identity VALUES (1,?,?,?,?,?,?)",
                        bind: [Self.canonicalRootPath(store.root),
                               // 空字串＝缺席。**不用 SQL NULL** 是為了不動共用的
                               // `SQLiteDB` bind 層（它目前只認 Int/Int64/Double/String）
                               // ——在一個講化身的 change 裡改低階綁定會混進不相干的風險。
                               store.incarnation ?? "",
                               ISO8601DateFormatter().string(from: Date()),
-                              entries.count])
+                              entries.count, records.inputs?.digest, load.quarantined.count])
 
         var relationCount = 0
         try db.execute("BEGIN")
         for entry in entries {
-            try db.execute(
-                "INSERT INTO entries VALUES (?,?,?,?,?,?,?,?)",
-                bind: [
-                    entry.id.uuidString, entry.citekey, entry.type.rawValue, entry.title,
-                    entry.date.flatMap(Self.extractYear),
-                    entry.fields["journaltitle"],
-                    entry.akashic.status,
-                    // 整筆 orphan（#609）：主來源已刪除，或沒有主來源而附加來源全部已刪除。只有部分附加來源被刪
-                    // 時作品仍連著上游，不算——判準與 `StoreHealth.orphanedCitekeys` 同一個（`Entry.zoteroLinkState`）。
-                    entry.zoteroLinkState == .orphaned ? 1 : 0,
-                ])
-            for (i, author) in entry.authors.enumerated() {
-                switch author {
-                case .key(let k):
-                    try db.execute("INSERT INTO authors VALUES (?,?,?,NULL,NULL)",
-                                   bind: [entry.id.uuidString, i, k])
-                case .organization(let k):
-                    try db.execute("INSERT INTO authors VALUES (?,?,NULL,?,NULL)",
-                                   bind: [entry.id.uuidString, i, k])
-                case .literal(let s):
-                    try db.execute("INSERT INTO authors VALUES (?,?,NULL,NULL,?)",
-                                   bind: [entry.id.uuidString, i, s])
-                }
-            }
-            for (i, ref) in entry.venues.enumerated() {
-                switch ref {
-                case .key(let k):
-                    try db.execute("INSERT INTO venue_refs VALUES (?,?,?,NULL)",
-                                   bind: [entry.id.uuidString, i, k])
-                case .literal(let s):
-                    try db.execute("INSERT INTO venue_refs VALUES (?,?,NULL,?)",
-                                   bind: [entry.id.uuidString, i, s])
-                }
-            }
-            for tag in entry.akashic.tags {
-                try db.execute("INSERT INTO tags VALUES (?,?)", bind: [entry.id.uuidString, tag])
-            }
-            for libraryKey in Set(entry.akashic.libraries) {   // 防禦性去重（上游已保證，fragile invariant 加固）
-                try db.execute("INSERT INTO entry_libraries VALUES (?,?)",
-                               bind: [entry.id.uuidString, libraryKey])
-            }
-            for cite in entry.akashic.relations.cites {
-                try db.execute("INSERT INTO relations VALUES (?,'cites',?)",
-                               bind: [entry.id.uuidString, cite])
-                relationCount += 1
-            }
-            for rel in entry.akashic.relations.related {
-                try db.execute("INSERT INTO relations VALUES (?,'related',?)",
-                               bind: [entry.id.uuidString, rel])
-                relationCount += 1
-            }
+            try Self.insert(entry, into: db)
+            relationCount += entry.akashic.relations.cites.count + entry.akashic.relations.related.count
         }
         // #670：key 重複（#669 起是跨記錄 error）時留第一筆、不讓整次重建失敗——index 是衍生層，選哪一筆是列舉順序、
         // 不是判定，validate 的 error 說明了它。在此之前重複的 venue／person key 讓 PRIMARY KEY 擲錯：寫入面在檔案落地
         // **之後**才重建 index，於是一次對不相干記錄的合法寫入回報失敗、index 停在舊的。doctor 在有跨記錄 error 時本來就不重建。
         for venue in load.venues {
             // 收全部名字（時間軸各段）——檢索不因沿革段落而異（同 people 的紀律）。
-            try db.execute("INSERT OR IGNORE INTO venues VALUES (?,?,?)",
+            try db.execute("INSERT OR IGNORE INTO venues VALUES (?,?,?,?)",
                            bind: [venue.key, venue.type.rawValue,
-                                  venue.names.entries.map(\.value).joined(separator: "\n")])
+                                  venue.names.entries.map(\.value).joined(separator: "\n"), venue.id.uuidString])
         }
         for person in people {
             // #227：index 是搜尋用衍生層——收**全部**名字（authorized + variant），
             // 檢索不因指定與否而異。
-            try db.execute("INSERT OR IGNORE INTO people VALUES (?,?)",   // #670：同上
-                           bind: [person.key, person.names.all.joined(separator: "\n")])
+            try db.execute("INSERT OR IGNORE INTO people VALUES (?,?,?,?)",   // #670：同上
+                           bind: [person.key, person.names.all.joined(separator: "\n"),
+                                  person.id.uuidString, person.displayName(in: .latn)])
         }
         try db.execute("COMMIT")
         db.closeForHandoff()   // 換位前必須關閉——SQLite 對已開啟檔案的搬移無定義行為
 
+        guard try publish(tmpURL, to: finalURL, matching: records.inputs) else { return nil }
+        return IndexStats(entries: entries.count, people: people.count,
+                          relations: relationCount, skippedLegacyCopies: load.shadowedLegacyCopies)
+    }
+
+    /// 單篇與全庫建索引共用這份欄位、作者順序與關係投影。
+    static func insert(_ entry: Entry, into db: SQLiteDB) throws {
+        try db.execute(
+            "INSERT INTO entries VALUES (?,?,?,?,?,?,?,?)",
+            bind: [
+                entry.id.uuidString, entry.citekey, entry.type.rawValue, entry.title,
+                entry.date.flatMap(Self.extractYear),
+                entry.fields["journaltitle"],
+                entry.akashic.status,
+                // 整筆 orphan（#609）：主來源已刪除，或沒有主來源而附加來源全部已刪除。只有部分附加來源被刪
+                // 時作品仍連著上游，不算——判準與 `StoreHealth.orphanedCitekeys` 同一個（`Entry.zoteroLinkState`）。
+                entry.zoteroLinkState == .orphaned ? 1 : 0,
+            ])
+        for (i, author) in entry.authors.enumerated() {
+            switch author {
+            case .key(let k):
+                try db.execute("INSERT INTO authors VALUES (?,?,?,NULL,NULL)",
+                               bind: [entry.id.uuidString, i, k])
+            case .organization(let k):
+                try db.execute("INSERT INTO authors VALUES (?,?,NULL,?,NULL)",
+                               bind: [entry.id.uuidString, i, k])
+            case .literal(let s):
+                try db.execute("INSERT INTO authors VALUES (?,?,NULL,NULL,?)",
+                               bind: [entry.id.uuidString, i, s])
+            }
+        }
+        for (i, ref) in entry.venues.enumerated() {
+            switch ref {
+            case .key(let k):
+                try db.execute("INSERT INTO venue_refs VALUES (?,?,?,NULL)",
+                               bind: [entry.id.uuidString, i, k])
+            case .literal(let s):
+                try db.execute("INSERT INTO venue_refs VALUES (?,?,NULL,?)",
+                               bind: [entry.id.uuidString, i, s])
+            }
+        }
+        for tag in entry.akashic.tags {
+            try db.execute("INSERT INTO tags VALUES (?,?)", bind: [entry.id.uuidString, tag])
+        }
+        for libraryKey in Set(entry.akashic.libraries) {   // 防禦性去重（上游已保證，fragile invariant 加固）
+            try db.execute("INSERT INTO entry_libraries VALUES (?,?)",
+                           bind: [entry.id.uuidString, libraryKey])
+        }
+        for cite in entry.akashic.relations.cites {
+            try db.execute("INSERT INTO relations VALUES (?,'cites',?)",
+                           bind: [entry.id.uuidString, cite])
+        }
+        for rel in entry.akashic.relations.related {
+            try db.execute("INSERT INTO relations VALUES (?,'related',?)",
+                           bind: [entry.id.uuidString, rel])
+        }
+    }
+
+    /// 完整重建和增量更新共用最後的檢查與換檔。只鎖這一段，讀者仍可使用舊索引。
+    /// 鎖定父目錄是因為被換掉的索引本身不再是同一個檔案。單靠原子換檔會讓
+    /// 較早開始、較晚結束的重建把新版蓋回去，故取鎖後要再核對來源。
+    func publish(_ tmpURL: URL, to finalURL: URL, matching source: IndexInputs?,
+                 generation: UInt64? = nil) throws -> Bool {
+        let fd = open(finalURL.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(fd) }
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(10))
+        while flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            let code = errno
+            guard code == EWOULDBLOCK || code == EINTR else {
+                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            }
+            guard clock.now < deadline else { throw POSIXError(.ETIMEDOUT) }
+            if code == EWOULDBLOCK { usleep(20_000) }
+        }
+        guard finalURL == store.indexURL, source == IndexInputs(store) else { return false }
+        if let generation, indexFileID() != generation { return false }
         // atomic 換位：rename(2)，查詢端永遠看到「舊的完整 index」或「新的完整 index」，沒有中間態。temp 與 index 在同一個目錄，
         // 不跨 volume。目的檔在不在都是同一個呼叫——先前「在就 `replaceItemAt`、不在就 `moveItem`」是先看後做：兩個同時重建的程序都看到
         // 不在、都去 move，後到的撞上前一個剛放好的檔而失敗（`… couldn't be moved … because an item with the same name already exists`；
@@ -274,9 +371,7 @@ public struct LibraryIndex {
         for suffix in ["-wal", "-shm"] {
             try? fm.removeItem(at: URL(fileURLWithPath: finalURL.path + suffix))
         }
-
-        return IndexStats(entries: entries.count, people: people.count,
-                          relations: relationCount, skippedLegacyCopies: load.shadowedLegacyCopies)
+        return true
     }
 
     static func extractYear(_ date: String) -> Int? {
@@ -286,12 +381,18 @@ public struct LibraryIndex {
 }
 
 public enum IndexError: Error, LocalizedError, Equatable, SanitizedErrorDescription {
+    case changedDuringRead
+    case changedDuringUpdate
     /// #129 verify F1/F2：root 不像一個 store（unmount／path flap／打錯路徑）時
     /// 拒絕重建——寫出一份身分正確的空 index 比留著舊 index 更糟。
     case rootNotALibrary(String)
 
     public var errorDescription: String? {
         switch self {
+        case .changedDuringRead:
+            return "查詢期間索引持續被替換，無法確認書目與關係屬於同一版本，請稍後再試"
+        case .changedDuringUpdate:
+            return "建索引期間文獻庫持續變更，未發布過期的索引。請在寫入結束後執行 akashic doctor"
         case .rootNotALibrary(let path):
             return "「\(displaySafeInvisible(path, max: 300))」不是 Akashic library（缺 entities/ 與 entries/）"
                  + "——拒絕重建 index。若這是暫時的（磁碟未掛載／同步中），恢復後重試即可；"

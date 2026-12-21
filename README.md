@@ -514,6 +514,40 @@ store 硬化範疇）。`create` 為 exclusive-create（並發同 key 恰一方�
 biblatex 面向唯讀——過渡期歸 Zotero pull 管。並發（MCP 與 CLI 並用）：per-file atomic
 write、last-wins、index 冪等重建（單人場景設計）。
 
+### 一次整理多篇文獻
+
+同一個文獻庫有多篇作品要處理時，先核對 `--library` 指向的實體庫。MCP 工作階段可以切換文獻庫，
+不一定和 CLI 的預設目標相同。同一批書目用一個 JSON 陣列，書單增刪則把同一份書單的 citekey 一起傳入。
+以下的 `$root` 是文獻庫路徑，`$key1`、`$key2` 是作品的 citekey。
+
+| 用途 | 操作方式 |
+|---|---|
+| 建立多篇書目 | `akashic create-entry --library "$root" --format json --file drafts.json --dry-run`，檢查 DOI 命中與輸入欄位後才移除 `--dry-run` |
+| 加入或移出書單 | `akashic library add --library "$root" reading "$key1" "$key2"`，移出用 `remove` |
+| 補入缺少的欄位 | `akashic enrich --library "$root" --from proposals.json` 預覽，確認後加 `--apply`。MCP 用一次 `akashic_enrich` 傳入多筆 `proposals` |
+| 調整同一篇的標籤或關係 | 一次傳入要新增或移除的所有值，例如 `akashic tag --library "$root" "$key1" --add review methods --remove inbox` |
+
+批次建檔會先驗證整批，輸入錯誤不會先寫入前幾篇。寫檔途中遇到磁碟錯誤時，請依逐筆結果核對，
+避免把已建立的作品再建一次。加入書單仍會逐篇核對成員規則。已符合要求時，CLI 顯示未重寫，
+MCP 回傳 `written: false`。有 `skipped` 才表示該筆不符規則。
+
+依 citekey、人物或載體代號讀取單筆時，索引只負責定位與反向關係，完整內容仍由 YAML 讀取。
+舊索引首次使用時會自動重建，不需要遷移文獻庫。外部改檔後需確認全部資料時，可執行 `akashic doctor`。
+
+### 編輯後的索引更新
+
+有可用索引時，改標籤、閱讀狀態、引用關係、主題書單或按 citekey 補值，只需解碼指定的作品。
+批次建檔、移除欄位及其他需要比對全庫的操作仍保留必要檢查。寫入成功後，系統只更新受影響作品與關係的索引列，
+整批完成再換檔。App 也會同步更新畫面與健康報告。
+
+這些動作不需要加旗標。若遇到舊版作品檔、隔離檔或索引過期，系統會改用完整檢查與重建。
+索引更新期間若有其他程式修改資料，換檔前會重新核對來源。詳見[增量索引變更紀錄](changelog/2026-12-17-incremental-index-893.md)。
+
+[操作效能紀錄](docs/operation-performance.csv) 列出操作、資料規模、時間與空間複雜度推估及實際耗時。
+比對這次加速時，篩選「量測類別」的「增量索引前對照」與「增量索引後對照」，再比對相同的測試情境。
+「變更前對照」與「變更後對照」保留第一輪的結果。
+「耗時_ms」包含等待時間，CPU 時間與記憶體另列。需要外站或人工操作而未完整計時的流程留白。
+
 ### Semantic Scholar（`akashic s2` 與 `akashic_s2`，#664）
 
 `akashic s2 <子命令>`（CLI）與 MCP 工具 `akashic_s2` 查 Semantic Scholar（S2）：單篇（`paper`）、標題比對（`match`）、批次（`batch`）、參考文獻（`references`）、被引（`citations`）、相似論文（`recommend`）、作者搜尋（`author-search`）、作者著作（`author-papers`），另有不連網的 `status`。兩面共用 `Sources/AkashicS2/`，不經 `AkashicService`、不開 store。**只讀，回傳的是線索**：其中的值要進 store，依據仍是作品本身（`plugin/rules/source-of-truth-over-consent.md`）。

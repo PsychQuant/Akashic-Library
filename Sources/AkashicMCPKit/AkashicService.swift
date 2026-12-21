@@ -34,7 +34,7 @@ public enum ServiceError: Error, LocalizedError, SanitizedErrorDescription {
 }
 
 /// akashic-mcp 的 handler 核心（可測試、不含 MCP 佈線）。
-/// 讀走 index（mtime stale 自動重建）；寫只碰衍生層，寫後重建 index。
+/// 單筆讀取由索引定位原始檔。來源變更時更新索引，等值編輯保留可用索引。
 public final class AkashicService {
     /// MCP 匯出的位元組上限（#171 verify 171-2 的附帶發現）。
     ///
@@ -152,18 +152,24 @@ public final class AkashicService {
         filter.yearTo = yearTo
         filter.library = library
         let hits = try engine.find(filter)
-        if hits.isEmpty { try assertEmptinessIsDeterminable("search") }
+        if hits.isEmpty { try assertEmptinessIsDeterminable("search", count: engine.quarantinedCount()) }
         return try jsonString(hits.map(summaryDict))
     }
 
     public func getEntry(citekey: String) throws -> String {
-        let load = try store.load()
-        guard let entry = load.entries.first(where: { $0.citekey == citekey }) else {
+        try LibraryIndex(store: store).withEntry(citekey: citekey) {
+            try entryPayload(citekey: citekey, lookup: $0)
+        }
+    }
+
+    private func entryPayload(citekey: String, lookup: LibraryIndex.Lookup<Entry>) throws -> String {
+        guard let entry = lookup.record else {
             // 「查不到」與「讀不進來」是兩件事（#294 的同一條紀律）。
-            if !load.quarantined.isEmpty {
+            let count = lookup.quarantinedCount
+            if count > 0 {
                 throw ServiceError.undeterminable(
                     "citekey「\(displaySafeInvisible(citekey, max: 200))」——store 另有 "
-                    + "\(load.quarantined.count) 個檔 quarantined（可能是未遷移的舊形狀，"   // display-safe-exempt: count 是 Int
+                    + "\(count) 個檔 quarantined（可能是未遷移的舊形狀，"   // display-safe-exempt: count 是 Int
                     + "該 citekey 或許在其中）；見 akashic doctor")
             }
             throw ServiceError.notFound("citekey「\(displaySafeInvisible(citekey, max: 200))」")
@@ -178,7 +184,7 @@ public final class AkashicService {
         //
         // 兩條衍生鏈**都已存在**（`QueryEngine` 走 SQLite 的 `relations` 表），修法
         // 純粹是接線。這與該規則失敗史的原句同形：「衍生鏈完整，但只有 MCP 接上去」。
-        let engine = try freshEngine()
+        let engine = QueryEngine(lookup: lookup)
 
         // `citedBy` ＝ 封閉列舉第 2 條邊（`cites`）的反向。
         let citedBy = try engine.citedBy(entry.citekey)
@@ -216,7 +222,7 @@ public final class AkashicService {
         default:
             throw ServiceError.invalid("kind 必須是 same-journal / same-author / cites / cited-by / related")
         }
-        if result.isEmpty { try assertEmptinessIsDeterminable("relations") }
+        if result.isEmpty { try assertEmptinessIsDeterminable("relations", count: engine.quarantinedCount()) }
         return try jsonString(result.map(summaryDict))
     }
 
@@ -799,10 +805,9 @@ public final class AkashicService {
     /// key 與 name 互斥（同給擲錯）；空白輸入拒絕；候選上限 50。
     public func person(key rawKey: String?, name rawName: String?, library: String?) throws -> String {
         let (key, name) = try Self.personLookupArguments(key: rawKey, name: rawName)
-        if let key {
-            let load = try store.load()
-            let record = load.people.first { $0.key == key }
-            let engine = try freshEngine()
+        func personPayload(key: String, lookup: LibraryIndex.Lookup<Person>) throws -> String {
+            let record = lookup.record
+            let engine = QueryEngine(lookup: lookup)
             // 存在性判準用全集（scoped 過濾不可誤報 notFound——person 可能只是不在該 library）
             let allPubs = try engine.personPublications(key: key, library: nil)
             guard record != nil || !allPubs.isEmpty else {
@@ -810,10 +815,11 @@ public final class AkashicService {
                 // backlink-completeness 執行細節 4）。store 有 quarantined 檔時，
                 // 存在性**無法判定**——擲 undeterminable（不是 notFound），錯誤類型
                 // 與「無法判定」前綴讓機器與人都不會把未知當成否。
-                if !load.quarantined.isEmpty {
+                let count = lookup.quarantinedCount
+                if count > 0 {
                     throw ServiceError.undeterminable(
                         "person「\(displaySafeInvisible(key, max: 200))」——store 另有 "
-                        + "\(load.quarantined.count) 個檔 quarantined（可能是未遷移的舊形狀，"
+                        + "\(count) 個檔 quarantined（可能是未遷移的舊形狀，"   // display-safe-exempt: count 是隔離檔數量（Int）
                         + "該 key 或許在其中）；見 akashic doctor / migrate-person-identity")
                 }
                 throw ServiceError.notFound("person「\(displaySafeInvisible(key, max: 200))」")
@@ -821,9 +827,6 @@ public final class AkashicService {
             let pubs = library == nil ? allPubs
                 : try engine.personPublications(key: key, library: library)
             let co = try engine.coAuthors(of: key, library: library)
-            // resolved 合著者的 name 給人讀的名字（people.names 首項），key 另放 person_key
-            let nameByKey = Dictionary(load.people.map { ($0.key, $0.displayName(in: .latn)) },
-                                       uniquingKeysWith: { first, _ in first })   // #669：重複的 person key 不 trap（validate 報 error）
             // #171 複驗 (g)：`record == nil` 但 `allPubs` 非空時（key 只出現在 entry 的
             // `.key(...)` 參照、沒有 person 記錄），呼叫端的字串原樣回吐——而同一個
             // 回應的 `publications[].authors` 裡那同一份字串是包了的。
@@ -886,13 +889,10 @@ public final class AkashicService {
                 // 且該 literal 仍出現在其作者列 → observed；否則 stale。
                 let (vs, malformed) = ResolutionLedger.verdicts(references: record.references)
                 let decidedKeys = Self.decidedPairingKeys(record.references)
+                let holders = Set(vs.lazy.filter { $0.holderKind == .work }.map(\.holder))
+                let authors = try engine.workLiterals(for: holders, field: .author)
                 personDict["verdicts"] = vs.map { v -> [String: Any] in
-                    let observed: Bool = {
-                        guard v.holderKind == .work,
-                              let e = load.entries.first(where: { $0.citekey == v.holder })
-                        else { return v.holderKind != .work }   // org 族：不對 entry 判 stale
-                        return e.authors.contains { if case .literal(let s) = $0 { return s == v.literal }; return false }
-                    }()
+                    let observed = v.holderKind != .work || authors[v.holder]?.contains(v.literal) == true
                     var d: [String: Any] = ["kind": v.kind.rawValue,   // display-safe-exempt: VerdictKind 是封閉列舉 rawValue
                             "holder_kind": v.holderKind.rawValue,   // display-safe-exempt: 同上
                             "holder": displaySafe(v.holder, max: 200),
@@ -926,13 +926,18 @@ public final class AkashicService {
                         // 同函式 :391 的另一個分支也包了。作者 key 讀寫兩端都沒有
                         // StoreKey 驗證——與 171-5(b) 的 `relations.cites` 完全同源。
                         d["person_key"] = displaySafe(pk, max: 200)
-                        d["name"] = displaySafe(nameByKey[pk] ?? pk, max: 200)
+                        d["name"] = displaySafe(c.name, max: 200)
                     } else {
                         d["name"] = displaySafe(c.name, max: 200)
                     }
                     return d
                 },
             ] as [String: Any])
+        }
+        if let key {
+            return try LibraryIndex(store: store).withPerson(key: key) {
+                try personPayload(key: key, lookup: $0)
+            }
         }
         if let name {
             // 模糊名 → 候選清單（case-insensitive 子字串；單趟預算 pub counts；上限 50）
@@ -1306,6 +1311,8 @@ public final class AkashicService {
         public struct Skip: Equatable { public let citekey: String; public let reason: String }
         /// 成功寫入的 citekey（依呼叫順序）。
         public var written: [String] = []
+        /// 符合規則而且已是要求的狀態，與不符規則的 skipped 分開。
+        public var unchanged: [String] = []
         public var writeFailures: [WriteFailure] = []
         /// 不符 library 成員規則、沒寫的（依呼叫順序）——「要求／依據／實際寫入」的第三格（#642）。
         public var skipped: [Skip] = []
@@ -1328,7 +1335,19 @@ public final class AkashicService {
         guard StoreKey.isValid(key) else {
             throw ServiceError.invalid("library key「\(displaySafeInvisible(key, max: 200))」不符合 \(StoreKey.pattern)")   // display-safe-exempt: StoreKey.pattern：pattern 是常量
         }
-        let load = try store.load()
+        let store = self.store
+        let index = LibraryIndex(store: store)
+        let selected = index.prepareEdits(citekeys: Set(citekeys), topic: action == "add" ? key : nil)
+        let records: LibraryIndex.Records?
+        let load: LibraryLoad
+        if let selected {
+            records = nil
+            load = selected.load
+        } else {
+            let all = try index.readRecords()
+            records = all
+            load = all.load
+        }
         // add 要求 registry 存在；remove 不要求——dangling membership（spec 允許）
         // 必須能用正式介面清理
         var rule: LibraryMembershipCheck?
@@ -1379,17 +1398,26 @@ public final class AkashicService {
         report.skipped = skipped
         report.basis = rule?.basis ?? ""
         report.libraries = currentLibraries
+        let changes = planned.filter { byCitekey[$0.citekey] != $0 }
+        let update = selected?.load.entries.count == changes.count ? selected?.update : index.prepareUpdates(changes)
         for entry in planned {
             do {
-                try store.writeEntry(entry)
-                report.written.append(entry.citekey)
+                if let old = byCitekey[entry.citekey], try store.canKeepFile(old, entry) {
+                    report.unchanged.append(entry.citekey)
+                } else {
+                    try store.writeEntry(entry)
+                    report.written.append(entry.citekey)
+                }
                 report.libraries[entry.citekey] = entry.akashic.libraries
             } catch {
                 report.writeFailures.append(.init(citekey: entry.citekey, error: displaySafeError(error, max: 512)))
             }
         }
-        // 3. 一次 rebuild
-        if !report.written.isEmpty { try LibraryIndex(store: store).rebuild() }
+        if !report.written.isEmpty {
+            try index.updateAfterWrite(report.writeFailures.isEmpty && report.written.count == changes.count ? update : nil)
+        } else if !report.unchanged.isEmpty, let records {
+            try index.ensureFresh(reusing: records)
+        }
         return report
     }
 
@@ -1411,9 +1439,7 @@ public final class AkashicService {
 
     public func setStatus(citekey: String, status: String?, clear: Bool = false) throws -> String {
         try Self.checkStatusArguments(status: status, clear: clear)
-        var entry = try requireEntry(citekey)
-        entry.akashic.status = status
-        try writeAndReindex(entry)
+        _ = try editEntry(citekey) { $0.akashic.status = status }
         // #156 verify R5：**寫入 tool 自己的回應就吐原文**——攻擊路徑不是「寫進去
         // 再讀回來」，而是單一 MCP 來回：`akashic_set_status(status: "\u{1B}[31m…")`
         // 的回應直接把 raw ESC 送進 LLM context。比 `journal` 那條**更短**（那條還
@@ -1435,12 +1461,9 @@ public final class AkashicService {
 
     public func tag(citekey: String, add: [String], remove: [String]) throws -> String {
         try Self.checkTagArguments(add: add, remove: remove)
-        var entry = try requireEntry(citekey)
-        for t in add where !entry.akashic.tags.contains(t) {
-            entry.akashic.tags.append(t)
+        let entry = try editEntry(citekey) {
+            Self.update(&$0.akashic.tags, adding: add, removing: remove)
         }
-        entry.akashic.tags.removeAll { remove.contains($0) }
-        try writeAndReindex(entry)
         // #156 verify R5：同 setStatus——`akashic_tag` 是 MCP 暴露的 tool，`tags`
         // 寫入路徑零驗證，回應直接吐原文。這是**同一個檔案裡的第三次同形**
         // （`literal`／`journal`／此處）：相鄰兩行，上面的 citekey 消毒了、下面的沒有。
@@ -1457,19 +1480,13 @@ public final class AkashicService {
 
     public func link(citekey: String, kind: String, add: [String], remove: [String]) throws -> String {
         try Self.checkLinkKind(kind)
-        var entry = try requireEntry(citekey)
-        if kind == "cites" {
-            for t in add where !entry.akashic.relations.cites.contains(t) {
-                entry.akashic.relations.cites.append(t)
+        let entry = try editEntry(citekey) {
+            if kind == "cites" {
+                Self.update(&$0.akashic.relations.cites, adding: add, removing: remove)
+            } else {
+                Self.update(&$0.akashic.relations.related, adding: add, removing: remove)
             }
-            entry.akashic.relations.cites.removeAll { remove.contains($0) }
-        } else {   // "related"——值域由 checkLinkKind 保證
-            for t in add where !entry.akashic.relations.related.contains(t) {
-                entry.akashic.relations.related.append(t)
-            }
-            entry.akashic.relations.related.removeAll { remove.contains($0) }
         }
-        try writeAndReindex(entry)
         return try jsonString([
             "citekey": displaySafe(citekey, max: 200),
             // #171 verify 171-5(b)：`cites`／`related` 讀寫兩端**都沒有** StoreKey
@@ -2622,6 +2639,8 @@ public final class AkashicService {
             for (i, entry) in planned.enumerated() { recordHits(i, entry) }
             return report
         }
+        let index = LibraryIndex(store: store)
+        let update = index.prepareUpdates(planned, inserting: true)
         // 2. 逐筆寫（exclusive：目的檔存在 fail-closed），I/O 失敗收容。命中只對寫成功的那筆報、也只把寫成功的那筆加進比對表——
         //    寫入失敗的同批記錄不在 store 裡，不得被後面的記錄當成「已在庫」（#637 R2 verify）
         for (i, entry) in planned.enumerated() {
@@ -2635,7 +2654,9 @@ public final class AkashicService {
             }
         }
         // 3. 一次 rebuild（有寫入才跑）
-        if !report.created.isEmpty { try LibraryIndex(store: store).rebuild() }
+        if !report.created.isEmpty {
+            try index.updateAfterWrite(report.writeFailures.isEmpty ? update : nil)
+        }
         return report
     }
 
@@ -2858,7 +2879,7 @@ public final class AkashicService {
         var payload = Self.importReportPayload(report, claimLimit: claimLimit, listLimit: listLimit)
         if let ignoreProblem { payload[Self.gitignoreWarningKey] = Self.gitignoreWarning(ignoreProblem, by: "akashic_import_zotero") }
         do {
-            try LibraryIndex(store: store).rebuild()
+            try LibraryIndex(store: store).ensureFresh()
         } catch {
             // #705 R1 verify 第 1 列：`writtenWithLegacyCopy` 不截——而嵌進錯誤訊息的 payload 會被錯誤出口的上限（96 KB／200 行）截掉。
             // importer 自己的範圍已經收下它們，外層（MCP 分派）什麼都沒收到；交給外層，它在格式化錯誤之後把人可讀報告放在回應最前面、不截，
@@ -3138,7 +3159,13 @@ public final class AkashicService {
         if let limit = itemLimit, limit < 1 {
             throw ServiceError.invalid("itemLimit 必須 ≥ 1（0 不是「全部」也不是「一個都不要」——要全部就不要給）")
         }
-        let load = try store.load()
+        let store = self.store
+        let index = LibraryIndex(store: store)
+        // 僅由 citekey 定位的提案可只讀命中的作品。DOI 可能同時出現在多篇，
+        // 或由前一筆提案新增，仍要以完整候選集判斷。
+        let selected = proposals.allSatisfy { $0.citekey != nil && $0.doi == nil }
+            ? index.prepareEdits(citekeys: Set(proposals.compactMap(\.citekey))) : nil
+        let load = try selected?.load ?? store.load()
         // #655：`date` 的來源 reference 是 format 20 的格子。**寫入前**就讀 marker，低於門檻時讓 core 省略那一格並具名，
         // 而不是讓寫入閘在 apply 時擋下整筆（那會連同值與其他欄位一起 writeFailed，dry-run 還說「會寫」）。
         // 門檻與寫入閘是同一個常數（`StoreVersion.workDateReferenceFormat`）。
@@ -3183,9 +3210,10 @@ public final class AkashicService {
         var byCitekey: [String: Entry] = [:]
         for e in load.entries { byCitekey[e.citekey] = e }
         var order: [String] = []
+        var ordered = Set<String>()
         for item in plan.items where item.category == .added {
             guard let ck = item.citekey, let current = byCitekey[ck] else { continue }
-            if !order.contains(ck) { order.append(ck) }
+            if ordered.insert(ck).inserted { order.append(ck) }
             byCitekey[ck] = AddOnlyEnrichment.applied(item.outcome, to: current)
         }
 
@@ -3193,6 +3221,8 @@ public final class AkashicService {
         var writeFailed: [String: String] = [:]
         var indexRebuilt = false
         if !dryRun {
+            let update = selected?.load.entries.count == order.count
+                ? selected?.update : index.prepareUpdates(order.compactMap { byCitekey[$0] })
             for ck in order {
                 do {
                     try store.writeEntry(byCitekey[ck]!)
@@ -3204,7 +3234,7 @@ public final class AkashicService {
             if !written.isEmpty {
                 // rebuild 擲錯不得吞掉整份報告（同 importZotero 的 R10 裁決）
                 do {
-                    try LibraryIndex(store: store).rebuild()
+                    try index.updateAfterWrite(writeFailed.isEmpty ? update : nil)
                     indexRebuilt = true
                 } catch {
                     throw ServiceError.invalid(
@@ -3357,7 +3387,10 @@ public final class AkashicService {
     // MARK: - Internals
 
     func requireEntry(_ citekey: String) throws -> Entry {
-        let entries = try store.load().entries
+        try requireEntry(citekey, in: store.load().entries)
+    }
+
+    private func requireEntry(_ citekey: String, in entries: [Entry]) throws -> Entry {
         // #628（R1 verify）：tag／link／set-status 經這裡定位——`first(where:)` 在 citekey 重複或共用 id 時會猜是哪一筆
         if entries.unlocatableCitekeys.contains(citekey) {
             throw ServiceError.invalid(
@@ -3370,47 +3403,44 @@ public final class AkashicService {
         return entry
     }
 
-    func writeAndReindex(_ entry: Entry) throws {
-        try store.writeEntry(entry)
-        try LibraryIndex(store: store).rebuild()
+    /// 保留呼叫順序，先加再移除。同一次命令的多個值不逐一搜尋整個陣列。
+    private static func update(_ values: inout [String], adding: [String], removing: [String]) {
+        var seen = Set(values)
+        for value in adding where seen.insert(value).inserted { values.append(value) }
+        let excluded = Set(removing)
+        values.removeAll { excluded.contains($0) }
     }
 
-    /// index stale（entries/people 有更新 mtime 或 index 缺）→ 重建，再開 QueryEngine。
+    /// 標籤、狀態與關係不改定位鍵。索引可證明唯一性時仍從原檔讀取、照常走寫入檢查。
+    /// 沒有把握時用完整資料重新定位，成功寫入後重建。
+    private func editEntry(_ citekey: String, change: (inout Entry) -> Void) throws -> Entry {
+        let store = self.store
+        let index = LibraryIndex(store: store)
+        if let edit = index.prepareEdit(citekey: citekey) {
+            var edited = edit.entry
+            change(&edited)
+            if try !store.canKeepFile(edit.entry, edited) {
+                try store.writeEntry(edited)
+                try index.updateAfterWrite(edit.update)
+            }
+            return edited
+        }
+        let (load, writer) = try store.loadForEditing(.work, key: citekey)
+        let original = try requireEntry(citekey, in: load.entries)
+        var entry = original
+        change(&entry)
+        if try writer.canKeepFile(original, entry) {
+            try index.ensureFresh()
+        } else {
+            try writer.writeEntry(entry)
+            try index.rebuild()
+        }
+        return entry
+    }
+
+    /// 版本、文獻庫身分與來源檔變更的判斷由各讀取入口共用。
     func ensureFreshIndex() throws {
-        // schema 版本 + store 身分先於 mtime（#13 verify、#122）：舊 binary 建的 index
-        // 撞新查詢會 no such table；別的 store 建的 index（registry 路徑重新利用）
-        // 內容整份是別人的
-        if !LibraryIndex.isCurrent(indexPath: store.indexURL, expectedRoot: store.root) {
-            try LibraryIndex(store: store).rebuild()
-            return
-        }
-        let fm = FileManager.default
-        let indexPath = store.indexURL.path
-        let indexMtime = (try? fm.attributesOfItem(atPath: indexPath)[.modificationDate] as? Date) ?? nil
-        guard let indexMtime else {
-            try LibraryIndex(store: store).rebuild()
-            return
-        }
-        var newest = Date.distantPast
-        // #35：**entities/ 必須在掃描範圍內**——format 2 的 store 所有 canonical 都在
-        // 那裡，漏掉它會讓 index 永遠被判為 current 而回答過期的查詢（verify CRITICAL）。
-        for dir in [store.entitiesDir, store.entriesDir, store.peopleDir] {
-            // 目錄自身 mtime 在檔案增刪時更新——外部刪檔靠這個偵測
-            if let dirM = (try? fm.attributesOfItem(atPath: dir.path)[.modificationDate]) as? Date,
-               dirM > newest {
-                newest = dirM
-            }
-            guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { continue }
-            for f in files {
-                if let m = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
-                   m > newest {
-                    newest = m
-                }
-            }
-        }
-        if newest > indexMtime {
-            try LibraryIndex(store: store).rebuild()
-        }
+        try LibraryIndex(store: store).ensureFresh()
     }
 
     func freshEngine() throws -> QueryEngine {
@@ -3438,11 +3468,11 @@ public final class AkashicService {
     /// 要讓那個情況也可見需要在 payload 加欄位——四面都回 JSON 字串，附註文字會破壞
     /// 解析，而加欄位會動 published MCP contract。那是另一個範圍的裁決，已在 #294
     /// 的結案摘要具名交出，不在此靜默略過。
-    func assertEmptinessIsDeterminable(_ what: String) throws {
-        let load = try store.load()
-        guard load.quarantined.isEmpty else {
+    func assertEmptinessIsDeterminable(_ what: String, count knownCount: Int? = nil) throws {
+        let count = try knownCount ?? store.load().quarantined.count
+        guard count == 0 else {
             throw ServiceError.undeterminable(
-                "\(what)——查詢結果為空，但 store 另有 \(load.quarantined.count) 個檔 "   // display-safe-exempt: what 是呼叫端的編譯期字面（"search"／"people"／…），非 store 衍生；count 是 Int
+                "\(what)——查詢結果為空，但 store 另有 \(count) 個檔 "   // display-safe-exempt: what 是呼叫端的編譯期字面（"search"／"people"／…），非 store 衍生；count 是 Int
                 + "quarantined（可能是未遷移的舊形狀，答案或許在其中）；"
                 + "見 akashic doctor")
         }
@@ -3649,150 +3679,147 @@ public final class AkashicService {
 
     public func venue(key rawKey: String) throws -> String {
         let key = try Self.venueLookupKey(rawKey)
-        let load = try store.load()
-        guard let record = load.venues.first(where: { $0.key == key }) else {
-            if !load.quarantined.isEmpty {
-                throw ServiceError.undeterminable(
-                    "venue「\(displaySafeInvisible(key, max: 200))」——store 另有 "
-                    + "\(load.quarantined.count) 個檔 quarantined；見 akashic doctor")
-            }
-            throw ServiceError.notFound("venue「\(displaySafeInvisible(key, max: 200))」")
-        }
-        let engine = try freshEngine()
-        let works = try engine.venueWorks(key: key)
-        var d: [String: Any] = [
-            // **`record.key` 而非查找用的 `key`**：輸出該反映**記錄**，不是使用者輸入的
-            // 字串。今天兩者必然相同（查找是精確比對），但若查找哪天放寬（大小寫、
-            // 正規化），回顯輸入會讓使用者以為庫裡存的是他打的那個寫法。
-            "key": displaySafe(record.key, max: 200),
-            "type": record.type.rawValue,
-            // 沿革：時間軸各段（序列化順序；四個時間欄位全帶——#218 R2 的教訓）
-            // #675 起多帶 `source`／`note`：`update-venue --edit-name-segment` 的 `match`／`set` 收這六個鍵，而在此之前讀取面看不到後兩個——
-            // 同名的兩段只差 source 或 note 時（#565 起合併會拒絕的那種），呼叫端無從認出要改哪一段（能寫不能讀，#218／#219 的形狀）
-            "names": record.names.inSerializationOrder.map { seg -> [String: Any] in
-                var n = Self.nameSegmentFieldsDict(seg, attestedCap: nil)   // 讀取面全列（`match` 要逐項相同）
-                n["value"] = displaySafe(seg.value, max: 200)
-                return n
-            },
-            // 編年（依年升冪；QueryEngine 排序）——空陣列也要出現（零篇是答案不是缺席）
-            "works": works.map { w -> [String: Any] in
-                var e: [String: Any] = ["citekey": displaySafe(w.citekey, max: 200),
-                                        "title": displaySafe(w.title, max: 500)]
-                if let y = w.year { e["year"] = y }   // display-safe-exempt: Int
-                return e
-            },
-            "workCount": works.count,   // display-safe-exempt: Int
-        ]
-        if !record.authorized.isEmpty {
-            d["authorized"] = record.authorized.map { displaySafe($0, max: 200) }
-        }
-        // **異寫法**（#422）。與 `authorized` 並列的第二個分割——在此之前 `names` 的
-        // 時間軸同時裝沿革與別名，而讀取面無從區分。空清單不輸出（同既有慣例）。
-        if !record.variant.isEmpty {
-            d["variant"] = record.variant.map { displaySafe($0, max: 200) }
-        }
-        // **本刊使用頁碼嗎**（#406）。三態：`true`／`false`／缺席（＝尚未判定）。
-        // 缺席**不輸出這個鍵**——那與 `false` 是兩件事，而輸出 `null` 會讓消費端要多
-        // 一層判斷才能區分「沒查」與「查了、答案是不用」。
-        if let p = record.paginated { d["paginated"] = p }   // display-safe-exempt: Bool
-        // **判定的理由與證據要看得到**（#406 R1 verify：33 句 statement＋37 個
-        // digest 先前只能手開 YAML——verdicts 解析器對 `field: paginated` 靜默跳過，
-        // 「判定錯了可以回溯」的回溯半邊在所有讀取面缺席）。逐筆帶 statement 與
-        // rests-on；翻轉留史時多筆並存，序列化順序即判定順序。
-        // compactMap 只留判斷型（R2 verify NEW BUG 2：初版 map 對非 judgement kind
-        // 輸出空 dict——附著驗證雖擋 extraction 進 store，讀取面不該倚賴那個前提
-        // 產出空白列）。
-        let pagJudgements = record.references
-            .filter { $0.field == "paginated" }
-            .compactMap { r -> [String: Any]? in
-                guard case .judgement(let stmt, let ro) = r.kind else { return nil }
-                // display-safe-exempt: digest 由 isValidDigest 保證只含 sha256:+hex
-                return ["statement": displaySafe(stmt, max: 500), "restsOn": ro]
-            }
-        if !pagJudgements.isEmpty { d["paginatedJudgements"] = pagJudgements }
-        if let note = record.note { d["note"] = displaySafe(note, max: 500) }
-        // **通用 references**（#673）：不是 verdict、不是 `paginated` 判定的那些（`issn`／`names` 的來源記錄，手改或舊資料另可能有
-        // `authorized`／`note`）。在此之前**寫得進去（#587）、讀不出來**——要定位一筆來移除（`update-venue --remove-reference`）得先開 YAML。
-        // 鍵名同 `--references` 的輸入形；有界（`venueReferencesCap`），超過的以 `referencesTotal`／`referencesTruncated` 揭露；沒有就不輸出這些鍵。
-        let genericReferences = record.references.filter(Self.isGenericVenueReference)
-        if !genericReferences.isEmpty {
-            d["references"] = genericReferences.prefix(Self.venueReferencesCap).map(Self.referenceDict)
-            d["referencesTotal"] = genericReferences.count   // display-safe-exempt: Int
-            if genericReferences.count > Self.venueReferencesCap { d["referencesTruncated"] = true }   // display-safe-exempt: Bool
-        }
-        // ISSN（#394 §5／verify）。**在此之前兩個讀取面都看不到它**——§8 的遷移把
-        // 39 個 venue 的 ISSN 寫進磁碟，而 `akashic venue` 與 `--json` 都沒有這一格，
-        // 於是「庫裡有這個號」與「查不到這個號」在使用者眼中完全一樣。
-        //
-        // 空清單**不輸出這個鍵**（同 `authorized`／`note` 的既有慣例）：venue 沒有
-        // 登記 ISSN 是常態（會議、出版社、網站），輸出空陣列是雜訊不是訊號。
-
-        // ISSN（#394 §5／verify）。**在此之前兩個讀取面都看不到它**——§8 的遷移把
-        // 39 個 venue 的 ISSN 寫進磁碟，而 `akashic venue` 與 `--json` 都沒有這一格，
-        // 於是「庫裡有這個號」與「查不到這個號」在使用者眼中完全一樣。
-        //
-        // 空清單**不輸出這個鍵**（同 `authorized`／`note` 的既有慣例）：venue 沒有
-        // 登記 ISSN 是常態（會議、出版社、網站），輸出空陣列是雜訊不是訊號。
-        if !record.issn.isEmpty {
-            d["issn"] = record.issn.map { i -> [String: Any] in
-                var one: [String: Any] = ["value": displaySafe(i.normalized, max: 40)]
-                // `medium` 缺席 ＝ **還沒查**，是合法狀態不是缺陷；缺席就不寫這個鍵。
-                if let m = i.medium { one["medium"] = m.rawValue }   // display-safe-exempt: 封閉列舉 rawValue
-                return one
-            }
-        }
-        // resolution verdict（`entity-backlink-completeness` 第 13 條邊）。**person 那面
-        // 早就有這一格，venue 沒有**——而 `resolve-venues` 的判定同樣落在被判定的 venue
-        // 記錄上，於是「這個 venue 收過哪些歸戶判定」在讀取面完全不可見。
-        //
-        // `observed` 的判定與 person 那面同構，只是看的邊不同：person 看 `authors`
-        // 還在不在，venue 看 `venues`。仍是 literal ⇒ 這條 verdict 描述的狀態還在；
-        // 已升格成 key ⇒ stale（判定已被套用，記錄留作 provenance）。
-        let (verdicts, verdictMalformed) = ResolutionLedger.verdicts(references: record.references)
-        let decidedKeys = Self.decidedPairingKeys(record.references)
-        if !verdicts.isEmpty {
-            d["verdicts"] = verdicts.map { v -> [String: Any] in
-                let observed: Bool = {
-                    guard v.holderKind == .work,
-                          let e = load.entries.first(where: { $0.citekey == v.holder })
-                    else { return v.holderKind != .work }
-                    return e.venues.contains {
-                        if case .literal(let s) = $0 { return s == v.literal }; return false
-                    }
-                }()
-                var vd: [String: Any] = ["kind": v.kind.rawValue,   // display-safe-exempt: VerdictKind 是封閉列舉 rawValue
-                        "holder_kind": v.holderKind.rawValue,   // display-safe-exempt: 同上
-                        "holder": displaySafe(v.holder, max: 200),
-                        "literal": displaySafe(v.literal, max: 200),
-                        "rule": displaySafe(v.rule, max: 200),
-                        "state": observed ? "observed" : "stale"]
-                if v.kind == .undecided {   // #619：未決記錄逐筆印查了什麼（有界：前 5 個 digest ＋ 總數）
-                    vd["statement"] = displaySafe(v.statement, max: 800)
-                    vd["restsOn"] = v.restsOn.prefix(5).map { displaySafe($0, max: 80) }
-                    if v.restsOn.count > 5 { vd["restsOnTotal"] = v.restsOn.count }
-                    if decidedKeys.contains(ProvenanceReference.verdictPairingKey(value: ProvenanceReference.VerdictPairingValue(holderKind: v.holderKind, holder: v.holder, literal: v.literal).encoded) ?? "") { vd["state"] = "history" }   // 判定後保留的查證歷史——看實際的判定，不看觀測（R2 verify）
+        return try LibraryIndex(store: store).withVenue(key: key) { lookup in
+            guard let record = lookup.record else {
+                let count = lookup.quarantinedCount
+                if count > 0 {
+                    throw ServiceError.undeterminable(
+                        "venue「\(displaySafeInvisible(key, max: 200))」——store 另有 "
+                        + "\(count) 個檔 quarantined；見 akashic doctor")   // display-safe-exempt: count 是隔離檔數量（Int）
                 }
-                return vd
+                throw ServiceError.notFound("venue「\(displaySafeInvisible(key, max: 200))」")
             }
+            let engine = QueryEngine(lookup: lookup)
+            let works = try engine.venueWorks(key: key)
+            var d: [String: Any] = [
+                // **`record.key` 而非查找用的 `key`**：輸出該反映**記錄**，不是使用者輸入的
+                // 字串。今天兩者必然相同（查找是精確比對），但若查找哪天放寬（大小寫、
+                // 正規化），回顯輸入會讓使用者以為庫裡存的是他打的那個寫法。
+                "key": displaySafe(record.key, max: 200),
+                "type": record.type.rawValue,
+                // 沿革：時間軸各段（序列化順序；四個時間欄位全帶——#218 R2 的教訓）
+                // #675 起多帶 `source`／`note`：`update-venue --edit-name-segment` 的 `match`／`set` 收這六個鍵，而在此之前讀取面看不到後兩個——
+                // 同名的兩段只差 source 或 note 時（#565 起合併會拒絕的那種），呼叫端無從認出要改哪一段（能寫不能讀，#218／#219 的形狀）
+                "names": record.names.inSerializationOrder.map { seg -> [String: Any] in
+                    var n = Self.nameSegmentFieldsDict(seg, attestedCap: nil)   // 讀取面全列（`match` 要逐項相同）
+                    n["value"] = displaySafe(seg.value, max: 200)
+                    return n
+                },
+                // 編年（依年升冪；QueryEngine 排序）——空陣列也要出現（零篇是答案不是缺席）
+                "works": works.map { w -> [String: Any] in
+                    var e: [String: Any] = ["citekey": displaySafe(w.citekey, max: 200),
+                                            "title": displaySafe(w.title, max: 500)]
+                    if let y = w.year { e["year"] = y }   // display-safe-exempt: Int
+                    return e
+                },
+                "workCount": works.count,   // display-safe-exempt: Int
+            ]
+            if !record.authorized.isEmpty {
+                d["authorized"] = record.authorized.map { displaySafe($0, max: 200) }
+            }
+            // **異寫法**（#422）。與 `authorized` 並列的第二個分割——在此之前 `names` 的
+            // 時間軸同時裝沿革與別名，而讀取面無從區分。空清單不輸出（同既有慣例）。
+            if !record.variant.isEmpty {
+                d["variant"] = record.variant.map { displaySafe($0, max: 200) }
+            }
+            // **本刊使用頁碼嗎**（#406）。三態：`true`／`false`／缺席（＝尚未判定）。
+            // 缺席**不輸出這個鍵**——那與 `false` 是兩件事，而輸出 `null` 會讓消費端要多
+            // 一層判斷才能區分「沒查」與「查了、答案是不用」。
+            if let p = record.paginated { d["paginated"] = p }   // display-safe-exempt: Bool
+            // **判定的理由與證據要看得到**（#406 R1 verify：33 句 statement＋37 個
+            // digest 先前只能手開 YAML——verdicts 解析器對 `field: paginated` 靜默跳過，
+            // 「判定錯了可以回溯」的回溯半邊在所有讀取面缺席）。逐筆帶 statement 與
+            // rests-on；翻轉留史時多筆並存，序列化順序即判定順序。
+            // compactMap 只留判斷型（R2 verify NEW BUG 2：初版 map 對非 judgement kind
+            // 輸出空 dict——附著驗證雖擋 extraction 進 store，讀取面不該倚賴那個前提
+            // 產出空白列）。
+            let pagJudgements = record.references
+                .filter { $0.field == "paginated" }
+                .compactMap { r -> [String: Any]? in
+                    guard case .judgement(let stmt, let ro) = r.kind else { return nil }
+                    // display-safe-exempt: digest 由 isValidDigest 保證只含 sha256:+hex
+                    return ["statement": displaySafe(stmt, max: 500), "restsOn": ro]
+                }
+            if !pagJudgements.isEmpty { d["paginatedJudgements"] = pagJudgements }
+            if let note = record.note { d["note"] = displaySafe(note, max: 500) }
+            // **通用 references**（#673）：不是 verdict、不是 `paginated` 判定的那些（`issn`／`names` 的來源記錄，手改或舊資料另可能有
+            // `authorized`／`note`）。在此之前**寫得進去（#587）、讀不出來**——要定位一筆來移除（`update-venue --remove-reference`）得先開 YAML。
+            // 鍵名同 `--references` 的輸入形；有界（`venueReferencesCap`），超過的以 `referencesTotal`／`referencesTruncated` 揭露；沒有就不輸出這些鍵。
+            let genericReferences = record.references.filter(Self.isGenericVenueReference)
+            if !genericReferences.isEmpty {
+                d["references"] = genericReferences.prefix(Self.venueReferencesCap).map(Self.referenceDict)
+                d["referencesTotal"] = genericReferences.count   // display-safe-exempt: Int
+                if genericReferences.count > Self.venueReferencesCap { d["referencesTruncated"] = true }   // display-safe-exempt: Bool
+            }
+            // ISSN（#394 §5／verify）。**在此之前兩個讀取面都看不到它**——§8 的遷移把
+            // 39 個 venue 的 ISSN 寫進磁碟，而 `akashic venue` 與 `--json` 都沒有這一格，
+            // 於是「庫裡有這個號」與「查不到這個號」在使用者眼中完全一樣。
+            //
+            // 空清單**不輸出這個鍵**（同 `authorized`／`note` 的既有慣例）：venue 沒有
+            // 登記 ISSN 是常態（會議、出版社、網站），輸出空陣列是雜訊不是訊號。
+
+            // ISSN（#394 §5／verify）。**在此之前兩個讀取面都看不到它**——§8 的遷移把
+            // 39 個 venue 的 ISSN 寫進磁碟，而 `akashic venue` 與 `--json` 都沒有這一格，
+            // 於是「庫裡有這個號」與「查不到這個號」在使用者眼中完全一樣。
+            //
+            // 空清單**不輸出這個鍵**（同 `authorized`／`note` 的既有慣例）：venue 沒有
+            // 登記 ISSN 是常態（會議、出版社、網站），輸出空陣列是雜訊不是訊號。
+            if !record.issn.isEmpty {
+                d["issn"] = record.issn.map { i -> [String: Any] in
+                    var one: [String: Any] = ["value": displaySafe(i.normalized, max: 40)]
+                    // `medium` 缺席 ＝ **還沒查**，是合法狀態不是缺陷；缺席就不寫這個鍵。
+                    if let m = i.medium { one["medium"] = m.rawValue }   // display-safe-exempt: 封閉列舉 rawValue
+                    return one
+                }
+            }
+            // resolution verdict（`entity-backlink-completeness` 第 13 條邊）。**person 那面
+            // 早就有這一格，venue 沒有**——而 `resolve-venues` 的判定同樣落在被判定的 venue
+            // 記錄上，於是「這個 venue 收過哪些歸戶判定」在讀取面完全不可見。
+            //
+            // `observed` 的判定與 person 那面同構，只是看的邊不同：person 看 `authors`
+            // 還在不在，venue 看 `venues`。仍是 literal ⇒ 這條 verdict 描述的狀態還在；
+            // 已升格成 key ⇒ stale（判定已被套用，記錄留作 provenance）。
+            let (verdicts, verdictMalformed) = ResolutionLedger.verdicts(references: record.references)
+            let decidedKeys = Self.decidedPairingKeys(record.references)
+            if !verdicts.isEmpty {
+                let holders = Set(verdicts.lazy.filter { $0.holderKind == .work }.map(\.holder))
+                let venues = try engine.workLiterals(for: holders, field: .venue)
+                d["verdicts"] = verdicts.map { v -> [String: Any] in
+                    let observed = v.holderKind != .work || venues[v.holder]?.contains(v.literal) == true
+                    var vd: [String: Any] = ["kind": v.kind.rawValue,   // display-safe-exempt: VerdictKind 是封閉列舉 rawValue
+                            "holder_kind": v.holderKind.rawValue,   // display-safe-exempt: 同上
+                            "holder": displaySafe(v.holder, max: 200),
+                            "literal": displaySafe(v.literal, max: 200),
+                            "rule": displaySafe(v.rule, max: 200),
+                            "state": observed ? "observed" : "stale"]
+                    if v.kind == .undecided {   // #619：未決記錄逐筆印查了什麼（有界：前 5 個 digest ＋ 總數）
+                        vd["statement"] = displaySafe(v.statement, max: 800)
+                        vd["restsOn"] = v.restsOn.prefix(5).map { displaySafe($0, max: 80) }
+                        if v.restsOn.count > 5 { vd["restsOnTotal"] = v.restsOn.count }
+                        if decidedKeys.contains(ProvenanceReference.verdictPairingKey(value: ProvenanceReference.VerdictPairingValue(holderKind: v.holderKind, holder: v.holder, literal: v.literal).encoded) ?? "") { vd["state"] = "history" }   // 判定後保留的查證歷史——看實際的判定，不看觀測（R2 verify）
+                    }
+                    return vd
+                }
+            }
+            if !verdictMalformed.isEmpty {
+                d["verdictMalformed"] = verdictMalformed.map { displaySafe($0, max: 300) }
+            }
+            if !record.unknownFields.isEmpty {
+                d["unknownFields"] = record.unknownFields.map { displaySafe($0.key, max: 200) }.sorted()
+            }
+            return try jsonString(d)
         }
-        if !verdictMalformed.isEmpty {
-            d["verdictMalformed"] = verdictMalformed.map { displaySafe($0, max: 300) }
-        }
-        if !record.unknownFields.isEmpty {
-            d["unknownFields"] = record.unknownFields.map { displaySafe($0.key, max: 200) }.sorted()
-        }
-        return try jsonString(d)
     }
 
     /// venue 列舉（key／type／顯示名／文章數）。
     public func venues() throws -> String {
         let load = try store.load()
-        let engine = try freshEngine()
-        let rows = try load.venues.sorted { $0.key < $1.key }.map { v -> [String: Any] in
+        let counts = try freshEngine().venueWorkCounts()
+        let rows = load.venues.sorted { $0.key < $1.key }.map { v -> [String: Any] in
             ["key": displaySafe(v.key, max: 200),
              "type": v.type.rawValue,
              "name": displaySafe(v.displayName, max: 200),
-             "workCount": try engine.venueWorks(key: v.key).count]   // display-safe-exempt: Int
+             "workCount": counts[v.key] ?? 0]   // display-safe-exempt: counts[v.key] 是索引彙總的 Int，缺席為零
         }
         return try jsonString(["venues": rows, "count": rows.count])   // display-safe-exempt: Int
     }
@@ -4220,7 +4247,7 @@ public final class AkashicService {
         if !args.removeReferences.isEmpty {
             return try removeVenueReferences(key: key, specs: args.removeReferences, detailLimit: removalDetailLimit)   // CLI 傳 nil 全列；MCP 面截（`removalDetailCap` 的 doc）
         }
-        let load = try store.load()
+        let (load, store) = try self.store.loadForEditing(.venue, key: key)
         // #670：key 重複時寫進哪一筆是猜——整批拒絕、零寫入（同 #627 對 citekey）
         guard !load.venues.unlocatableVenueKeys.contains(key) else {
             throw ServiceError.invalid("venue「\(displaySafeInvisible(key, max: 200))」無法唯一定位（\(UnlocatableReason.venue)）——整批拒絕、零寫入；先改掉其中一筆的 key")
@@ -4228,6 +4255,7 @@ public final class AkashicService {
         guard var venue = load.venues.first(where: { $0.key == key }) else {
             throw ServiceError.notFound("venue「\(displaySafeInvisible(key, max: 200))」")
         }
+        let original = venue
         let displayNameBefore = venue.displayName   // #559：撤回若改變預設顯示名要說（`displayNameChanged`）
         // #588：ISSN 的移除面。形狀 `<issn>=理由`——移除是判定的逆轉（寫錯的號，常是姊妹刊的號），理由必填；
         // 使用者 2026-09-27 裁決：理由只進報告、不寫進 store；git 保存的是移除前的檔（號與它的 provenance），所以那個檔要已 commit。
@@ -4455,10 +4483,16 @@ public final class AkashicService {
         }
         // 分割互斥與孤兒檢查由 `writeVenue` → `assertVenueWritable` → `Venue.validate()`
         // 擋——這裡不重造一份（同 ISSN 那段的立場）。
-        try store.writeVenue(venue)
-        // 寫檔之後 index 重建失敗不讓呼叫失敗（#559 R2 verify 第 12／18／20／30 列）：撤回的報告（呼叫前的 index、displayNameChanged）是那兩件事
-        // 唯一的一份——記錄只留名字與理由——而檔案已經落盤，同一個撤回重試會以「不是目前的 authorized」被拒。organization 面（#557 R1）早就這樣做
-        let rebuildFailure = rebuildIndexCapturingFailure()
+        let rebuildFailure: Error?
+        if try store.canKeepFile(original, venue) {
+            try LibraryIndex(store: store).ensureFresh()
+            rebuildFailure = nil
+        } else {
+            try store.writeVenue(venue)
+            // 寫檔之後 index 重建失敗不讓呼叫失敗（#559 R2 verify 第 12／18／20／30 列）：撤回的報告（呼叫前的 index、displayNameChanged）是那兩件事
+            // 唯一的一份——記錄只留名字與理由——而檔案已經落盤，同一個撤回重試會以「不是目前的 authorized」被拒。organization 面（#557 R1）早就這樣做
+            rebuildFailure = rebuildIndexCapturingFailure()
+        }
         let nameReport = Self.namesReport(requested: addNames ?? [], before: namesBefore, after: venue.names.entries.map(\.value))
         // 名字鍵性質式（R33；R32 verify 第 9 列：同一函式的錯誤路徑 R32 已改性質式、成功 payload 仍列舉式——私用區 Co 與合法 joiner 過得了
         // 名字驗證、列舉式不逃，操作者拿這份 payload 確認剛寫進去的是哪個名字）。#569 起 `displaySafe` 本身也是性質式，差別只剩 ZWJ／ZWNJ。

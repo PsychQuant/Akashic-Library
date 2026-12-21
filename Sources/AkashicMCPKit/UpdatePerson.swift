@@ -289,7 +289,7 @@ public extension AkashicService {
                                                   restsOn: restsOn, removeNames: removeNames)
         if !args.removals.isEmpty { return try removePersonNames(key: key, specs: args.removals, dryRun: dryRun) }
         try Self.checkUpdatePersonFields(fields)
-        let load = try store.load()   // 寫前重讀（同 AppState.mutate 的防 lost-update 語意）
+        let (load, store) = try self.store.loadForEditing(.person, key: key)   // 寫前重讀
         // 兩筆**不同**的 person（id 不同）共用這個 key：寫進哪一筆是猜（#564 b36 Y1 第 2／14 列：這條 fields 路徑先前沒有，名字分類記錄與一般欄位
         // 都寫進先載入的那一筆）。乾跑同樣拒（在分岔之前）。同一筆記錄的 legacy 拷貝（id 相同，`crossRecordIssues` 報 warning 的那一種）與其他
         // 「load 判定它的檔寫入時會被拒」的（`unlocatablePersonKeys` 的第 2 類，#641）不在這裡擋：那是給**多檔**寫入者在第一次寫入之前擋撕裂用的；
@@ -302,6 +302,7 @@ public extension AkashicService {
         guard var person = load.people.first(where: { $0.key == key }) else {
             throw ServiceError.notFound("person「\(displaySafeInvisible(key, max: 200))」")
         }
+        let original = person
         let namesBefore = person.names
         let changes = try Self.applyUpdateFields(fields, to: &person)
         // #564：names 動到 authorized 就要理由、寫判定記錄（2026-10-02 裁決第 1 點；2026-10-05 裁決第 1–3 點）
@@ -380,8 +381,12 @@ public extension AkashicService {
                 + validationErrors.prefix(5).map { "- " + displaySafeClipOnly($0.message, max: 300) }   // display-safe-exempt: message 由 validate() 生產端消毒，只截（R32：註記要具名 binding）
                     .joined(separator: "\n"))
         }
-        try store.writePerson(person)   // v6 gate／canary／tolerant-preserve 全在這條路上
-        try LibraryIndex(store: store).rebuild()
+        if try store.canKeepFile(original, person) {
+            try LibraryIndex(store: store).ensureFresh()
+        } else {
+            try store.writePerson(person)
+            try LibraryIndex(store: store).rebuild()
+        }
         var result: [String: Any] = ["key": displaySafe(key, max: 200),
                                      "updated": changes.keys.sorted()]   // display-safe-exempt: changes.keys：同上，key 受白名單約束
         if let n = judgementsRecorded { result["judgementsRecorded"] = n }   // display-safe-exempt: Int

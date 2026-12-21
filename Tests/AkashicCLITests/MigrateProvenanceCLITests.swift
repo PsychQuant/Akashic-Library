@@ -77,6 +77,9 @@ final class MigrateProvenanceCLITests: XCTestCase {
         XCTAssertTrue(real.out.contains("✓"), real.out)
         XCTAssertFalse(try runCLI(["doctor"]).out.contains("digest 形式的 source"),
                        "遷移之後殘留必須歸零")
+        let repeated = try runCLI(["migrate-provenance"])
+        XCTAssertEqual(repeated.status, 0, repeated.out)
+        XCTAssertTrue(repeated.out.contains("不需要遷移"), repeated.out)
     }
 
     /// **寫入失敗：逐筆列出 + 非零退出**（G1／G2）。
@@ -88,6 +91,7 @@ final class MigrateProvenanceCLITests: XCTestCase {
         let load = try LibraryStore(root: root).load()
         let target = try XCTUnwrap(load.people.first)
         let f = root.appendingPathComponent("entities/\(target.id.uuidString).yaml")
+        let original = try Data(contentsOf: f)
         let lock = Process()
         lock.executableURL = URL(fileURLWithPath: "/usr/bin/chflags")
         lock.arguments = ["uchg", f.path]
@@ -98,10 +102,14 @@ final class MigrateProvenanceCLITests: XCTestCase {
             u.arguments = ["nouchg", f.path]
             try? u.run(); u.waitUntilExit()
         }
+        // #892：先確認測試條件。依受測指令有沒有印出錯誤來跳過，會掩蓋漏報。
+        let locked = try f.resourceValues(forKeys: [.isUserImmutableKey]).isUserImmutable
+        try XCTSkipUnless(lock.terminationStatus == 0 && locked == true, "測試環境無法鎖定檔案")
         let r = try runCLI(["migrate-provenance"])
-        guard r.out.contains("寫入失敗") else {
-            throw XCTSkip("chflags 沒生效（容器／檔案系統不支援）——這條要真的寫失敗才驗得到")
-        }
+        XCTAssertTrue(r.out.contains("寫入失敗"), r.out)
+        XCTAssertFalse(r.out.contains("不需要遷移"), r.out)
+        XCTAssertFalse(r.out.contains("✓"), r.out)
+        XCTAssertEqual(try Data(contentsOf: f), original)
         XCTAssertTrue(r.out.contains("chen-pao-yang"), "要逐筆列出是哪一筆：\(r.out)")
         XCTAssertTrue(r.out.contains("冪等"), "要說可以重跑")
         XCTAssertNotEqual(r.status, 0,

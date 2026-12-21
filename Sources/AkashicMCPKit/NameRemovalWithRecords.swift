@@ -119,7 +119,7 @@ extension AkashicService {
     /// name／reason／segmentsRemoved／recordsRemoved，以 `detailsTruncated`／`detailsListed`（帶 segments 的名字數）揭露——venue `edit_name_segment`
     /// 的前 20 項帶改寫前後內容（`removalDetailCap`）同一個形，單位換成段：一個名字最多 20 段，以名字計會讓 20 個名字回 400 段。
     func removeOrganizationNames(key: String, specs: [NameRemovalSpec], detailLimit: Int? = AkashicService.removalDetailCap) throws -> String {
-        let load = try store.load()
+        let (load, store) = try self.store.loadForEditing(.organization, key: key)
         guard !load.organizations.unlocatableOrganizationKeys.contains(key) else {
             throw ServiceError.invalid("organization「\(displaySafeInvisible(key, max: 200))」無法唯一定位（\(UnlocatableReason.organization)）——整批拒絕、零寫入；先改掉其中一筆的 key")   // display-safe-exempt: UnlocatableReason.organization 是編譯期常量
         }
@@ -224,7 +224,7 @@ extension AkashicService {
     /// （出口：`fields.names` 把它移到 variant、附 `--judgement`，寫撤回）；被 `field: names` 的 reference 指著的拒絕（person 的 reference 沒有移除面）。
     /// 刪完至少要留一個名字。有 `--dry-run`：預告會刪什麼、不過 git 閘、不寫。
     func removePersonNames(key: String, specs: [NameRemovalSpec], dryRun: Bool) throws -> String {
-        let load = try store.load()
+        let (load, store) = try self.store.loadForEditing(.person, key: key)
         guard !load.people.unlocatablePersonKeys.contains(key) else {
             throw ServiceError.invalid("person「\(displaySafeInvisible(key, max: 200))」無法唯一定位（\(UnlocatableReason.person)）——整批拒絕、零寫入")   // display-safe-exempt: UnlocatableReason.person 是編譯期常量
         }

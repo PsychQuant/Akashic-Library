@@ -42,9 +42,6 @@ public struct LibraryIndex {
     /// **6**：單筆讀取的 UUID、合著者顯示名、隔離檔數與來源檔案的失效條件。
     public static let schemaVersion: Int32 = 6
 
-    // 既有第 6 版索引也能在第一次更新時補上，無須為此重建。
-    static let membershipByEntry = "CREATE INDEX IF NOT EXISTS idx_entry_libraries_entry ON entry_libraries(entry_uuid)"
-
     let store: LibraryStore
 
     public init(store: LibraryStore) {
@@ -231,7 +228,7 @@ public struct LibraryIndex {
             "CREATE INDEX idx_venues_key ON venue_refs(venue_key)",
             "CREATE INDEX idx_tags_entry ON tags(entry_uuid)",
             "CREATE INDEX idx_entry_libraries_key ON entry_libraries(library_key)",
-            Self.membershipByEntry,
+            "CREATE INDEX idx_entry_libraries_entry ON entry_libraries(entry_uuid)",
             "CREATE INDEX idx_relations_from ON relations(from_uuid)",
             "CREATE INDEX idx_relations_target ON relations(target)",
             // #122：身分戳記——這份 index 是誰的、何時建的、當時多少筆
@@ -343,16 +340,8 @@ public struct LibraryIndex {
         let fd = open(finalURL.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(fd) }
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(10))
-        while flock(fd, LOCK_EX | LOCK_NB) != 0 {
-            let code = errno
-            guard code == EWOULDBLOCK || code == EINTR else {
-                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
-            }
-            guard clock.now < deadline else { throw POSIXError(.ETIMEDOUT) }
-            if code == EWOULDBLOCK { usleep(20_000) }
-        }
+        // 不支援鎖時，增量更新無法保證舊索引還是原先那一份，交給完整重建。完整重建照常發布，仍在換檔前核對來源。
+        if try IndexLock.acquire(fd) == .unsupported, generation != nil { return false }
         guard finalURL == store.indexURL, source == IndexInputs(store) else { return false }
         if let generation, indexFileID() != generation { return false }
         // atomic 換位：rename(2)，查詢端永遠看到「舊的完整 index」或「新的完整 index」，沒有中間態。temp 與 index 在同一個目錄，
@@ -383,6 +372,7 @@ public struct LibraryIndex {
 public enum IndexError: Error, LocalizedError, Equatable, SanitizedErrorDescription {
     case changedDuringRead
     case changedDuringUpdate
+    case lockTimedOut
     /// #129 verify F1/F2：root 不像一個 store（unmount／path flap／打錯路徑）時
     /// 拒絕重建——寫出一份身分正確的空 index 比留著舊 index 更糟。
     case rootNotALibrary(String)
@@ -393,6 +383,8 @@ public enum IndexError: Error, LocalizedError, Equatable, SanitizedErrorDescript
             return "查詢期間索引持續被替換，無法確認書目與關係屬於同一版本，請稍後再試"
         case .changedDuringUpdate:
             return "建索引期間文獻庫持續變更，未發布過期的索引。請在寫入結束後執行 akashic doctor"
+        case .lockTimedOut:
+            return "另一個程式一直在更新索引，等不到它完成。已寫入的 YAML 保留，索引沒有更新。請稍後執行 akashic doctor"
         case .rootNotALibrary(let path):
             return "「\(displaySafeInvisible(path, max: 300))」不是 Akashic library（缺 entities/ 與 entries/）"
                  + "——拒絕重建 index。若這是暫時的（磁碟未掛載／同步中），恢復後重試即可；"

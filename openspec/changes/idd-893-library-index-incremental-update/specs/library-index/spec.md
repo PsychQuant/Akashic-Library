@@ -36,7 +36,7 @@ After works are edited in place or created, the index SHALL be updated either in
 ---
 ### Requirement: The index SHALL be rebuilt in full whenever an incremental update cannot be proven safe
 
-The following is a closed list. In each of these cases the index SHALL be rebuilt in full, and no failure of an incremental update SHALL be reported to the caller unless the full rebuild also fails:
+The following is a closed list. In each of these cases the index SHALL be rebuilt in full. A failure of an incremental update SHALL be reported to the caller only when the full rebuild also fails, or when the failure is that the publication lock was not obtained in time:
 
 1. The index is missing, unreadable, of another schema version, or built for another store.
 2. The source files no longer match the inventory recorded in the index, or that inventory cannot be taken.

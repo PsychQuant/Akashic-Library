@@ -518,8 +518,12 @@ public final class AkashicService {
             return try jsonString(d)
         }
 
-        let stats = try LibraryIndex(store: store).rebuild()
+        let index = LibraryIndex(store: store)
+        let stats = try index.rebuild()
         d["indexRebuilt"] = true
+        let blockers = index.incrementalBlockers()   // #893：與 CLI doctor 同一個檢查
+        d["incrementalIndex"] = ["available": blockers.isEmpty,
+                                 "reasons": blockers.map(\.description)] as [String: Any]
         d["entries"] = stats.entries
         d["people"] = stats.people
         d["relations"] = stats.relations

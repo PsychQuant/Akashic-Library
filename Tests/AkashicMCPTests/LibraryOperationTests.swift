@@ -176,4 +176,16 @@ final class LibraryOperationTests: XCTestCase {
             guard case ServiceError.notFound = $0 else { return XCTFail(String(describing: $0)) }
         }
     }
+
+    // spectra-scenario: library-index / The key is not found / absent key with and without a quarantined file
+    func testAbsentKeyIsOnlyReportedAsAbsentWithoutQuarantinedFiles() throws {
+        XCTAssertThrowsError(try service.getEntry(citekey: "nobody2020x")) {
+            guard case ServiceError.notFound = $0 else { return XCTFail(String(describing: $0)) }
+        }
+        try Data("bad: [".utf8).write(to: store.entityURL(id: UUID()))
+        XCTAssertThrowsError(try service.getEntry(citekey: "nobody2020x")) {
+            guard case ServiceError.undeterminable(let what) = $0 else { return XCTFail(String(describing: $0)) }
+            XCTAssertTrue(what.contains("1 "), what)
+        }
+    }
 }

@@ -28,7 +28,7 @@
 
 - Affected specs: `library-index`（新增）、`add-only-enrichment`（修改）
 - Affected code:
-  - New: Tests/AkashicKitTests/IndexPublicationTests.swift
+  - New: Sources/AkashicIndex/IndexLock.swift, Sources/AkashicIndex/IncrementalAvailability.swift, Tests/AkashicKitTests/IndexTables.swift, Tests/AkashicKitTests/IndexPublicationTests.swift
   - Modified: Sources/AkashicIndex/LibraryIndex.swift, Sources/AkashicIndex/IncrementalIndex.swift, Sources/AkashicIndex/RecordLookup.swift, Sources/AkashicMCPKit/AkashicService.swift, Sources/akashic/Commands.swift, Sources/akashic-mcp/Server.swift, Tests/AkashicKitTests/IncrementalIndexTests.swift, Tests/AkashicMCPTests/LibraryOperationTests.swift, Tests/AkashicMCPTests/EnrichServiceTests.swift, Tests/AkashicCLITests/DoctorSinglePathTests.swift, docs/store-format.md, docs/operation-performance.csv, changelog/2026-12-17-incremental-index-893.md, README.md
   - Removed: (none)
 - 相關 issue：#889、#893。同一個 PR 另含 #885、#888、#890、#891、#892，它們的規格或宣告各自處理，不在這個 change 裡。

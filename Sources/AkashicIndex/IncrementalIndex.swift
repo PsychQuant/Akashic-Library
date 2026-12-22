@@ -82,17 +82,24 @@ extension LibraryIndex {
                            source: source, generation: generation, url: store.indexURL)
     }
 
-    /// YAML 已經寫入，失效或無法完成的增量更新一律從磁碟重建。重建錯誤交給原呼叫端。
+    /// YAML 已經寫入，失效或無法完成的增量更新從磁碟重建。重建錯誤與等不到鎖交給原呼叫端。
     package func updateAfterWrite(_ plan: EntryUpdate?) throws {
-        if let plan, (try? apply(plan)) != nil { return }
+        if let plan, try attempt(plan) != nil { return }
         try rebuild()
+    }
+
+    /// 增量更新的失敗交給完整重建，只有等不到鎖例外：完整重建要取同一把鎖，再等一次也沒有用。
+    private func attempt(_ plan: EntryUpdate) throws -> (entries: [Entry], source: IndexInputs)? {
+        do { return try apply(plan) }
+        catch IndexError.lockTimedOut { throw IndexError.lockTimedOut }
+        catch { return nil }
     }
 
     /// App 只替換既有作品的內容。排序鍵、檔案清單與其他記錄都必須維持原狀。
     package func updateAndLoad(_ plan: EntryUpdate?, reusing records: Records) throws -> Records {
         if let plan, !plan.inserting, plan.keys.count == 1, records.inputs == plan.source,
            let id = plan.keys.keys.first, let i = records.load.entries.firstIndex(where: { $0.id == id }),
-           let result = try? apply(plan), let entry = result.entries.first,
+           let result = try attempt(plan), let entry = result.entries.first,
            entry.citekey == records.load.entries[i].citekey,
            entry.unknownFields.isEmpty == records.load.entries[i].unknownFields.isEmpty {
             var load = records.load
@@ -131,7 +138,6 @@ extension LibraryIndex {
         // 以實際寫出的檔案為準，與完整重建使用同一套格式及正規化檢查。
         guard let changed = try readWorks(plan)?.entries else { return nil }
         try db.execute("BEGIN")
-        try db.execute(Self.membershipByEntry)
         for entry in changed {
             let id = entry.id
             if !plan.inserting {

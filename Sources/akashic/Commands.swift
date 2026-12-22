@@ -127,7 +127,8 @@ struct Doctor: ParsableCommand {
         // 之後再數就把剛建好的那個也算進「同 key 的其他檔案」了。
         let orphanIdx = store.orphanedIndexFiles()
 
-        let stats = try LibraryIndex(store: store).rebuild()
+        let index = LibraryIndex(store: store)
+        let stats = try index.rebuild()
 
         print("library: \(displaySafe(root.path, max: 800))")
         if !orphanIdx.isEmpty {
@@ -143,6 +144,9 @@ struct Doctor: ParsableCommand {
             print("divergences: \(load.divergences.count)")
         }
         print("relations: \(stats.relations)")
+        // #893：增量更新不生效時結果仍然正確，只是變慢，所以可用與否都要說出來。與 MCP doctor 同一個檢查。
+        let blockers = index.incrementalBlockers().map(\.description)
+        print("增量更新索引：" + (blockers.isEmpty ? "可用" : "不可用（\(blockers.joined(separator: "；"))）"))   // display-safe-exempt: IncrementalBlocker 只含固定字串與 Int
         // 讀 `health`，不自己推導（#609）：這裡先前自己從主來源的 orphan 標記推導，與 `StoreHealth` 是兩份判準——
         // 「只有附加來源、全部已刪除」的 entry 在這一行看不見，而 #609 把判準收成 `Entry.zoteroLinkState` 一份。
         let orphaned = health.orphanedCitekeys

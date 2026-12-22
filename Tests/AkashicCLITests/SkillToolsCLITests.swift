@@ -156,11 +156,16 @@ final class SkillToolsCLITests: XCTestCase {
         XCTAssertEqual(try runSplit(["fulltext", "fetch", "--window", "0", "--expect-profile", "own", "--landing", "x"]).status, 64)
     }
 
-    /// `--expect-profile` 是唯一防止動到別人的 Safari session 的檢查：文件一直寫「一律帶」，命令列現在強制（R1 verify 第 31 則）。
-    func testFetchRequiresAnExpectedProfile() throws {
-        let noProfile = try runSplit(["fulltext", "fetch", "--window", "5", "--landing", "https://doi.org/10.1/x"])
-        XCTAssertEqual(noProfile.status, 64, noProfile.err)
-        XCTAssertTrue(noProfile.err.contains("expect-profile"), noProfile.err)
+    /// #772（使用者 2026-11-19 09:25「也不一定要在個人，只要固定視窗就好了嗎」）：`--expect-profile` 改成選填，只在選視窗的那一下比對。
+    /// 先前它是必填（R1 verify 第 31 則），因為別的 profile 的視窗可能被位置鎖打到；現在每一個以位置認分頁的動作都帶 `--window-id`。給了就不得是空的。
+    // spec-example: fulltext-window-lock / The expected profile can be omitted
+    func testFetchAcceptsAMissingExpectedProfile() throws {
+        let stub = base.appendingPathComponent("stub-no-window")
+        try "#!/bin/sh\nif [ \"$1\" = documents ]; then echo '[]'; fi\n".write(to: stub, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stub.path)
+        let noProfile = try runSplit(["fulltext", "fetch", "--window", "5", "--landing", "https://doi.org/10.1/x", "--ledger", ledger, "--bin", stub.path])
+        XCTAssertNotEqual(noProfile.status, 64, noProfile.err)
+        XCTAssertTrue(noProfile.err.contains("Safari window 5 not found"), noProfile.err)
         let empty = try runSplit(["fulltext", "fetch", "--window", "5", "--expect-profile", "", "--landing", "https://doi.org/10.1/x"])
         XCTAssertEqual(empty.status, 64, empty.err)
     }
@@ -356,8 +361,21 @@ final class SkillToolsCLITests: XCTestCase {
         XCTAssertFalse(probe.output.contains("PROBE-PASSED"), probe.output)
     }
 
+    /// 第 0 步擋得住契約 8 的 CLI（#613 b49，使用者 2026-11-09）：2026-11-06 到 b49 之間從 main 建的 CLI 印 8，文章站上有登入頁長相的那一頁
+    /// 寫著 CAPTCHA 時回 8（等人驗證），落地頁是 `/sign-on` 時照一般網頁讀；照這份 SKILL 跑的 agent 不能拿它跑。
+    func testTheStepZeroProbeTellsAPreB49CLIFromThisOne() throws {
+        let cli = base.appendingPathComponent("pre-b49-akashic")
+        try "#!/bin/sh\nif [ \"$1\" = fulltext ] && [ \"$2\" = contract ]; then echo 'fulltext-contract 8'; exit 0; fi\nexit 64\n"
+            .write(to: cli, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
+        let probe = try runStepZeroProbe(akashic: cli)
+        XCTAssertNotEqual(probe.status, 0, probe.output)
+        XCTAssertFalse(probe.output.contains("PROBE-PASSED"), probe.output)
+    }
+
     /// SKILL 第 0 步要求的版本就是這個 binary 印的版本：版本號往上調時 SKILL 要一起調（要求高於 binary，真的 CLI 也過不了第 0 步；
     /// 要求低於 binary，舊的 CLI 會被放過）。
+    // spectra-scenario: fulltext-gate-look / Contract printed
     func testTheContractVersionTheSkillRequiresIsTheOneThisCLIPrints() throws {
         let block = try stepZeroBlock()
         let required = block.range(of: #"-ge [0-9]+"#, options: .regularExpression).map { Int(block[$0].dropFirst(4))! }
@@ -382,9 +400,16 @@ final class SkillToolsCLITests: XCTestCase {
         S='\(state.path)'
         case "$1" in
           documents)
-            if [ -f "$S/navigated" ]; then u='https://pub.example/doi/pdf/10.1/x'; else u='https://pub.example/doi/10.1/x'; fi
-            printf '[{"window":5,"index":1,"tab_in_window":1,"url":"https://user.example/","title":"mine","profile":"own","is_current":false},{"window":5,"index":2,"tab_in_window":2,"url":"%s","title":"Article","profile":"own","is_current":true}]\\n' "$u" ;;
-          open) case " $* " in *" --new-tab "*) : ;; *) : > "$S/navigated" ;; esac ;;
+            d='"window_id":9005,"blocking_dialog":{"state":"unknown","window_id":9005}'
+            mine='{"window":5,"index":1,"tab_in_window":1,"url":"https://user.example/","title":"mine","profile":"own",'"$d"'}'
+            if [ ! -f "$S/opened" ]; then printf '[%s]\\n' "$mine"; exit 0; fi
+            m=$(cat "$S/opened")   # 這次執行的記號（#768）：新分頁的網址帶著它
+            if [ -f "$S/navigated" ]; then u="https://pub.example/doi/pdf/10.1/x#$m"; else u="https://pub.example/doi/10.1/x#$m"; fi
+            printf '[%s,{"window":5,"index":2,"tab_in_window":2,"url":"%s","title":"Article","profile":"own",%s}]\\n' "$mine" "$u" "$d" ;;
+          open) for a; do last=$a; done
+            # 真的 safari-browser 的 open 只把這幾個旗標當成指定了分頁（safari-browser#233）；沒有指定就不導航那個分頁
+            case " $* " in *" --new-tab "*) printf '%s' "${last#*#}" > "$S/opened" ;;
+              *" --profile "*|*" --tab-in-window "*|*" --window "*|*" --window-id "*|*" --url "*) : > "$S/navigated" ;; esac ;;
           js)
             for a; do last=$a; done
             case "$last" in

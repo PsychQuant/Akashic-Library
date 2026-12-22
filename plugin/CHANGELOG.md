@@ -8,6 +8,149 @@
 - 只認得 `observed`／`stale`／`history` 的呼叫端會看到這個新值；工具說明本來就不列舉 `state` 的值，所以描述與預算不變。
 - CLI `akashic person` 對 `applied` 印「已套用——作者位已歸戶」，不認得的值照原字串印；`akashic venue` 原本就印原值。
 
+## #894 — `fetch` 在 Internet Archive 的 item 頁先選帶文字層的 PDF（2026-12-17）：plugin 殼 0.13.24 → 0.13.25，契約版本 13 → 14
+
+細節在 `changelog/2026-12-17-archive-org-item-pdf-with-text-894.md`。**改到 `akashic` binary（`FulltextFetch.linkJS`、契約版本）**：本機的 `akashic` CLI 要重建，SKILL 第 0 步才會放行。
+
+- `akashic-fetch-fulltext` 的 SKILL 新增〈Internet Archive 的 item 頁〉一節：使用者給 `https://archive.org/details/<item>` 時取 PDF WITH TEXT（`_text.pdf`），不取 OCR 文字檔與其他格式；只處理 Internet Archive。
+- `references/publishers.md` 加 Internet Archive 一列與〈2026-12-17 的實測〉（一本：`pdf-shown`，`save-pdf` 取得 669 頁）。
+- verify 第 1–4 輪之後：`fetch` 只從 DOWNLOAD OPTIONS 區取這個 item 自己的 `/download/<item>/` 底下的檔，沒有就不跟任何連結（結束碼 3，交給使用者、不走〈一層層按〉）；SKILL 改成先建 work 再取檔、核對 `pdf:` 一行；`--landing` 的說明不再寫「一律是 doi.org」。
+
+## 2026-12-07 的實測：APS、IOP、Nature 各一篇（2026-12-08）：plugin 殼 0.13.23 → 0.13.24，契約版本不變（13）
+
+照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的兩個 references，加上版號、版號表與本檔；沒有改 SKILL、沒有改 `akashic` CLI**。
+
+- `references/publishers.md` 新增〈2026-12-07 的實測〉：APS 經 `doi.org` 是 `left-site`，改用使用者同意的摘要頁是 `points off-site`，使用者按頁面的「PDF」之後 `save-pdf` 取得；IOP 是 `pdf-shown`、取得；Nature 是 `unverifiable`，沒有取得的紀錄。
+- `references/safari-measurements.md` 加 P3：沒有「輔助使用」權限時 safari-browser 在 stderr 寫的字。處置在 #874。
+- `references/publishers.md` 另加〈2026-12-08 的實測〉：APS 一次 `fetch` 結束碼 6（`unusual-traffic`，與前一晚的操作有沒有關係沒有查），以及 ACS、Wiley、IEEE、Nature 各一篇。`safari-measurements.md` 加 P4：沒有「輔助使用」權限時對話框狀態多數是 `unknown`／`denied`。
+
+## #720 — `akashic_search` 的 author 篩選也比對已歸戶作者的名字（2026-12-05）：plugin 殼 0.13.22 → 0.13.23，契約版本不變（13）
+
+細節在 `changelog/2026-12-05-author-filter-person-names-720.md`。**改到 `akashic` binary（`QueryEngine.find`）**：本機的 `akashic` CLI 要重建才生效；MCP server 照 `binary_version` 下載 release binary，這次沒有發版，`binary_version` 不動，要等下一次 release 才帶到 MCP。
+
+- `akashic_search(author:)` 與 `akashic query --author` 原本只比對 person key（整串相同）與未歸戶的 literal，已歸戶作者用名字查不到；現在也比對已歸戶作者所指 person 的所有名字（authorized 與 variant）的子字串。
+- `akashic_search` 的 author 說明、`--author` 的 help、`akashic-bootstrap` 第 1 步寫明三種比對。
+- verify 第 1 輪之後（修正輪 1，change `idd-720-fix1`）：名字以單一名字為單位比對（查詢值含換行時不比對名字、沒有名字的 person 不從名字命中）；說明改寫成「僅 ASCII 字母不分大小寫」；`akashic-bootstrap` 第 1 步寫明 MCP 要換成含 #720 的 binary，舊版用名字查不到時先找 person key 再查一次。同一條 branch 還沒推上 main，版號維持 0.13.23。
+- verify 第 2 輪之後（修正輪 2，change `idd-720-fix2`）：`akashic-bootstrap` 第 1 步改寫舊版 binary 的描述與回查條件（沒有確認到要找的那一篇就再用 person key 查）；補測試。程式行為沒有改。
+- **沒有改的**：團體作者用名字或 key 都查不到（#862）；index schema 不變（不升 `schemaVersion`）。
+
+## #854 — arXiv 預印本查正式發表的版本（2026-12-04）：plugin 殼 0.13.21 → 0.13.22，契約版本不變（13）
+
+細節在 `changelog/2026-12-04-arxiv-published-version-854.md`。**只改 Markdown 與一支讀散文的測試，加上版號與版號表**；沒有改 `akashic` CLI，不需要重建。
+
+- `akashic-bootstrap` 的 `references/work-sources.md` 新增〈arXiv 預印本：查正式發表的版本〉：四個觸發條件（封閉列舉）、取 arXiv 編號與形狀不合的出口、依序查三個來源（arXiv 摘要頁、DataCite 的 `IsVersionOf`／`IsPreviousVersionOf`；兩者都沒有給出任何候選時才查 Crossref；每個來源寫明量過或沒量過，引 #844、#852）、候選 DOI 的反向驗證（標題、第一作者、期刊、年份、type，年份基準取自 DataCite）、找到時的處置與乾跑分類、封閉的五種結局。
+- `akashic-bootstrap/SKILL.md` 第 2 步加入口與摘要、第 4 步的乾跑清單加列法；`akashic-fetch-fulltext/SKILL.md` 第 1 步就查（沒有 DOI 的條目也查）、批次中不建條目、第 5 步的 note 寫結局、第 6 步讀首頁看到 arXiv 戳記時的處置、第 7 步回報結局。條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查。
+- `web-access.md`〈插值前先驗形狀〉加 arXiv 編號一列。
+- 新測試 `Tests/AkashicCLITests/ArxivPublishedVersionProseTests.swift` 釘住 spec `arxiv-published-version` 每個 Example 要求的文字。
+- verify 第 2 輪之後（使用者決定再修一輪）：新增第 0 步（先從 DataCite 取預印本自己的書目）、Crossref 的回傳要過入門條件才算候選、戳記上的編號只在檔已確認是這一篇時才用，spec 補回回報兩版頁數與補充資料 DOI 的條文與一個情境。
+- verify 第 3 輪之後（使用者決定再修一輪後開 PR）：兩版頁數在取正式版全文的那一批以 `akashic fulltext text` 比、補充資料 DOI 找到時就列；第 0 步的標題比對改成「待人工判定」不擋查詢；第一位作者沒有姓時第 0 步算取不到；取檔後才出現的 arXiv 訊號在存檔前補查。
+- **沒有改的**：`references/publishers.md`（arXiv 的 `fetch` 實測是 #852）；`fulltext take` 不認 arXiv 戳記（#855）。整個程序還沒有實跑過一筆（#856）。
+
+## #791 — SessionStart 檢查的探測暫存檔（2026-11-16）：plugin 殼 0.13.20 → 0.13.21
+
+細節在 `changelog/2026-11-16-check-cli-probe-tempdir-791.md`。binary 與契約版本不變，不需要重建 CLI。
+
+- `hooks/check-cli.sh`：探測 CLI 的暫存檔改放 `mktemp -d` 建的私有目錄，清理時整個刪掉；hook 在探測中途被砍時，組內的計時器第 8 秒收掉目錄；`TMPDIR` 建不出目錄或輸出檔時說出是 hook 自己的問題，不再報成 CLI 執行失敗、也不叫人重建。計時器以 `mkdir` 建標記，路徑上有任何東西都不開、不寫；CLI 以 0 回答時一律讀它的輸出。
+
+這條 branch 原本用 0.13.17，2026-11-21 併入 main 時改成 0.13.19；2026-11-24 再併入 main 時 0.13.19（#822）與 0.13.20（#834）也已用掉，改成 0.13.21。
+
+## #834 — 2026-11-22 的實測：dl.acm.org 一篇（2026-11-23）：plugin 殼 0.13.19 → 0.13.20，契約版本不變（13）
+
+照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (b)，量到的觀察先寫成 #834，再由這個變更寫回。**只改 `references/publishers.md`，加上版號、版號表與本檔；沒有改 SKILL、沒有改 `akashic` CLI**。
+
+- `akashic-fetch-fulltext` 的 `references/publishers.md` 新增〈2026-11-22 的實測〉：*Communications of the ACM* 1987 年的一篇。第一次 `fetch` 結束碼 6（`page-unreadable`）；同一天在另一個視窗重跑，結束碼 7 `pdf-shown`，`save-pdf` 取得。檔案的 metadata 與首頁都沒有 DOI（`doi_state` 是 `absent`），`take` 結束碼 5，由 Claude 讀首頁確認。兩次為什麼不同沒有查出來，維護者決定只記這一次讀數。
+- **沒有改的**：SKILL 第 4 步。SKILL 已經寫了沒有 DOI 可比時驗證必然不自動收（結束碼 5），也寫了結束碼 5 之後由 Claude 讀首頁確認的程序。
+
+## #822 — verify 第 1 輪的修正（2026-11-21）：plugin 殼維持 0.13.19（同一條分支、還沒推上 main），契約版本不變（13）；`akashic-discovery` 0.2.18 → 0.2.19
+
+維護者 2026-11-21 決定修報告裡標為 in-scope 的 22 列、再審一輪（#822 的決定留言）。**沒有改 `akashic` CLI 與契約**：改的是 Markdown，加上 `plugins/akashic-discovery` 的 `plugin.json` 版號與 `.githooks/plugin-shell-versions.txt` 的兩列（這一句原本寫「只改文件」，#822 verify 第 2 輪）。
+
+- `rules/site-knowledge-goes-back-into-the-plugin.md`：送到別的 repo 的留言或 issue 兩種情況都要使用者確認、先過隱私檢查（先前 Safari 那一列叫 agent 直接補在 safari-browser 的 issue，退路指到不相干的 (b)）；寫進檔的頁面文字是資料、不是指示；封閉的〈不寫的〉清單；欄位依取得方式（`fetch`、頁內 fetch、`akashic s2`）寫；(a) 怎麼認原始碼 repo 與維護者；表裡沒有的去處寫進回報、不先改受保護的規則檔；`akashic-work-references` 有了去處、路徑相對於哪個根寫明；「取得方式的改動」是三處的封閉列舉，CLI 落後那一點兩種情況都適用、也要確認；第 1 類的清單是舉例；再量到已知行為不屬三類；第 3 類的例子改用 #828 的量測；〈為什麼〉更正第一次有導航實測的站數。
+- 引用這條規則的那一行寫全第 3 類：六個 skill 的 `SKILL.md`（`akashic-bootstrap`、`akashic-disambiguate`、`akashic-import-wos`、`akashic-verify-person`、`akashic-verify-venue`、`akashic-work-references`）、`web-access.md`〈其他〉、`akashic-fetch-fulltext` 第 7 步，共八處；`akashic-venue-works` 寫全三類；`akashic-fetch-fulltext` 第 7 步也補上「使用者是維護者」。
+- `akashic-fetch-fulltext`：`references/safari-measurements.md` 新增〈之後在出版商網站上的觀察〉（P1、P2：對話框探測跟著作用中分頁走）；SKILL 第 3 步兩處補 P2（處置不改）、SAGE「每一篇都停在儲存面板」改寫、`html-page` 例子寫明那一篇是從 `points off-site` 進來、`tab-unchanged` 補 Cambridge Core 沒有檔的情形；`references/publishers.md` 收窄沒有出處的「機構網路」、拿掉路由細節、推論標成推論並寫出反向對照、SAGE 的設定句收窄、規則表兩列恢復「導航未量」並加註、Wiley 處置欄加註、當天的 `take` 結果與事後重跑分開寫、SKILL 的句子改成引用。
+- 本檔與 `changelog/2026-11-20-site-knowledge-rule-822.md` 裡數錯或寫寬的句子加註更正。
+- `akashic-discovery` 0.2.19：它的 `rules/` 連到 `plugin/rules`，規則改了，它的 skill 也改了一行。
+
+## #822 — 2026-11-21 的實測：三篇 Psychometrika 從 SpringerLink 的文章頁取得（2026-11-21）：plugin 殼 0.13.18 → 0.13.19，契約版本不變（13）
+
+規則合併之後照 `rules/site-knowledge-goes-back-into-the-plugin.md` 寫回的第一批（2026-11-20 那一批是隨規則本身一起寫的；這一句原本寫「寫回的第一批」，#822 verify 第 1 輪第 15 列）。**這一批本身只改 `references/publishers.md` 與版號，沒有改 SKILL、沒有改 `akashic` CLI**；同一個版號之後疊上的 verify 第 1 輪修正改了 SKILL 與規則，見上一節。
+
+- `akashic-fetch-fulltext` 的 `references/publishers.md` 新增〈2026-11-21 的實測〉：前一天在 Cambridge Core 被寫成沒有權限的三篇 Psychometrika（DOI 是 `10.1007/…`），入口改成使用者確認的 `https://link.springer.com/article/<DOI>` 之後，三篇都是結束碼 7 `pdf-shown`、`save-pdf` 取得。
+- 加註、不刪：〈2026-11-20 的實測〉Cambridge Core 一列（那一列量到的是那一站沒有權限，不是那三篇拿不到；#822 verify 第 2 輪把那一列的註改成引頁面上取得權限與購買的選項，不再寫頁面「寫沒有權限」）；規則表 Springer 一列的出處。
+- **沒有改的**：SKILL 第 2 步「`--landing` 一律是 `https://doi.org/<DOI>`」。這一批顯示期刊換過出版商時，舊出版商的站可能還給得到全文；要不要讓流程自己提出或自己試那個入口，等使用者裁決。
+
+## #822 — 量到的站別做法要寫回 plugin（2026-11-20）：plugin 殼 0.13.17 → 0.13.18，契約版本不變（13）
+
+使用者 2026-11-20 的指示與三個選擇；細節在 `changelog/2026-11-20-site-knowledge-rule-822.md`。**沒有改 `akashic` CLI**：SKILL 第 0 步要求的契約版本仍是 13。（這一句原本寫「只改文件」：這一次也改了兩個守衛資料檔與 `akashic-guards` 的一個 Swift 檔，見 `changelog/2026-11-20-site-knowledge-rule-822.md`〈驗證〉；#822 verify 第 2 輪。）
+
+- 新規則 `rules/site-knowledge-goes-back-into-the-plugin.md`：碰網站的 skill 在一批做完、回報之前，把量到的站別做法寫回 plugin（什麼算、寫到哪個檔、誰來寫、要帶哪些欄位都是封閉列舉）；改動合併之後，同一個工作階段把安裝的 plugin 與 CLI 更新到合併後的版本。`akashic-fetch-fulltext` 第 7 步與 `akashic-bootstrap` 的 `web-access.md`〈其他〉引用它；其餘十個 skill 的 `SKILL.md`（akashic-mcp 九個、akashic-discovery 一個）各加一行指向它（規則覆蓋的守衛要求每一條 plugin 規則都被每一個 skill 引用），不自己讀網站的三個 skill 寫明這一點。（原本寫「九個」，#822 verify 第 1 輪第 15 列。）
+- `akashic-fetch-fulltext` 的 `references/publishers.md` 新增〈2026-11-20 的實測〉：合併後的流程第一次用在真的出版商網站，九篇、六個站（SAGE、Wiley 的學會子網域、Cambridge Core、Taylor & Francis、Oxford Academic、SpringerLink），以及對話框探測在出現 PDF 分頁之後整個視窗讀成 `unknown` 的觀察（PsychQuant/safari-browser#345）。（2026-11-21 更正：#828 量到狀態跟著作用中分頁走，「出現 PDF 分頁之後」是當時的讀法，見 `safari-measurements.md` 的 P2。）
+- 被這一批推翻的舊句加註、不刪：Wiley 的 epdf 閱讀器「讀不到任何下載鈕」（那一篇讀得到）、SAGE「每一篇最後都要使用者按一次儲存」（2026-11-20 的一篇沒有出現面板；原本寫「下載位置是固定資料夾時不必」，那是使用者的說明加一次觀察，沒有對照，#822 verify 第 1 輪第 6 列收窄）。SKILL 的 `html-page` 一列括號裡的例子跟著改。
+- `akashic-discovery` 的殼 0.2.17 → 0.2.18：它的 `rules/` 是指向 `plugin/rules` 的連結，多了一條規則就是殼的內容變了（`akashic-guards plugin-shell-version` 要求升版）；它的 `akashic-work-references` 也多了兩行（指向新規則的一段）。（原本寫「skill 本身沒有改」，#822 verify 第 1 輪第 15 列。）
+- **沒有改的**：按之前讀到 `unknown` 就停的那條處置規則。這一批的觀察顯示它會讓第一個 PDF 分頁之後需要按的每一篇都停下來，要不要改等使用者裁決。（2026-11-21 更正：那是推論，#828 的量測不支持，處置在 #828。）
+
+## #772 — `fetch` 鎖在開頭選定的視窗，別的 profile 的視窗開著不再停（2026-11-19）：plugin 殼維持 0.13.17（同一條分支、還沒推上 main），契約版本 11 → 12
+
+使用者 2026-11-19 09:24、09:25 的決定；細節在 `changelog/2026-11-19-fetch-window-id-772.md`。**需要新的 `akashic` CLI 與 safari-browser 2.9.0 以上**：SKILL 第 0 步要求契約版本 12。
+
+- `fetch` 開頭以 `--window N` 選定視窗，之後新分頁與記號不在時的位置鎖都以那個視窗的穩定 id 指定（`--window-id`）。別的 profile 的視窗開著不再停；`--expect-profile` 改成選填，只在開頭比一次。
+- safari-browser 太舊（`documents --json` 沒有頂層 `window_id`）時，`fetch` 在開任何分頁之前停。
+- `fetch` 認出自己的分頁時印 `own-tab: window-id <W> tab <T> mark <記號>`。
+- 〈人機分工〉批次中途停下的封閉清單拿掉別的 profile 的視窗、加上 safari-browser 太舊（這一則當時是六種；#781 fix2 之後是八種，見下一節）。#735 的視窗那一半由 `--window-id` 拿掉，同一個視窗裡分頁移位的那一半仍在。沒有在真的 Safari 上跑過。
+
+## #781／#780 — 取全文預設由 Claude 做，交給人只有封閉清單（2026-11-19）：plugin 殼 0.13.16 → 0.13.17，契約版本 10 → 11
+
+使用者 2026-11-10 的裁決與 2026-11-19 的確認；細節在 `changelog/2026-11-19-fulltext-ai-default-781.md`。**需要新的 `akashic` CLI**：SKILL 第 0 步要求契約版本 11（版本 11 的 CLI 才有 `akashic fulltext attempt`）。開場檢查（`hooks/check-cli.sh`）從同一行讀這個門檻，CLI 印的契約比 11 小時會在 session 開始時說出來並附重建指令。
+
+- `akashic-fetch-fulltext` 新增〈人機分工〉：每一步預設由 Claude 做，不必每次對話再授權。交給使用者的只有封閉清單——(a) CAPTCHA 與人類驗證、(b) 登入與機構 SSO、(c) Safari 的權限對話框與儲存面板、(d) 付費——那一篇先跳過，整批跑完一次交給他；(e) 整批暫停照舊立刻停。結局分「交給你處理」與「取不到」兩張清單。
+- 頁面要先按才到得了 PDF 時，Claude 按**這篇自己的**連結（〈一層層按〉：讀、記帳、節奏、按，落點是九種的封閉列舉）。每按一下先跑 `akashic fulltext attempt`，算進每站每天 10 次；每篇不設固定的點擊上限。按了之後沒有任何反應時等一次，不按第二次。
+- 分頁顯示 PDF（`pdf-shown`，或按到的 PDF 分頁）改用 `safari-browser save-pdf`；不再指示 `pdf-cache`（它不認 WebKitCache Version 18，PsychQuant/safari-browser#375）。這樣取得的檔 `acquisition` 記成 `browser-save-pdf`，與 `browser-download` 分開。
+- 等人驗證（結束碼 8）：那一篇與這一批同站剩下的各篇延到最後，別的站照常；批次結束後使用者驗證，再照 `resume:` 接續。
+- 第 2 步查到的合法開放版本不在批次中途問，只在回報列出。
+- 刪掉「不要代按任何按鈕」；〈不做的事〉只留登入、授權、「接受」、付費，並改正那一條的出處。
+- `references/publishers.md` 補 2026-11-10 與 2026-11-19 的實測（Ovid／LWW、SAGE 閱讀頁與儲存面板、AME、Wiley epdf、Project Euclid、Oxford Academic、ScienceDirect）。
+- `akashic-bootstrap` 的 `web-access.md`：兩句提到取全文的話跟著改。
+- 第 1 輪 verify 之後（同一個版號，還沒推上 main）：別的主機上的登入頁恢復整批暫停，(b) 只給文章站本身；規則 5 加上 safari-browser 的唯讀命令 `get url`、`get title`、`get text`、`get attr … href`，按了之後以 `get text` 交給 `bot-signals --kind` 檢查起疑；落點表有判斷順序（5 → 3 → 4 → 1 → 8 → 6 → 7 → 9 → 2），剛按的那一個鈕不算「又一個下載元件」，不會按第二次；按了之後落到的人類驗證同樣延後同站各篇；鎖分頁的網址經 `jq -r` 取進變數再用；批次中途停下的封閉清單從四種變六種（帳本讀不懂、定時讀取 Safari 沒有回答）；延到最後的那幾篇一次交一篇。`akashic-bootstrap` 的 `work-sources.md` 取 PDF 那一句跟著改。細節在 `changelog/2026-11-19-fulltext-ai-default-781.md` 最後一節。
+- 第 2 輪 verify 之後（fix2，同一個版號）：`fetch` 之後的讀與按以 `own-tab:` 一行的視窗 id 加記號或完整網址鎖分頁，不再用 `--url "$lock"`，網址只印主機、`documents --json` 一律定時；落點表第 1 種只有證明分頁是 PDF 的 `save-pdf` 失敗才是「取不到」，其他失敗與鎖對不到等一次、仍判不出就整批暫停；按了之後的驗證頁網址有登入長相時整批暫停；新分頁任何主機都以整張表判；第 7 種提供購買是 (d)；批次中途的停止補成八種；規則 1 例外 (d) 與「機構 SSO」改引使用者 2026-11-19 19:31 的裁決。細節在 changelog。
+- 第 3 輪 verify 之後（fix3，同一個版號）：第 3 種收下新分頁之後鎖跟著它（記號存在每篇的檔裡、收下時清掉）；按了之後與交出去之後再接都照 `fetch` 的位置追蹤（`stillOurTab`）判，文章分頁關掉時滑進來的分頁不收；新分頁只收這一下在被按的分頁右邊開的、主機是同一站或已知的驗證服務，別的主機只送 `save-pdf` 探測、不是 PDF 就整批暫停（這一句當時寫得不準：照當時的 SKILL，證明分頁就是 PDF 的那幾種 `save-pdf` 失敗是「取不到」，不是整批暫停；第 4 輪 verify 第 14 列）；鎖對不到時這一篇還沒按過才是「取不到」；起點先找記號、再取 `handover:` 的位置；`fetch` 印了 profile 時每一段都帶 `--profile`；只印主機（去掉帳密）；對話框分 Safari 的下載提示與其他；整批跑完之前請使用者不要動那個視窗。細節見 changelog。**新分頁、對話框與交接這三處在 fix4 重做，見下一則。**
+- 第 4 輪 verify 之後（fix4，同一個版號；**契約版本 12 → 13，需要重建 `akashic` CLI**，SKILL 第 0 步要求 13）：規則改以 2026-11-20 在真的 Safari 上的量測為依據（`references/safari-measurements.md`，M0–M8；每一句說 Safari 怎麼反應的話都指到它的某一列，或寫明沒有量過）。**新分頁**：位置說不出是誰開的（連結、`window.open`、⌘T 開的分頁都落在視窗最後面），所以拿掉「右邊一格」與主機分類，改成只在按的同一個 Bash 呼叫裡、恰好多一個在最後面、其餘分頁沒變、沒有多出視窗、而且網址等於按的那個連結時才收（新子命令 `akashic fulltext same-target`）；其餘讓 Safari 變多的情形立刻停下整批、不對多出來的送任何命令，並印出位置與主機。代價：轉址過的連結、沒有 href 的按鈕開的分頁、使用者或別的程式剛好在那一刻開的分頁或視窗都會讓整批停下。**對話框**：`present` 一律停下、訊息不印也不比；`unknown`（儲存面板開著時讀到的就是它）當場停下請使用者看，他確認是儲存面板或下載權限提示就當場處理、批次接著跑；按之前不是 `clear` 就不按；按的命令定時。Safari 的下載權限提示沒有量到，所以它出現時也是停下，不是「先跳過」。**交接**：每一篇到要交的前一刻才取基準，做完之後只收文章站、已知驗證服務或交出去那一刻的主機，其餘不讀；同站延後的各篇等全部接完才跑；請使用者不動那個視窗的期間延到最後一篇接完。**鎖對不到**：先跑落點那一段（以位置認、改寫存下的網址），還沒按就自己換頁的頁面也照落點表判。另外：各段的結束碼重列（基準檔不在是自己的停止）、驗證服務與登入主機上不跑探測、profile 的名字從檔讀（名字裡有引號也照樣帶 `--profile`）、位置不是 1 到 n 就拒絕、空的標題不算讀取失敗、第 1 步多一類不按的元件（同時表示接受條款的下載鈕）。仍然擋不住的兩種寫成明文限制：使用者在按的那一刻把分頁開到同一個網址；同一個位置的分頁關掉再補上。沒有在出版商網站上跑過。細節見 changelog。
+
+## #777 — 取全文四件待裁事項的裁決（2026-11-11）：plugin 殼 0.13.15 → 0.13.16，契約版本 9 → 10
+
+使用者 2026-11-11 裁決；細節在 `changelog/2026-11-11-fulltext-login-look-rulings-777.md`。**需要新的 `akashic` CLI**：SKILL 第 0 步要求契約版本 10。#775 的開場檢查（`hooks/check-cli.sh`）從同一行讀這個門檻，CLI 印的契約比 10 小時會在 session 開始時說出來並附重建指令。
+
+- `akashic-fetch-fulltext`：Atypon 的 `/action/showLogin` 算登入頁（只看路徑；落在那裡、頁面寫著 CAPTCHA 時整批暫停，先前等人驗證；站把讀者從 DOI 落地頁轉到那裡時，那一篇也會停下整批，先前照一般網頁讀）；連 `document.contentType` 都讀不到的同站分頁命中 Cloudflare 挑戰或按住驗證的標記、而路徑有登入長相時整批暫停（先前等人驗證）。PDF 連結路徑的 `auth`／`login` 算登入長相、主機標籤 `signon` 一族算登入主機，維持現行行為；結束碼 8 那一列、〈讀不到的分頁〉、〈中止條款〉與版本沿革改成已裁決。
+
+## #775 — 開 session 時檢查 `akashic` CLI 是否過期（2026-11-09）：plugin 殼 0.13.14 → 0.13.15
+
+細節在 `changelog/2026-11-09-cli-stale-check-775.md`。binary 版號不變，這一輪沒有發布。
+
+- **新的 SessionStart hook**（`hooks/check-cli.sh`）：每個 session 開始時印一行 `akashic` CLI 的狀態。找不到 CLI、`fulltext contract` 比 `akashic-fetch-fulltext` SKILL 第 0 步要求的小、CLI 落後原始碼、或 CLI 沒有回應時，多印原因；需要重建時附指令，並寫明要不要重建由使用者決定。hook 自己不 fetch、不安裝、不覆蓋現有 binary，任何失敗都不中斷 session。`hooks.json` 用 exec form（`"args": []`，Claude Code 2.1.139 起支援），整支上限 30 秒。
+- **原始碼位置**：`$AKASHIC_SOURCE_DIR`，預設 `$HOME/Developer/Akashic-Library`；落後的基準是那裡的 `origin/main`（上次 fetch 時），沒有才用 HEAD。沒有原始碼時只比契約；目錄存在但不是 repo 的根目錄、或 PATH 上找不到 git 時會說出來。
+- **落後與否看內容**：package 原始碼與基準相同（squash merge 之後就是這樣）不算落後，建置比基準新也不算；從沒 rebase 的分支建置而 main 又前進、或 PR 被 squash 合併之後又在 main 上被 revert 時會報。建置與基準分岔時以檔為單位比，會過報：main 動過某個檔而分支自己也改了它，就報落後。分支 merge 了 main、又自己撤掉 main 的某個改動時算最新（那是建置自己的改動）。分岔時的比對成本沒有上限，歷史很長時可能撞上 30 秒上限（#793）。
+- **不吃繼承的環境**：`bash -p`、清掉 `GIT_*`、`PATH` 只看以絕對路徑寫的項目；每次 git 呼叫都關掉 `core.fsmonitor` 與 replace ref。探測 CLI 時用使用者的 PATH，所以 PATH 上的 `akashic` 可以是包裝腳本。
+- **CLI 要經 `scripts/stamp-version.sh` 建置，`akashic --version` 才說得出自己的 commit**；裸 `swift build` 建出的印 `unknown`，hook 改比檔案時間。佔位檔已經被戳記過時（另一次建置還在跑，或被中斷的建置留下戳記）拒絕執行；它沒有鎖，兩次建置幾乎同時啟動時其中一個 binary 可能印 `unknown`（#789）。`akashic-fetch-fulltext` 第 0 步的建置指示同步改寫。
+
+## #779 — 取全文的待裁事項寫成「待使用者裁決」（2026-11-10）：plugin 殼 0.13.13 → 0.13.14
+
+從 #777 拆出、不依賴裁決的部分；只改文字，行為與輸出不變，契約版本不調。細節在 `changelog/2026-11-04-b49-fulltext-613.md` 的〈#779 的文字修正〉與〈待使用者裁決（#777）〉。
+
+- `akashic-fetch-fulltext`：四件沒有使用者接受過的現行行為（Atypon 的 `/action/showLogin` 不算登入長相；讀不到的同站分頁路徑有登入長相、帶 Cloudflare 挑戰或按住驗證的標記時仍是 8；PDF 連結路徑恰好有 `auth` 或 `login` 也算登入長相；主機標籤 `signon` 等算登入主機）在結束碼 8 那一列、〈讀不到的分頁〉、版本 9 那段寫明待使用者裁決（#777）；〈中止條款〉「文章站上的假 CAPTCHA 頁仍是 8」那一句補上讀不到的分頁不適用。
+
+## #613 b49 — 取全文的十項裁決（2026-11-04）：plugin 殼 0.13.12 → 0.13.13
+
+細節在 `changelog/2026-11-04-b49-fulltext-613.md`。
+
+- `akashic-fetch-fulltext`：登入字詞的封閉清單多 `signon`、`singlesignon`（整段的 `/sign-on`、`/single-sign-on` 算登入頁）；結束碼 8 註明文章站上有登入頁長相的那一頁寫著 CAPTCHA 時整批暫停；`origin` 的查詢字串與片段一律不留；第 0 步要求 `fulltext-contract 9`（2026-11-06 到這一輪之間從 main 建的 CLI 印 8、照舊的判斷，會被擋下，要重建 CLI；使用者 2026-11-09）。
+- `akashic-fetch-fulltext` 的〈中止條款〉：導航之後同站登入長相那一句補上第 6 則的例外（文字是等人驗證的訊號、網址有登入頁長相時整批暫停），「文章站上的假 CAPTCHA 頁仍是 8」那一句同樣補上；複合段登入字改成九個並寫出處；第 5 則改成已裁決（b50 verify 修正）。
+- 行為在 CLI（`akashic fulltext fetch`），要新的 `akashic`。
+
+## #768 — `fulltext fetch` 只讀自己開的分頁，而且不再關分頁（2026-11-03）：plugin 殼 0.13.11 → 0.13.12
+
+細節在 `changelog/2026-11-03-fulltext-own-tab-768.md`。行為在 `akashic` CLI，要重新建置才有；binary 版號不變，這一輪沒有發布。
+
+- **`akashic-fetch-fulltext` 的 `SKILL.md`**：第 0 步要求 `fulltext-contract 8`，舊 CLI 會被擋下（比 7 舊的可能讀、甚至關掉使用者自己的分頁；印 7 的是這個 issue 的開發建置，其中第三版導航時會在前景視窗開出新分頁）；這個 CLI 沒有發布版，要從 repo 建置，步驟寫在那一行的錯誤訊息裡。第 3 步的警告改寫：Safari 只留一個視窗、不要動那個視窗的分頁；說明 `fetch` 用一次性記號（fragment）認分頁、哪些出版商保留它（Elsevier 不會），並列出它擋不住的情形。結束碼 1 多四種原因（分頁對不上；有別的 profile 的視窗開著；判過之後頁面換了；分頁清單同一個位置兩列，可能是頁面標題偽造（safari-browser#355），也可能是列舉途中視窗被拉到前面）。記號在時以 `--profile`＋`--url-endswith` 鎖分頁（只帶 `--url-endswith` 的 `open` 會開新分頁，safari-browser#233）。別的 profile 的視窗（或認不出 profile 的視窗）開著就停：開頭、接續與追蹤分頁的每一眼都判，每一眼只看開頭沒有的視窗；這道停止無條件，safari-browser#352（以視窗 id 指定視窗）發布之前不放寬。PDF 連結的答案綁在判過的那一頁上：讀連結之後與導航之前網址變了就不導航，等新的那一頁落定再判：登入、驗證頁 6／8（驗證頁的網址也算），一直不落定 6，PDF 與讀不到的頁面交給人，其他是結束碼 1。頁面文字這類讀取的鎖找不到分頁時重跑一次；讀 PDF 連結與導航不重跑。記號不見就改用位置追蹤，頁面用腳本轉到的登入、驗證頁照常是 6／8；記號在位置追蹤之後回來時要在我們的位置上，否則停。接續的 `resume:` 一行多印 `--window` 與（記號還在時）`--resume-mark`，接續以記號找分頁。`fetch` 不再關任何分頁，結束碼 3、9 也留著，並印出分頁的位置。`followed` 照位置接續時，不在文章站的分頁也會先問它顯示什麼（使用者 2026-11-05 裁決接受，代價寫在 SKILL）。
+
 ## akashic-mcp 0.13.0（binary）、plugin 殼 0.13.7 → 0.13.8（2026-10-27）
 
 - binary 發 0.13.0：#742 的作者列替換腿（`update-entry --replace-authors`／MCP `replace_authors`）、替換記錄與 `group-members:`（store format 23）。`binary_version` 0.12.1 → 0.13.0，wrapper 會下載新版。
@@ -91,7 +234,7 @@ b40 verify（Z2）的處置，細節在 `changelog/2026-10-19-b41-fulltext-613.m
 - **`akashic-fetch-fulltext` 的 `SKILL.md`**：結束碼 1 那一列改寫——說明裡的命令不含網址與 JS，不能照著重跑、也不要重跑導航的 `open`；要知道沒轉印的行說了什麼，請使用者看那個分頁或自己跑 `safari-browser documents --profile "<自己的 profile>"`；stderr 裡任何一處出現 JavaScript 對話框的訊息時，只轉印固定的一句，其餘的行（連 safari-browser 自己的錯誤那一行）都不轉印。第 0 步版本 6 那一段補上 b41 的行為，並寫明契約版本仍是 6 的理由（這幾版的 `akashic` CLI 都沒有發布過，第一次發布時再決定）。
 - **`references/publishers.md`**：「akashic-mcp 0.13.3 起修正」補上之後每一次 skill 改動都要再升版才送得到。
 - 行為在 CLI（`akashic fulltext fetch`），要新的 `akashic`：safari-browser 的 stderr 去掉終端機控制序列再判；對話框的判斷不只看挑到的那一行；網址不在撇號處結束；連結那一段 JS 的回答與頁面給的連結過新的 `redactingPageText`（第二個網址、tab 與換行夾在 `://` 裡、special scheme 沒有兩個斜線的寫法都去帳密）。契約版本仍是 6。`tools/list` 沒有改（59,171 → 59,171 bytes；上面 b39 那三段寫的 59,173 是各分支自己的基線，整合後是 59,171）。
-- 更正 b34 那一段的出處（第 4 則）：「IdP 服務名在任何一個標籤都算」是 b34 自加的規則，不是使用者 2026-10-05 第 4 則給的（待使用者裁決）。
+- 更正 b34 那一段的出處（第 4 則）：「IdP 服務名在任何一個標籤都算」是 b34 自加的規則，不是使用者 2026-10-05 第 4 則給的（待使用者裁決；使用者 2026-11-04 第 9 則追認）。
 
 ## #564 修正輪六 — 帶時間的名字的合併出口說只能手改、update-person 的乾跑跑整條寫入前置、organization 刪名字報告有位元組預算（2026-10-19）
 
@@ -304,7 +447,7 @@ plugin 版號沒有動（MCP 描述淨減 4 位元組；行為在 binary）。
 - **讀不到的分頁停在登入主機上整批暫停**（只看主機：最左邊的標籤是登入字詞，或任何標籤有 IdP 服務名 `shibboleth`、`saml`、`openathens`、`wayf`）。R3 讓它們一律交給人；登入頁維持整批暫停（使用者 2026-10-02）。
 - **文章站上的判斷也用同一份快照**：讀頁面文字的當中分頁轉到別的主機的登入頁，不再被交給人成 `html-page`，回去等、照別的主機判。
 - **導航之前的接續**：主機是登入主機的長相就整批暫停、不送 JS；分頁顯示 PDF 先交給人（`/auth/12345.pdf` 不再整批暫停）；判分頁此刻的網址，驗證頁的網址而沒有驗證字樣時等它轉走（約 60 秒，只讀網址）。
-- **使用者 2026-10-05**：停在 doi.org 卻看不到它自己的查無頁維持整批暫停（第 1 則，SKILL 改寫成已裁決）；網頁副檔名加 `cfm`、`cfml`、`xhtml`、`jsf`、`jspx`、`faces`、`shtml`、`phtml`（第 2 則）；`/sso-login`、`/login-required` 這類複合段算登入頁（第 3 則）；主機的登入字詞只認最左邊的標籤，`journals.auth.gr` 這種期刊平台不再停（第 4 則；「IdP 服務名在任何一個標籤都算」是 b34 自加的規則，不是這一則給的——#613 b41 更正，待使用者裁決）。
+- **使用者 2026-10-05**：停在 doi.org 卻看不到它自己的查無頁維持整批暫停（第 1 則，SKILL 改寫成已裁決）；網頁副檔名加 `cfm`、`cfml`、`xhtml`、`jsf`、`jspx`、`faces`、`shtml`、`phtml`（第 2 則）；`/sso-login`、`/login-required` 這類複合段算登入頁（第 3 則）；主機的登入字詞只認最左邊的標籤，`journals.auth.gr` 這種期刊平台不再停（第 4 則；「IdP 服務名在任何一個標籤都算」是 b34 自加的規則，不是這一則給的——#613 b41 更正，待使用者裁決；使用者 2026-11-04 第 9 則追認）。
 - 帶帳密的落地頁上，同站的 PDF 連結照常跟（先前被說成 `points off-site`、帳密印到 stderr）；印出的網址另去掉百分比編碼的路徑參數、多群組的 ASP.NET 段、沒有 scheme 的帳密，safari-browser 自己的錯誤訊息裡的網址也去憑證；每日帳本的 `landing` 不帶查詢。
 - SKILL 的驗證服務標籤、IdP 服務名、〈交給人之後〉的原因表都與程式逐字對帳。
 

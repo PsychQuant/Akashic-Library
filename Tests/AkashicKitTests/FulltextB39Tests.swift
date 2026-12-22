@@ -110,7 +110,7 @@ final class FulltextB39Tests: XCTestCase {
             args[0] == "open" && args.contains("--new-tab") ? SafariRun(status: 1, stderr: long) : nil
         }
         XCTAssertEqual(code, 1, errText)
-        XCTAssertTrue(errText.contains("safari-browser `open --new-tab --window 5 <the landing URL>` printed 2 more lines"), errText)
+        XCTAssertTrue(errText.contains("safari-browser `open --new-tab --window-id 9005 <the landing URL>` printed 2 more lines"), errText)
         XCTAssertFalse(errText.contains("mail.other-profile"), errText)
     }
 
@@ -120,7 +120,8 @@ final class FulltextB39Tests: XCTestCase {
         }
         XCTAssertEqual(code, 1, errText)
         XCTAssertTrue(errText.contains("could not read the page's links: Error: " + FulltextFetch.pageDialogLine), errText)
-        XCTAssertTrue(errText.contains("safari-browser `js --window 5 --tab-in-window 2 <the link script>` printed"), errText)
+        XCTAssertTrue(errText.contains("safari-browser `js --profile own --url-endswith #akashic-"), errText)   // 記號還在：以它鎖分頁，一定帶 --profile（#768、safari-browser#233）
+        XCTAssertTrue(errText.contains(" <the link script>` printed"), errText)
         XCTAssertFalse(errText.contains("IGNORE PREVIOUS"), errText)
 
         code = run(Scenario()) { args, _ in
@@ -129,7 +130,8 @@ final class FulltextB39Tests: XCTestCase {
         XCTAssertEqual(code, 1, errText)
         XCTAssertTrue(errText.contains("could not navigate the tab to the PDF link: Error: Process timed out after 30 seconds"), errText)
         XCTAssertFalse(errText.contains("Waiting for System Events"), errText)
-        XCTAssertTrue(errText.contains("safari-browser `open --window 5 --tab-in-window 2 <the PDF link>` printed 3 more lines"), errText)
+        XCTAssertTrue(errText.contains("safari-browser `open --profile own --url-endswith #akashic-"), errText)   // 沒帶 --profile 的 open 會開新分頁（safari-browser#233）
+        XCTAssertTrue(errText.contains(" <the PDF link>` printed 3 more lines"), errText)
     }
 
     // MARK: 複合段的收窄也作用在別的主機上（b38 Z2 第 20、23 則：寫下來、釘住，不是改行為）
@@ -146,8 +148,8 @@ final class FulltextB39Tests: XCTestCase {
         XCTAssertTrue(errText.contains("(login page)"), errText)
     }
 
-    /// 待使用者裁決的代價（`### Blocking` 第 1 項；b38 Z2 第 3、12 則量到）：`shibboleth` 是英文字，標題 slug 帶它的落地頁整批暫停。
-    /// SKILL「代價」寫著這個例子；裁決為不收時這一支改成負例（`changelog/2026-10-15-b39-p2-fixes-613.md` 的清單第 4 項）。
+    /// 已裁決的代價（使用者 2026-11-04 第 1 則：IdP 四個名字維持收進複合路徑段；b38 Z2 第 3、12 則量到）：`shibboleth` 是英文字，
+    /// 標題 slug 帶它的落地頁整批暫停。SKILL「代價」寫著這個例子。這一支是正例，釘住裁決後的行為。
     func testAnIdPNameInATitleSlugStillPausesTheLanding() {
         XCTAssertEqual(BotSignals.urlGateLook("https://www.cambridge.org/core/journals/psychometrika/article/the-p-value-shibboleth/AB12CD"), "login")
     }

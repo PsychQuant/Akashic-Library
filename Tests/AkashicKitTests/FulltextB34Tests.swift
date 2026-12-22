@@ -340,7 +340,7 @@ final class FulltextB34Tests: XCTestCase {
     // MARK: 使用者 2026-10-05 第 2、3、4 則：網頁副檔名、複合路徑段、主機標籤
 
     /// 第 4 則：主機名稱裡帶 auth 一類字樣的期刊平台不再因此整批暫停。登入字詞只認最左邊的標籤。（IdP 服務的名稱在任何一個標籤都算——那是 b34
-    /// 收窄時自加的規則、方向是多停，不是第 4 則給的；b41 更正這一句的出處，規則本身待使用者裁決，見 #613 的 `### Blocking`。）
+    /// 收窄時自加的規則、方向是多停，不是第 4 則給的；b41 更正這一句的出處，規則本身待使用者裁決，見 #613 的 `### Blocking`；使用者 2026-11-04 第 9 則追認。）
     func testHostLoginWordsCountOnlyInTheLeftmostLabelOrAsIdentityProviderNames() {
         for url in ["https://journals.auth.gr/index.php/x", "https://www.cas.cn/x", "https://files.sso-cdn.example.org/x", "https://user:login@pub.example/x",
                     "https://pub.example:443/x"] {
@@ -433,15 +433,15 @@ final class FulltextB34Tests: XCTestCase {
         XCTAssertEqual(Set(ticks(list)), BotSignals.identityProviderNames)
     }
 
-    /// 〈交給人之後〉的表逐一列交給人的原因：表的原因就是 `Handover` 的全部 `rawValue`（先前 SKILL 說「只有這四種」而程式有七種，
+    /// 〈結束碼 7 之後〉的表（#781 之前叫〈交給人之後〉）逐一列 `fetch` 交接的原因：表的原因就是 `Handover` 的全部 `rawValue`（先前 SKILL 說「只有這四種」而程式有七種，
     /// 範圍只是隱含的——b33 X3 第 10 則，與 b31 W4 第 5 則同形）。另外，「分頁到了別的主機時只有這四種」的四種要在表裡。
     func testTheSkillsHandoverTableIsTheHandoverEnum() throws {
         let skill = try skillText()
-        let table = between(skill, "| 原因 | 請使用者做什麼 |", "`pdf-shown` 也包含")
+        let table = between(skill, "| 原因 | 你做什麼 |", "**不要自己再發請求去取顯示中的 PDF**")
         let reasons = table.split(separator: "\n").filter { $0.hasPrefix("| `") }.compactMap { ticks($0).first }
         XCTAssertEqual(Set(reasons), Set(FulltextFetch.Handover.allCases.map(\.rawValue)))
         XCTAssertEqual(reasons.count, FulltextFetch.Handover.allCases.count, "\(reasons)")
-        let offSite = between(skill, "交給人的原因**只有這四種**", "沒有命中封閉清單**不代表不是登入頁**")
+        let offSite = between(skill, "`fetch` 交接的原因**只有這四種**", "沒有命中封閉清單**不代表不是登入頁**")
         let named = Set(ticks(offSite)).intersection(Set(FulltextFetch.Handover.allCases.map(\.rawValue)))
         XCTAssertEqual(named, ["pdf-shown", "left-site", "unverifiable", "doi-not-resolved", "html-page", "tab-unchanged", "button"],
                        "四種在別的主機上、三種只在文章站上，兩組合起來是全部")

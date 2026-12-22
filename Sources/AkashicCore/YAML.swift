@@ -896,6 +896,10 @@ public enum EntryYAML {
         guard let root = try Yams.compose(yaml: yaml), let map = root.mapping else {
             throw StoreYAMLError.notAMapping
         }
+        return try decodeFields(yaml, map: map)
+    }
+
+    fileprivate static func decodeFields(_ yaml: String, map: Yams.Node.Mapping) throws -> Entry {
         // oracle 預算：單次 decode 全檔共用（R7——per-block 重置可被 N 區塊
         // 聚合成 CPU 放大面，R6-verify HIGH）
         var oracleBudget = 200_000
@@ -1555,6 +1559,10 @@ public enum PersonYAML {
         guard let root = try Yams.compose(yaml: yaml), let map = root.mapping else {
             throw StoreYAMLError.notAMapping
         }
+        return try decodeFields(yaml, map: map)
+    }
+
+    fileprivate static func decodeFields(_ yaml: String, map: Yams.Node.Mapping) throws -> Person {
         var oracleBudget = 200_000
         let keys = try EntryYAML.keyStrings(map, known: knownPersonKeys, context: "person")
         let unknowns = try EntryYAML.captureUnknownBlocks(
@@ -1747,12 +1755,20 @@ public enum EntityKind: String, CaseIterable {
     ///   兩種模式下都擲錯。它們是明確的錯誤，不是舊格式的正常狀態。
     public static func peek(_ yaml: String, strict: Bool = true) throws -> EntityKind {
         let text = EntryYAML.stripLeadingBOM(yaml)
+        return try classify(checkedRoot(text), strict: strict)
+    }
+
+    fileprivate static func checkedRoot(_ text: String) throws -> Yams.Node.Mapping {
         // #36：**這是 entities 佈局的第一個動作**——沒有這道守衛，decode 端的預算根本
         // 來不及跑。（實測：接了三個 decode 入口仍 timeout，因為 load() 先走這裡。）
         try AliasEventBudget.check(text, context: "entity")
         guard let root = try Yams.compose(yaml: text), let map = root.mapping else {
             throw StoreYAMLError.invalidField("entity", "根節點必須是 mapping")
         }
+        return map
+    }
+
+    fileprivate static func classify(_ map: Yams.Node.Mapping, strict: Bool) throws -> EntityKind {
 
         // 裸鍵 ＝ 值為空 scalar。`person:` 解析成 scalar("")；`person: true` 不是裸鍵。
         var bareKeys: [String] = []
@@ -1819,6 +1835,30 @@ public enum EntityKind: String, CaseIterable {
         guard let t = map["type"]?.scalar?.string, knownLabels.contains(t),
               t != label.rawValue else { return }
         throw StoreYAMLError.shapeLabelContradiction(label: label.rawValue, typeField: t)
+    }
+}
+
+/// 讀取 entities/ 時，種類判定與欄位解碼共用同一份已通過別名與容量檢查的對應表。
+/// 其生命週期只涵蓋這一檔，保留原始字串供未知欄位逐位元組讀取。
+package enum DecodedEntity {
+    case work(Entry)
+    case person(Person)
+    case organization(Organization)
+    case venue(Venue)
+    case divergence(Divergence)
+
+    package init(_ yaml: String, strict: Bool) throws {
+        let text = EntryYAML.stripLeadingBOM(yaml)
+        let map = try EntityKind.checkedRoot(text)
+        let kind = try EntityKind.classify(map, strict: strict)
+        try EntryYAML.assertNoLossyContentChars(text, context: kind == .work ? "entry" : kind.rawValue)
+        switch kind {
+        case .work: self = .work(try EntryYAML.decodeFields(text, map: map))
+        case .person: self = .person(try PersonYAML.decodeFields(text, map: map))
+        case .organization: self = .organization(try OrganizationYAML.decodeFields(text, map: map))
+        case .venue: self = .venue(try VenueYAML.decodeFields(text, map: map))
+        case .divergence: self = .divergence(try DivergenceYAML.decodeFields(text, map: map))
+        }
     }
 }
 
@@ -2191,6 +2231,10 @@ public enum OrganizationYAML {
         guard let root = try Yams.compose(yaml: yaml), let map = root.mapping else {
             throw StoreYAMLError.notAMapping
         }
+        return try decodeFields(yaml, map: map)
+    }
+
+    fileprivate static func decodeFields(_ yaml: String, map: Yams.Node.Mapping) throws -> Organization {
         var oracleBudget = 200_000
         let keys = try EntryYAML.keyStrings(map, known: knownKeys, context: "organization")
         let unknowns = try EntryYAML.captureUnknownBlocks(
@@ -2402,6 +2446,10 @@ public enum VenueYAML {
         guard let root = try Yams.compose(yaml: yaml), let map = root.mapping else {
             throw StoreYAMLError.notAMapping
         }
+        return try decodeFields(yaml, map: map)
+    }
+
+    fileprivate static func decodeFields(_ yaml: String, map: Yams.Node.Mapping) throws -> Venue {
         var oracleBudget = 200_000
         let keys = try EntryYAML.keyStrings(map, known: knownKeys, context: "venue")
         let unknowns = try EntryYAML.captureUnknownBlocks(
@@ -2526,6 +2574,10 @@ public enum DivergenceYAML {
         guard let root = try Yams.compose(yaml: yaml), let map = root.mapping else {
             throw StoreYAMLError.notAMapping
         }
+        return try decodeFields(yaml, map: map)
+    }
+
+    fileprivate static func decodeFields(_ yaml: String, map: Yams.Node.Mapping) throws -> Divergence {
         var oracleBudget = 200_000
         let keys = try EntryYAML.keyStrings(map, known: knownKeys, context: "divergence")
         let unknowns = try EntryYAML.captureUnknownBlocks(

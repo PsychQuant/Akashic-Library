@@ -57,11 +57,12 @@ final class ShadowedPairCensusCLITests: XCTestCase {
         try PersonYAML.encode(p).write(to: store.personURL(key: p.key), atomically: true, encoding: .utf8)
     }
 
-    /// `library:` 那一行之後的輸出（index 重建之後的統計與普查段）。
+    /// `library:` 那一行之後的輸出（index 重建之後的統計與普查段）。增量更新是否可用（#893）說的是佈局、不是記錄內容，
+    /// 有 legacy 檔時本來就會變，所以不在這裡，由呼叫端另外斷言。
     private func census(_ output: String) -> [String] {
         let lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard let i = lines.firstIndex(where: { $0.hasPrefix("library: ") }) else { return lines }
-        return Array(lines[(i + 1)...])
+        return lines[(i + 1)...].filter { !$0.hasPrefix("增量更新索引：") }
     }
 
     // MARK: - doctor
@@ -96,6 +97,8 @@ final class ShadowedPairCensusCLITests: XCTestCase {
         let after = try cli(["doctor"])
         XCTAssertEqual(after.status, 0, after.output)
         XCTAssertTrue(after.output.contains("legacy 拷貝"), "前提：這一對有被認出來（crossRecordIssues 的 warning）：\(after.output)")
+        XCTAssertTrue(before.output.contains("增量更新索引：可用\n"), before.output)
+        XCTAssertTrue(after.output.contains("增量更新索引：不可用（舊佈局的作品檔）\n"), after.output)
         XCTAssertEqual(census(after.output), census(before.output),
                        "同一筆記錄的 legacy 拷貝不讓 index 之後的任何讀數改變：\n--- 沒有拷貝 ---\n\(before.output)\n--- 有拷貝 ---\n\(after.output)")
     }

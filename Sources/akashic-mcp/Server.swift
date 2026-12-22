@@ -119,7 +119,7 @@ actor AkashicMCPServer {
              description: "人物實體列表／查詢：回 [{key, names（含 aliases）, orcid, openalex, 有才出現的 unknownFields}]。",
              inputSchema: obj(["query": str("關鍵字（比對 key 與所有 alias；省略＝全部）")])),
         Tool(name: "akashic_doctor",
-             description: "library 健康報告：entries／people／relations 統計、indexRebuilt、unresolvedAuthorLiterals、divergences（歧異記錄數）、digestSources、noAuthorizedName、authorizedOnlyByCitationForm、orphaned／orphanedAdditionalSources（後者：主連結仍在、附加來源已在 Zotero 端刪除）；有事才出現：quarantined、unknownFieldFiles（含較新 schema 未知欄位的檔案）、layoutResidue、deceasedWithOpenAffiliation、sources（存檔審計；orphanBlobs／danglingIndexEntries／malformedIndexLines／unreadableShards；occupantProblems[]＝位址上不是普通檔或大小與 index 不符 {path, kind＝notRegularFile／sizeMismatch, occupant, storedBytes, indexedBytes}；strayTemporaryFiles[]＝存檔的暫存檔 {path, bytes, ageSeconds（null＝判不出）, possiblyInProgress}，一小時內還在動或判不出的不要刪；後兩列各 20 則、總數在 *Total）、crossRecordIssues（有 error 時 index 不重建、note 說明）、recordIssues（各族與 StoreHealth 的家族存取子一一對應，含 deadVerdicts、contradictoryVerdicts、duplicateVerdictRecords、duplicateReferences；duplicateVerdictRecords 不計的那一格見 docs/store-format.md §3.5）。recordIssues.first 截 20 則、受 48 KiB 位元組預算（被截時 firstCappedByBudget 為 true）。count／errors 與各族計數都是**訊息則數**（一則可能是一筆記錄、一個配對或一組重複）；cappedRecords（以記錄計）> 0 時都是下限：組合式的六族（清單見 CLI `akashic validate --help`）每筆記錄至多 20 則、其餘一句概括（CLI validate 每筆一樣至多 20 則，只是不把總則數截成 20），其餘家族無此上限。owner 給定時同 CLI `akashic validate --owner`：只回那一筆記錄的 per-record 問題、不套每筆 20 則的列出上限：回 listing（full）／total／errors／issues（每則截 1,000 字元、同一個 48 KiB 預算，被截時 truncated＝true、total 仍完整）／scope；唯讀，不重建 index、不含跨記錄檢查與 quarantine；找不到或同 kind 同 key 兩筆以上時拒絕。",
+             description: "library 健康報告：entries／people／relations 統計、indexRebuilt、incrementalIndex（available＝編輯作品能否只更新索引的相關列，不能時 reasons 列原因）、unresolvedAuthorLiterals、divergences（歧異記錄數）、digestSources、noAuthorizedName、authorizedOnlyByCitationForm、orphaned／orphanedAdditionalSources（後者：主連結仍在、附加來源已在 Zotero 端刪除）；有事才出現：quarantined、unknownFieldFiles（含較新 schema 未知欄位的檔案）、layoutResidue、deceasedWithOpenAffiliation、sources（存檔審計；orphanBlobs／danglingIndexEntries／malformedIndexLines／unreadableShards；occupantProblems[]＝位址上不是普通檔或大小與 index 不符 {path, kind＝notRegularFile／sizeMismatch, occupant, storedBytes, indexedBytes}；strayTemporaryFiles[]＝存檔的暫存檔 {path, bytes, ageSeconds（null＝判不出）, possiblyInProgress}，一小時內還在動或判不出的不要刪；後兩列各 20 則、總數在 *Total）、crossRecordIssues（有 error 時 index 不重建、note 說明）、recordIssues（各族與 StoreHealth 的家族存取子一一對應，含 deadVerdicts、contradictoryVerdicts、duplicateVerdictRecords、duplicateReferences；duplicateVerdictRecords 不計的那一格見 docs/store-format.md §3.5）。recordIssues.first 截 20 則、受 48 KiB 位元組預算（被截時 firstCappedByBudget 為 true）。count／errors 與各族計數都是**訊息則數**（一則可能是一筆記錄、一個配對或一組重複）；cappedRecords（以記錄計）> 0 時都是下限：組合式的六族（清單見 CLI `akashic validate --help`）每筆記錄至多 20 則、其餘一句概括（CLI validate 每筆一樣至多 20 則，只是不把總則數截成 20），其餘家族無此上限。owner 給定時同 CLI `akashic validate --owner`：只回那一筆記錄的 per-record 問題、不套每筆 20 則的列出上限：回 listing（full）／total／errors／issues（每則截 1,000 字元、同一個 48 KiB 預算，被截時 truncated＝true、total 仍完整）／scope；唯讀，不重建 index、不含跨記錄檢查與 quarantine；找不到或同 kind 同 key 兩筆以上時拒絕。",
              inputSchema: obj([
                 "owner": str("選填：<kind>:<key>，只看這一筆記錄；kind 是 work／person／organization／venue／divergence，必填、不猜（divergence 的 key 是 UUID）；省略＝全庫健康報告"),
              ])),
@@ -138,7 +138,7 @@ actor AkashicMCPServer {
                 "library": str("store **內**的 membership 分類 key 過濾（選填，僅 key 直查時生效）。**不是** store root"),
              ])),
         Tool(name: "akashic_libraries",
-             description: "具名 library（成員集合視角）：list 回 [{key, name, description, kind 與規則, members（成員數）, nonconforming}]；create 建 registry（kind 必填；回 created、membership）；set-kind 標性質與規則（整值替換，回 previous、previousBasis、nonconforming；換掉既有規則要求 registry 檔已 commit）；check 回 members、nonconforming（不符規則的成員）、total、truncated 與 basisProblem；add／remove 改 entry 的 akashic.libraries、回 citekey、libraries（改後清單），指名的 work 無法唯一定位時整批拒絕、零寫入。kind：topic 照寫；rule 以 venue 界定；document 以文件的 cites 界定。add 不符規則的不寫（回 written:false、skipped 原因、basis），未標性質的 library 拒絕 add。細節見 akashic library --help。" + legacyCopyNote,
+             description: "具名 library（成員集合視角）：list 回 [{key, name, description, kind 與規則, members（成員數）, nonconforming}]；create 建 registry（kind 必填；回 created、membership）；set-kind 標性質與規則（整值替換，回 previous、previousBasis、nonconforming；換掉既有規則要求 registry 檔已 commit）；check 回 members、nonconforming（不符規則的成員）、total、truncated 與 basisProblem；add／remove 改 entry 的 akashic.libraries、回 citekey、libraries（改後清單），指名的 work 無法唯一定位時整批拒絕、零寫入。kind：topic 依指定成員；rule 以 venue 界定；document 以文件的 cites 界定。add 不符規則的不寫（回 written:false、skipped 原因、basis），未標性質的 library 拒絕 add。成員關係未變回 written:false，不帶 skipped。多篇同一書單先核對目標庫，CLI 用 akashic library add 或 remove 一次傳多個 citekey。" + legacyCopyNote,
              inputSchema: obj([
                 "action": str("list | create | add | remove | set-kind | check"),
                 "key": str("library key（list 以外必填）"),
@@ -189,7 +189,7 @@ actor AkashicMCPServer {
                 "judge": strArray("逐篇判定（#386）：citekey:authorIndex:personKey=判定理由（以第一個 = 切；必填、≤ 4,096 位元組，超過整批拒絕、不截斷，#648），理由逐字寫進 verdict，回 judged；**歧義列也適用**。輸入錯（含同一作者位判給兩個人）整批拒絕零寫入；store 狀態不符（位置已歸戶、無法唯一定位、找不到原 literal 等）該筆略過並在 skipped 具名。已歸給同一個人：同一句理由＝no-op（alreadyJudged），不同則略過；由 apply 歸戶的寫一筆並存判定（coexistsWith:\"nominated\"，需 format ≥ 19）；理由存不進去時照常歸戶（verdictNotRecorded）。任一筆寫出後超過 8 MiB 讀取上限即整批零寫入。需 store format ≥ 8"),
              ])),
         Tool(name: "akashic_create_entry",
-             description: "建庫外手動文獻（無 Zotero provenance；citekey 自動生成；回 citekey 與 id）。DOI 已在庫時照常建（erratum 會與原文共用 DOI），回應的 doiHits 列出命中的 citekey；建檔前可用 akashic_enrich 乾跑（proposal 帶 doi）查。",
+             description: "建庫外手動文獻（無 Zotero provenance；citekey 自動生成；回 citekey 與 id）。DOI 已在庫時照常建（erratum 會與原文共用 DOI），回應的 doiHits 列出命中的 citekey；建檔前可用 akashic_enrich 乾跑（proposal 帶 doi）查。多篇核對目標庫後，用 CLI akashic create-entry --format json --file 傳入整個陣列。",
              inputSchema: obj([
                 "type": str("biblatex type（article/book/…）"),
                 "title": str("標題"),
@@ -384,7 +384,7 @@ actor AkashicMCPServer {
                                     "description": .string("true＝只回計畫不寫入")]),
              ])),
         Tool(name: "akashic_enrich",
-             description: "generic add-only 補值（CLI `akashic enrich --help`；與 akashic_enrich_from_zotero 同一份政策）。"
+             description: "generic add-only 補值，多筆合併為同一個 proposals 陣列（CLI `akashic enrich --help`；與 akashic_enrich_from_zotero 同一份政策）。"
                         + "每筆提案以 citekey 或 doi（恰一個）指名一筆 work，**只補 fields 裡不存在的鍵**，既有值不動；doi／pmid／isbn 走結構化欄位（部分解析時原字串留在 fields，該筆帶 partial）、"
                         + "issn 一律拒、date 空才補、authors 完全為空且 include_absent_authors 才補 literal；type／title／venues／attachments 不碰。"
                         + "來源四欄（sourceDigest／sourceURL／sourceRetrieved／sourceStatus）齊備時，每個補進去的欄位（fields 的鍵、doi／pmid／isbn、date）同一次寫入一筆 retrieval reference（冪等比位元組）；"

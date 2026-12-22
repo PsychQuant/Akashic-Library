@@ -23,9 +23,9 @@ import AkashicIndex
 extension AkashicService {
 
     /// 寫檔之後重建 index；失敗回傳那個錯誤（不擲出），由呼叫端併進報告。
-    func rebuildIndexCapturingFailure() -> Error? {
+    func rebuildIndexCapturingFailure(updating plan: LibraryIndex.EntryUpdate? = nil) -> Error? {
         do {
-            try LibraryIndex(store: store).rebuild()
+            try LibraryIndex(store: store).updateAfterWrite(plan)
             return nil
         } catch {
             return error

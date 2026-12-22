@@ -42,6 +42,23 @@ final class ImportZoteroReportSurfaceTests: XCTestCase {
         try payload(try service.importZotero(zoteroDb: fixture.dbURL.path, libraryID: nil))
     }
 
+    func testUnchangedPullKeepsTheIndexAndStillRepairsAMissingOne() throws {
+        _ = try importPayload()
+        let url = store.indexURL
+        func fileNumber() throws -> UInt64 {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            return try XCTUnwrap(attributes[.systemFileNumber] as? NSNumber).uint64Value
+        }
+        let before = try fileNumber()
+        let second = try importPayload()
+        XCTAssertEqual(second["unchanged"] as? Int, 2)
+        XCTAssertEqual(try fileNumber(), before)
+        try FileManager.default.removeItem(at: url)
+        _ = try importPayload()
+        let rows = try SQLiteDB(path: url.path, readOnly: true).query("SELECT COUNT(*) AS count FROM entries")
+        XCTAssertEqual(rows.first?["count"] as? Int, 2)
+    }
+
     /// 兩筆同來源的 entry：先匯入一次，再寫一筆同來源的複本。
     @discardableResult
     private func seedTwins() throws -> (a: Entry, b: Entry) {

@@ -84,13 +84,13 @@ public struct GraphModel {
         self.store = store.store
     }
 
-    /// 外部變更後的索引重建（全庫掃描，不放在互動路徑上）。
+    /// 索引過期時才重建。畫面已有相同來源的資料就不再解碼。
     ///
     /// index 的**位置**由 `store` 的 key/environment 決定（#101：帶 key →
     /// `<home>/index/<key>.sqlite`；keyless → in-store `.akashic/index.sqlite`）。
     /// 呼叫端一律用 `AppState.store`，不得自己 `LibraryStore(root:)`。
-    public func rebuildIndex() throws {
-        _ = try LibraryIndex(store: store).rebuild()
+    public func rebuildIndex(reusing records: LibraryIndex.Records? = nil) throws {
+        try LibraryIndex(store: store).ensureFresh(reusing: records)
     }
 
     /// 互動路徑（focus/depth 變更）：只查詢既有索引，不做全庫重建。

@@ -46,6 +46,9 @@ public final class AppState {
     /// 每次 load() 遞增。App 層 model（People/Quarantine/Graph）以此為
     /// re-create 訊號，外部變更（FileWatcher reload）才會反映到快取清單。
     public private(set) var reloadCount: Int = 0
+    /// 畫面與索引的共同輸入。觀察者只需在整份資料套用完畢後看 reloadCount。
+    @ObservationIgnored private(set) var loadedRecords: LibraryIndex.Records?
+    @ObservationIgnored private var awaitingOwnChange = false
     /// 最近一次外部變更同步的時間（FileWatcher 觸發）。UI 以此顯示
     /// 「外部變更已同步」提示——App 是 write-through 模型（沒有草稿緩衝），
     /// 外部覆蓋不會遺失使用者輸入，但要讓使用者知道畫面剛被外部更新。
@@ -164,7 +167,11 @@ public final class AppState {
     // MARK: - 載入與統計
 
     public func load() throws {
-        let loaded = try store.load()
+        install(try LibraryIndex(store: store).readRecords())
+    }
+
+    private func install(_ records: LibraryIndex.Records, afterWrite: Bool = false) {
+        let loaded = records.load
         // #709：清單與裁決台以 entities/ 那份為準（同一筆記錄的 legacy 拷貝不列）；逐筆的可寫性不因過濾改變（見 helper 的 doc；裁決台逐筆定位寫入，所以這句在這裡成立）。
         // 健康總覽照舊用完整的 `loaded`——兩份並存要看得到。
         let view = loaded.withoutShadowedLegacyCopies()
@@ -191,6 +198,8 @@ public final class AppState {
         }
         // #708：使用者刪掉 legacy 那份之後，提示不再叫他去清一個已經不在的檔
         legacyCopyNotice = legacyCopyNotice?.stillPresent()
+        loadedRecords = records
+        awaitingOwnChange = afterWrite
         reloadCount += 1
     }
 
@@ -202,6 +211,11 @@ public final class AppState {
 
     /// FileWatcher 的 reload 入口：同 load()，另外蓋上外部同步時戳。
     public func externalReload() throws {
+        // FileWatcher 也會看見本機原子換檔。只略過與本次寫入完全吻合的通知。
+        if awaitingOwnChange, loadedRecords?.matches(store) == true {
+            awaitingOwnChange = false
+            return
+        }
         try load()
         lastExternalSyncAt = Date()
     }
@@ -234,14 +248,14 @@ public final class AppState {
     }
 
     public var filteredEntries: [Entry] {
-        entries.filter { entry in
+        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        let journal = filterJournal?.lowercased()
+        return entries.filter { entry in
             if let type = filterType, entry.type.rawValue != type { return false }
             if let tag = filterTag, !entry.akashic.tags.contains(tag) { return false }
-            if let journal = filterJournal,
-               entry.fields["journaltitle"]?.lowercased() != journal.lowercased() { return false }
+            if let journal, entry.fields["journaltitle"]?.lowercased() != journal { return false }
             if let library = filterLibrary,
                !entry.akashic.libraries.contains(library) { return false }
-            let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
             if !query.isEmpty {
                 let haystack = ([entry.citekey, entry.title]
                     + entry.authors.map(\.displayName)).joined(separator: "\n").lowercased()
@@ -376,26 +390,40 @@ public final class AppState {
         // 從磁碟重讀最新版本再 patch——記憶體快照可能落後外部工具（CLI/MCP/
         // Zotero pull）最多一個 FileWatcher debounce 視窗；用舊快照整筆寫回
         // 會把外部剛更新的書目層（title/authors/fields）蓋回舊值（lost update）。
-        let load = try store.load()
+        let index = LibraryIndex(store: store)
+        let edit = loadedRecords.flatMap { index.prepareEdit(citekey: citekey, matching: $0) }
+        let records: LibraryIndex.Records
+        if edit != nil, let loadedRecords {
+            records = loadedRecords
+        } else {
+            records = try index.readRecords()
+        }
+        let load = records.load
         let entries = load.entries
         // #628（R1 verify）：citekey 重複或與另一筆共用 id 時 `first(where:)` 會猜是哪一筆——拒絕
-        if entries.unlocatableCitekeys.contains(citekey) {
+        if edit == nil, entries.unlocatableCitekeys.contains(citekey) {
             throw StoreIOError.invalidKey("citekey（無法唯一定位：\(UnlocatableReason.work)；先修好，#628／#641）", citekey)
         }
-        guard var entry = entries.first(where: { $0.citekey == citekey }) else {
+        guard var entry = edit?.entry ?? entries.first(where: { $0.citekey == citekey }) else {
             throw StoreIOError.invalidKey("citekey（不存在）", citekey)
         }
         try checking?(load, entry)
+        let original = entry
         change(&entry)
+        if try store.canKeepFile(original, entry) {
+            if edit == nil { try index.ensureFresh(reusing: records) }
+            if loadedRecords?.hasSameSource(as: records) != true { install(records) }
+            return
+        }
         try recordingLegacyCopies {   // #708
             try store.writeEntry(entry)
-            try reindexAndReload()
+            install(try index.updateAndLoad(edit?.update, reusing: records), afterWrite: true)
         }
     }
 
     func reindexAndReload() throws {
-        _ = try LibraryIndex(store: store).rebuild()
-        try load()
+        let result = try LibraryIndex(store: store).rebuildAndLoad()
+        install(result.records, afterWrite: true)
     }
 
     /// App 寫入者的收集範圍（#708）。`body` 裡的 `writeEntry`／`writePerson` 寫進 `entities/`、而搬移後的 legacy 拷貝刪不掉時，

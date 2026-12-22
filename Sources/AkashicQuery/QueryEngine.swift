@@ -1,6 +1,7 @@
 import Foundation
 import AkashicCore
 import AkashicSQLite
+import AkashicIndex
 
 public struct QueryFilter: Equatable {
     /// 三種作者位置任一命中即選（#720）：person key 完全命中；已歸戶作者所指 person 的**某一個**名字
@@ -60,6 +61,41 @@ public struct QueryEngine {
 
     public init(indexPath: URL) throws {
         db = try SQLiteDB(path: indexPath.path, readOnly: true)
+    }
+
+    package init<Value>(lookup: LibraryIndex.Lookup<Value>) {
+        db = lookup.database
+    }
+
+    /// 空查詢結果仍需區分「沒有」與「可能在隔離檔中」。查不到計數時交給呼叫端重新確認。
+    public func quarantinedCount() throws -> Int? {
+        try db.query("SELECT quarantined FROM index_identity").first?["quarantined"] as? Int
+    }
+
+    private static let batchSize = 400
+
+    package enum LiteralField { case author, venue }
+
+    /// 同一作品的多筆判定共用查詢結果。用 Swift 的集合比對原文，
+    /// 保留 Unicode 正規等價的判斷。已歸戶的鍵不算原文。
+    package func workLiterals(for citekeys: Set<String>, field: LiteralField) throws -> [String: Set<String>] {
+        let table = field == .author ? "authors" : "venue_refs"
+        let keys = Array(citekeys)
+        var result: [String: Set<String>] = [:]
+        for start in stride(from: 0, to: keys.count, by: Self.batchSize) {
+            let batch = Array(keys[start..<min(start + Self.batchSize, keys.count)])
+            let placeholders = Array(repeating: "?", count: batch.count).joined(separator: ",")
+            let rows = try db.query("""
+                SELECT e.citekey, r.literal FROM entries e JOIN \(table) r ON r.entry_uuid = e.uuid
+                WHERE e.citekey IN (\(placeholders)) AND r.literal IS NOT NULL
+                """, bind: batch)
+            for row in rows {
+                if let key = row["citekey"] as? String, let literal = row["literal"] as? String {
+                    result[key, default: []].insert(literal)
+                }
+            }
+        }
+        return result
     }
 
     // MARK: - 欄位篩選
@@ -161,6 +197,19 @@ public struct QueryEngine {
         return try summaries(sql, bind: bind)
     }
 
+    /// 列載體時只需要篇數。與 venueWorks 相同，同一篇的多個同名載體只計一次。
+    public func venueWorkCounts() throws -> [String: Int] {
+        let rows = try db.query("""
+            SELECT venue_key, COUNT(DISTINCT entry_uuid) AS n FROM venue_refs
+            WHERE venue_key IS NOT NULL GROUP BY venue_key
+            """)
+        var result: [String: Int] = [:]
+        for row in rows {
+            if let key = row["venue_key"] as? String { result[key] = row["n"] as? Int }
+        }
+        return result
+    }
+
     public struct CoAuthor: Equatable {
         public var personKey: String?
         public var name: String
@@ -178,8 +227,10 @@ public struct QueryEngine {
         }
         bind.append(key)
         let rows = try db.query("""
-            SELECT a.person_key AS pk, a.literal AS lit, COUNT(DISTINCT a.entry_uuid) AS n
+            SELECT a.person_key AS pk, a.literal AS lit, p.display_name AS display_name,
+                   COUNT(DISTINCT a.entry_uuid) AS n
             FROM authors a
+            LEFT JOIN people p ON p.key = a.person_key
             WHERE a.entry_uuid IN (\(scope))
               AND (a.person_key IS NULL OR a.person_key != ?)
             GROUP BY a.person_key, a.literal
@@ -188,7 +239,7 @@ public struct QueryEngine {
         return rows.map { row in
             let pk = row["pk"] as? String
             let lit = row["lit"] as? String
-            return CoAuthor(personKey: pk, name: pk ?? lit ?? "?",
+            return CoAuthor(personKey: pk, name: (row["display_name"] as? String) ?? pk ?? lit ?? "?",
                             count: row["n"] as? Int ?? 0)
         }
     }
@@ -267,22 +318,37 @@ public struct QueryEngine {
     }
 
     func summaries(_ sql: String, bind: [Any?]) throws -> [EntrySummary] {
-        try db.query(sql, bind: bind).map { row in
-            let uuid = row["uuid"] as? String ?? ""
-            let authorRows = (try? db.query(
-                "SELECT person_key, literal FROM authors WHERE entry_uuid = ? ORDER BY position",
-                bind: [uuid])) ?? []
-            let authors = authorRows.compactMap { r -> String? in
-                (r["person_key"] as? String) ?? (r["literal"] as? String)
+        let rows = try db.query(sql, bind: bind)
+        // 只查命中的作者列。限制每批的 bind 數量，SQL 內插只產生問號與逗號。
+        var result: [EntrySummary] = []
+        result.reserveCapacity(rows.count)
+        for start in stride(from: 0, to: rows.count, by: Self.batchSize) {
+            let batch = rows[start..<min(start + Self.batchSize, rows.count)]
+            let ids = batch.map { $0["uuid"] as? String ?? "" }
+            let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ",")
+            let authorRows = try db.query("""
+                SELECT entry_uuid, person_key, literal FROM authors
+                WHERE entry_uuid IN (\(placeholders)) ORDER BY entry_uuid, position
+                """, bind: ids)
+            var authors: [String: [String]] = [:]
+            for author in authorRows {
+                guard let id = author["entry_uuid"] as? String,
+                      let name = (author["person_key"] as? String) ?? (author["literal"] as? String)
+                else { continue }
+                authors[id, default: []].append(name)
             }
-            return EntrySummary(
-                uuid: uuid,
-                citekey: row["citekey"] as? String ?? "",
-                type: row["type"] as? String ?? "",
-                title: row["title"] as? String ?? "",
-                year: row["year"] as? Int,
-                journal: row["journal"] as? String,
-                authors: authors)
+            for row in batch {
+                let uuid = row["uuid"] as? String ?? ""
+                result.append(EntrySummary(
+                    uuid: uuid,
+                    citekey: row["citekey"] as? String ?? "",
+                    type: row["type"] as? String ?? "",
+                    title: row["title"] as? String ?? "",
+                    year: row["year"] as? Int,
+                    journal: row["journal"] as? String,
+                    authors: authors[uuid] ?? []))
+            }
         }
+        return result
     }
 }

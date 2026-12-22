@@ -420,7 +420,16 @@ public enum AddOnlyEnrichment {
         // 同一個 store 的 `create-entry --dry-run` 卻說「DOI 已在」。陣列保留每一筆；後面的提案看得到前面補的鍵，靠的是就地更新那一筆的位置。
         var working = entries
         var positions: [String: [Int]] = [:]
-        for (i, e) in entries.enumerated() { positions[e.citekey, default: []].append(i) }
+        // #888：只有這批確實按 DOI 定位時才建表。以陣列位置為單位，
+        // 不把共用 citekey 的兩筆記錄或同一篇上的重複識別碼混為一談。
+        let byDOI = validated.contains { $0.raw.doi != nil }
+        var doiPositions: [String: Set<Int>] = [:]
+        for (i, e) in entries.enumerated() {
+            positions[e.citekey, default: []].append(i)
+            if byDOI {
+                for doi in e.canonicalDOIs { doiPositions[doi.normalized, default: []].insert(i) }
+            }
+        }
         // #628：citekey 在 store 裡不只一筆、或與另一筆共用 id——寫入以 citekey／id 定位，補值會落到猜的那一筆；#641 起也含檔案寫入時會被拒的
         let unlocatable = entries.unlocatableCitekeys
 
@@ -447,7 +456,7 @@ public enum AddOnlyEnrichment {
                                              matches: [], sourceDigest: digest))
                     continue
                 }
-                let hits = working.filter { $0.canonicalDOIs.contains(target) }
+                let hits = (doiPositions[target.normalized] ?? []).sorted().map { working[$0] }
                 // 同一個 citekey 的兩筆（同一筆記錄的 legacy 拷貝與 entities/ 那份）在 `matches` 只列一次；歧義與否看筆數
                 let matches = Set(hits.map(\.citekey)).sorted()
                 if hits.isEmpty {
@@ -487,7 +496,13 @@ public enum AddOnlyEnrichment {
                 category = outcome.refused.isEmpty ? .skipped : .rejected
             } else {
                 category = .added
-                working[position] = applied(outcome, to: entry)
+                let updated = applied(outcome, to: entry)
+                if byDOI, !outcome.addedDOIs.isEmpty {
+                    // 結構化識別碼優先於殘留欄位。先撤銷原先的對應，再登記本筆的新值。
+                    for doi in entry.canonicalDOIs { doiPositions[doi.normalized]?.remove(position) }
+                    for doi in updated.canonicalDOIs { doiPositions[doi.normalized, default: []].insert(position) }
+                }
+                working[position] = updated
             }
             result.items.append(Item(proposalIndex: i, citekey: citekey, category: category,
                                      outcome: outcome, additions: additions(of: outcome),

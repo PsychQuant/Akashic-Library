@@ -83,8 +83,7 @@ struct GraphCanvasView: View {
         }
         .onChange(of: focusCitekey) { rebuild() }
         .onChange(of: depth) { rebuild() }
-        // 外部變更（FileWatcher/衍生層編輯後 reload）→ 索引重建一次 + 圖形重查。
-        // 索引重建只綁 reloadCount，不綁 focus/depth 互動（那只需要查詢既有索引）。
+        // 只在資料變動與初次顯示時確認索引。焦點與深度的變動只需查詢。
         .onChange(of: state.reloadCount) { rebuildIndexThenGraph() }
         .task { rebuildIndexThenGraph() }
         .alert("載入失敗", isPresented: Binding(
@@ -192,12 +191,12 @@ struct GraphCanvasView: View {
                               canvasSize: canvasSize, scale: scale, hitRadius: hitRadius)
     }
 
-    /// 外部變更後：索引重建一次（全庫掃描，不放在互動路徑上），再重查圖形。
+    /// 編輯後索引通常已經更新，外部變更則可重用剛載入的記錄。
     /// 邏輯在 GraphModel（#113 下沉使其可測）；view 只做 @State 寫回與錯誤呈現。
     private func rebuildIndexThenGraph() {
         do {
             // #101：一律走 state.store——key/environment 決定 index 位置
-            try GraphModel(store: state.resolvedStore).rebuildIndex()
+            try GraphModel(store: state.resolvedStore).rebuildIndex(reusing: state.loadedRecords)
         } catch {
             loadError = displaySafeErrorMultiline(error)
             return

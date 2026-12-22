@@ -2,6 +2,8 @@ import XCTest
 @testable import AkashicCore
 @testable import AkashicStoreIO
 @testable import AkashicAppKit
+import AkashicIndex
+import AkashicSQLite
 
 final class AppStateTests: XCTestCase {
     var root: URL!
@@ -31,6 +33,80 @@ final class AppStateTests: XCTestCase {
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: root)
+    }
+
+    private func fileNumber(_ url: URL) throws -> UInt64 {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        return try XCTUnwrap(attributes[.systemFileNumber] as? NSNumber).uint64Value
+    }
+
+    func testSingleEditRetainsUnrelatedIndexRowsAndRefreshesTheView() throws {
+        let index = LibraryIndex(store: state.store)
+        try index.rebuild()
+        let db = try SQLiteDB(path: state.store.indexURL.path, readOnly: false)
+        try db.execute("UPDATE entries SET rowid = 9000 WHERE citekey = 'olsson1979maximum'")
+        db.closeForHandoff()
+        let before = state.reloadCount
+        try state.addTag(citekey: "cheng2025identifiability", tag: "incremental")
+        XCTAssertEqual(state.reloadCount, before + 1)
+        XCTAssertTrue(state.entries.contains { $0.akashic.tags.contains("incremental") })
+        let current = try SQLiteDB(path: state.store.indexURL.path, readOnly: true)
+        XCTAssertEqual(try current.query("SELECT rowid FROM entries WHERE citekey = 'olsson1979maximum'").first?["rowid"] as? Int, 9000)
+        XCTAssertNil(try index.ensureFresh())
+        XCTAssertTrue(state.loadedRecords?.matches(state.store) == true)
+    }
+
+    func testNoChangeDoesNotPublishANewGenerationOrReplaceAnUpToDateIndex() throws {
+        let key = "cheng2025identifiability"
+        try state.setStatus(citekey: key, status: "reading")
+        let url = state.store.entityURL(id: try XCTUnwrap(state.entries.first).id)
+        let record = try fileNumber(url), index = try fileNumber(state.store.indexURL)
+        let before = state.reloadCount
+        try state.addTag(citekey: key, tag: "identifiability")
+        try state.removeTag(citekey: key, tag: "missing")
+        try state.setStatus(citekey: key, status: "reading")
+        try state.removeFromLibrary(citekey: key, libraryKey: "absent")
+        try state.removeRelation(citekey: key, kind: .related, target: "nothing")
+        XCTAssertEqual(try fileNumber(url), record)
+        XCTAssertEqual(try fileNumber(state.store.indexURL), index)
+        XCTAssertEqual(state.reloadCount, before)
+    }
+
+    func testGraphRefreshAndWatcherAfterAppWriteDoNotRebuildTheSameData() throws {
+        let key = "cheng2025identifiability"
+        let other = "olsson1979maximum"
+        let graph = GraphModel(store: state.resolvedStore)
+        let before = state.reloadCount
+        try state.addRelation(citekey: key, kind: .cites, target: other)
+        let index = try fileNumber(state.store.indexURL)
+        try graph.rebuildIndex()
+        XCTAssertEqual(try fileNumber(state.store.indexURL), index)
+        try state.externalReload()
+        XCTAssertEqual(state.reloadCount, before + 1)
+        XCTAssertNil(state.lastExternalSyncAt)
+        XCTAssertTrue(try graph.query(focus: key, depth: 1).neighborhood.nodes.contains { $0.id == "entry:" + other })
+
+        var external = try XCTUnwrap(state.entries.first { $0.citekey == key })
+        external.akashic.relations.cites = []
+        try state.store.writeEntry(external)
+        try state.externalReload()
+        XCTAssertEqual(state.reloadCount, before + 2)
+        XCTAssertNotNil(state.lastExternalSyncAt)
+        try graph.rebuildIndex()
+        XCTAssertNotEqual(try fileNumber(state.store.indexURL), index)
+        XCTAssertFalse(try graph.query(focus: key, depth: 1).neighborhood.nodes.contains { $0.id == "entry:" + other })
+    }
+
+    func testNoChangeStillShowsAnExternalEditThatWasNotYetDisplayed() throws {
+        let key = "cheng2025identifiability"
+        var external = try XCTUnwrap(state.entries.first { $0.citekey == key })
+        external.title = "External correction"
+        try state.store.writeEntry(external)
+        let url = state.store.entityURL(id: external.id)
+        let record = try fileNumber(url)
+        try state.addTag(citekey: key, tag: "identifiability")
+        XCTAssertEqual(try fileNumber(url), record)
+        XCTAssertEqual(state.entries.first { $0.citekey == key }?.title, "External correction")
     }
 
     func testMutatePatchesFreshDiskStateNotStaleSnapshot() throws {

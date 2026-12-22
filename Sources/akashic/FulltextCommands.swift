@@ -3,6 +3,21 @@ import Foundation
 import AkashicCore
 import AkashicSkillTools
 import AkashicMCPKit
+import AkashicStoreIO
+import AkashicIndex
+
+/// 比對與擷取文字只讀取已唯一定位的作品，不為讀取而寫入索引。
+private func fulltextEntry(_ citekey: String, in store: LibraryStore) throws -> Entry {
+    if let entry = LibraryIndex(store: store).currentUniqueEntry(citekey: citekey) { return entry }
+    let entries = try store.load().entries
+    if entries.unlocatableCitekeys.contains(citekey) {
+        throw SkillToolError.failure("work「\(displaySafeInvisible(citekey, max: 200))」無法唯一定位——先修好（#628／#641）")
+    }
+    guard let entry = entries.first(where: { $0.citekey == citekey }) else {
+        throw SkillToolError.failure("找不到 citekey「\(displaySafeInvisible(citekey, max: 200))」")
+    }
+    return entry
+}
 
 /// `akashic-fetch-fulltext` skill 的決定論中間運算與抓取編排（#629 由 `scripts/*.py`、`fetch-fulltext.sh` 移植）。
 ///
@@ -357,13 +372,7 @@ struct FulltextTextCmd: ParsableCommand {
         let store = try options.openStore()
         do {
             let target = try FulltextReconcile.checkOutput(out)
-            let entries = try store.load().entries
-            if entries.unlocatableCitekeys.contains(citekey) {
-                throw SkillToolError.failure("work「\(displaySafeInvisible(citekey, max: 200))」無法唯一定位——先修好（#628／#641）")
-            }
-            guard let entry = entries.first(where: { $0.citekey == citekey }) else {
-                throw SkillToolError.failure("找不到 citekey「\(displaySafeInvisible(citekey, max: 200))」")
-            }
+            let entry = try fulltextEntry(citekey, in: store)
             let chosen = try FulltextReconcile.chooseSource(entry: entry, requested: source, store: store)
             let read = try PDFReader.readAllPages(path: chosen.url.path)
             let data = try FulltextReconcile.textJSON(citekey: entry.citekey, digest: chosen.digest, sourcePath: chosen.url.path,
@@ -419,13 +428,7 @@ struct FulltextCompareCmd: ParsableCommand {
             } catch {
                 throw SkillToolError.failure("讀不到 --proposal：\(displaySafeErrorText(error))")
             }
-            let entries = try store.load().entries
-            if entries.unlocatableCitekeys.contains(citekey) {
-                throw SkillToolError.failure("work「\(displaySafeInvisible(citekey, max: 200))」無法唯一定位——先修好（#628／#641）")
-            }
-            guard let entry = entries.first(where: { $0.citekey == citekey }) else {
-                throw SkillToolError.failure("找不到 citekey「\(displaySafeInvisible(citekey, max: 200))」")
-            }
+            let entry = try fulltextEntry(citekey, in: store)
             let result = FulltextReconcile.compare(entry: entry, proposal: p)
             var refusal: Any = NSNull()
             // 替換腿的乾跑：同一個解碼器、同一套規則；乾跑不寫 store。不論要不要替換都跑

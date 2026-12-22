@@ -67,6 +67,140 @@ final class IndexQueryTests: XCTestCase {
 
     private func citekeys(_ result: [EntrySummary]) -> [String] { result.map(\.citekey) }
 
+    func testIndexedReadDecodesOnlyTheSelectedFileAndPreservesNormalizedFields() throws {
+        let entry = try LibraryIndex(store: store).withEntry(citekey: "cheng2025identifiability") {
+            try XCTUnwrap($0.record)
+        }
+        let single = try store.readIndexedRecord(id: entry.id, kind: .work, key: entry.citekey)
+        XCTAssertEqual(single.entries, [entry])
+        XCTAssertTrue(single.people.isEmpty)
+        XCTAssertTrue(single.quarantined.isEmpty)
+        XCTAssertEqual(entry.fields["journaltitle"], "Psychometrika")
+        XCTAssertEqual(entry.akashic.tags, ["identifiability"])
+        XCTAssertEqual(try LibraryIndex(store: store).withPerson(key: "cheng-che") { $0.record?.names.all.first }, "Che Cheng")
+        XCTAssertNil(try LibraryIndex(store: store).ensureFresh())
+    }
+
+    func testRecordAndReverseLookupStayOnOneGenerationAcrossAtomicIndexReplacement() throws {
+        try checkLookupDuringReplacement()
+    }
+
+    func testLookupThatHadToRebuildAlsoRetriesWhenReplaced() throws {
+        try FileManager.default.removeItem(at: store.indexURL)
+        try checkLookupDuringReplacement()
+    }
+
+    private func checkLookupDuringReplacement() throws {
+        let index = LibraryIndex(store: store)
+        let key = "olsson1979maximum"
+        var first: (String, [String])?
+        var calls = 0
+        let second = try index.withEntry(citekey: key) { lookup -> (String, [String]) in
+            let reader = QueryEngine(lookup: lookup)
+            var target = try XCTUnwrap(lookup.record)
+            let title = target.title
+            calls += 1
+            if calls == 1 {
+                first = (title, try reader.citedBy(key).map(\.citekey))
+                // 另一個寫入者在讀書目與反向查詢之間同時改了兩者，並換掉整份索引。
+                var edit = try XCTUnwrap(try store.load().entries.first { $0.citekey == "cheng2025identifiability" })
+                edit.akashic.relations.cites.removeAll()
+                target.title = "Changed at handoff"
+                try store.writeEntry(edit)
+                try store.writeEntry(target)
+                try index.rebuild()
+            }
+            return (title, try reader.citedBy(key).map(\.citekey))
+        }
+        XCTAssertEqual(first?.0, "Maximum likelihood estimation of the polychoric correlation")
+        XCTAssertEqual(first?.1, ["cheng2025identifiability"])
+        XCTAssertEqual(calls, 2)
+        XCTAssertEqual(second.0, "Changed at handoff")
+        XCTAssertEqual(second.1, [])
+    }
+
+    func testContinuousIndexReplacementStopsWithoutReturningMixedData() throws {
+        let index = LibraryIndex(store: store)
+        var calls = 0
+        XCTAssertThrowsError(try index.withEntry(citekey: "olsson1979maximum") { lookup in
+            calls += 1
+            try index.rebuild()
+            return lookup.record
+        }) {
+            XCTAssertEqual($0 as? IndexError, .changedDuringRead)
+        }
+        XCTAssertEqual(calls, 2)
+    }
+
+    func testReusingAReadNeverPublishesOldOrForeignRecords() throws {
+        let index = LibraryIndex(store: store)
+        let old = try index.readRecords()
+        try store.writeEntry(Entry(id: UUID(), citekey: "later", type: .book, title: "Later"))
+        XCTAssertEqual(try index.ensureFresh(reusing: old)?.entries, 6)
+        XCTAssertEqual(try QueryEngine(indexPath: store.indexURL).find(QueryFilter()).count, 6)
+        let other = LibraryStore(root: root.appendingPathComponent("second"))
+        try other.ensureLayout()
+        let otherIndex = LibraryIndex(store: other)
+        XCTAssertEqual(try otherIndex.ensureFresh(reusing: old)?.entries, 0)
+        XCTAssertTrue(try QueryEngine(indexPath: other.indexURL).find(QueryFilter()).isEmpty)
+    }
+
+    func testSingleFileCheckDeclinesStaleAndShadowedWorkEvenAfterReindex() throws {
+        let index = LibraryIndex(store: store)
+        let key = "olsson1979maximum"
+        let item = try XCTUnwrap(index.currentUniqueEntry(citekey: key))
+        try FileManager.default.createDirectory(at: store.entriesDir, withIntermediateDirectories: true)
+        try EntryYAML.encode(item).write(to: store.entryURL(citekey: key), atomically: true, encoding: .utf8)
+        XCTAssertNil(index.currentUniqueEntry(citekey: key))
+        try index.rebuild()
+        XCTAssertNil(index.currentUniqueEntry(citekey: key))
+        XCTAssertEqual(try index.withEntry(citekey: key) { $0.record?.id }, item.id)
+    }
+
+    func testIndexedLookupsRespectAChangedMarkerAndQuarantineInTheLibraryDirectory() throws {
+        let index = LibraryIndex(store: store)
+        let bad = store.libraryURL(key: "unreadable")
+        try Data("malformed: [".utf8).write(to: bad)
+        XCTAssertEqual(try index.withEntry(citekey: "absent") { $0.quarantinedCount }, 1)
+        try FileManager.default.removeItem(at: bad)
+        XCTAssertEqual(try index.withEntry(citekey: "absent") { $0.quarantinedCount }, 0)
+        try Data("format: 9999\n".utf8).write(to: StoreVersion.url(in: root), options: .atomic)
+        XCTAssertThrowsError(try index.withEntry(citekey: "olsson1979maximum") { $0.record })
+    }
+
+    func testBatchSummariesKeepEachAuthorOrderAndDoNotDropAuthorlessEntries() throws {
+        for i in 0..<513 {
+            let item = Entry(id: UUID(), citekey: "batch\(i)", type: .book, title: "Test",
+                             authors: i == 512 ? [] : [.literal("Last \(i)"), .key("cheng-che"), .literal("First \(i)")])
+            try store.writeEntry(item)
+        }
+        let index = LibraryIndex(store: store)
+        try index.rebuild()
+        let hits = try QueryEngine(indexPath: store.indexURL).find(QueryFilter()).filter { $0.citekey.hasPrefix("batch") }
+        XCTAssertEqual(hits.count, 513)
+        for row in hits {
+            let i = String(row.citekey.dropFirst(5))
+            XCTAssertEqual(row.authors, i == "512" ? [] : ["Last \(i)", "cheng-che", "First \(i)"])
+        }
+    }
+
+    func testVerdictEvidenceBatchesDistinctWorksAndKeepsAuthorsSeparateFromVenues() throws {
+        var item = Entry(id: UUID(), citekey: "evidence", type: .book, title: "Test",
+                         authors: [.literal("Cafe\u{301}"), .key("cheng-che"), .literal("Quinn")])
+        item.venues = [.literal("Review"), .key("journal")]
+        try store.writeEntry(item)
+        try LibraryIndex(store: store).rebuild()
+        let query = try QueryEngine(indexPath: store.indexURL)
+        var keys = Set((0..<805).map { "absent\($0)" })
+        keys.insert("evidence")
+        keys.insert("chen2010gap")
+        keys.insert("missing' OR 1=1 --")
+        let authors = try query.workLiterals(for: keys, field: .author)
+        XCTAssertEqual(authors, ["evidence": Set(["Café", "Quinn"])])
+        XCTAssertEqual(try query.workLiterals(for: keys, field: .venue), ["evidence": Set(["Review"])])
+        XCTAssertTrue(try query.workLiterals(for: [], field: .venue).isEmpty)
+    }
+
     func testFindByAuthorKey() throws {
         var filter = QueryFilter()
         filter.author = "cheng-che"

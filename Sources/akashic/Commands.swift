@@ -127,7 +127,8 @@ struct Doctor: ParsableCommand {
         // 之後再數就把剛建好的那個也算進「同 key 的其他檔案」了。
         let orphanIdx = store.orphanedIndexFiles()
 
-        let stats = try LibraryIndex(store: store).rebuild()
+        let index = LibraryIndex(store: store)
+        let stats = try index.rebuild()
 
         print("library: \(displaySafe(root.path, max: 800))")
         if !orphanIdx.isEmpty {
@@ -143,6 +144,9 @@ struct Doctor: ParsableCommand {
             print("divergences: \(load.divergences.count)")
         }
         print("relations: \(stats.relations)")
+        // #893：增量更新不生效時結果仍然正確，只是變慢，所以可用與否都要說出來。與 MCP doctor 同一個檢查。
+        let blockers = index.incrementalBlockers().map(\.description)
+        print("增量更新索引：" + (blockers.isEmpty ? "可用" : "不可用（\(blockers.joined(separator: "；"))）"))   // display-safe-exempt: IncrementalBlocker 只含固定字串與 Int
         // 讀 `health`，不自己推導（#609）：這裡先前自己從主來源的 orphan 標記推導，與 `StoreHealth` 是兩份判準——
         // 「只有附加來源、全部已刪除」的 entry 在這一行看不見，而 #609 把判準收成 `Entry.zoteroLinkState` 一份。
         let orphaned = health.orphanedCitekeys
@@ -499,9 +503,11 @@ struct ImportZotero: ParsableCommand {
         // #705：寫了、只是搬移後的 legacy 拷貝沒刪掉——成功那一側，印在 rebuild 之前（rebuild 若因別的原因失敗，這幾行已經在輸出裡；
         // #709 起 legacy 拷貝本身不再讓 rebuild 失敗）。`ZoteroImporter.run` 自己收下，所以 CLI 進入點的範圍不會再印一次。
         LegacyCopyReport.printLines(report.writtenWithLegacyCopy)
-        let stats = try LibraryIndex(store: store).rebuild()
-        // #37：index 已搬出 store root，路徑不再顯而易見——doctor 必須說它在哪。
-        print("index rebuilt: \(stats.entries) entries\(stats.skippedLegacyCopiesNote) → \(store.indexURL.path)")   // display-safe-exempt: skippedLegacyCopiesNote：AkashicIndex 的字面加 Int
+        if let stats = try LibraryIndex(store: store).ensureFresh() {
+            print("index rebuilt: \(stats.entries) entries\(stats.skippedLegacyCopiesNote) → \(store.indexURL.path)")   // display-safe-exempt: skippedLegacyCopiesNote：AkashicIndex 的字面加 Int
+        } else {
+            print("索引仍是最新版本，未重建")
+        }
         // R7（R6-verify M22）：收容 ≠ 吞掉 process 層訊號——有單筆失敗仍以
         // 非零退出，自動化（cron pull、CI）才看得到。#611 R1 verify 第 9 列：沒記下來的 DOI 提名同理
         // （重新匯入不會再提名，不出聲就只剩 validate 的 DOI 警告）
@@ -578,9 +584,10 @@ struct MigrateProvenance: ParsableCommand {
         let store = try options.openStore()
         let report = try ProvenanceMigration.digestSourcesToReferences(
             store: store, dryRun: dryRun)
-        let prefix = dryRun ? "（dry-run）" : "✓"
+        let prefix = dryRun ? "（dry-run）" : (report.failures.isEmpty ? "✓" : "未完成")
 
-        if report.migrated == 0 && report.skipped.isEmpty {
+        // #892：全數寫入失敗也會是零筆成功，必須保留逐筆錯誤並以非零狀態結束。
+        if report.migrated == 0 && report.skipped.isEmpty && report.failures.isEmpty {
             print("沒有 digest 形式的 source——不需要遷移")
             return
         }

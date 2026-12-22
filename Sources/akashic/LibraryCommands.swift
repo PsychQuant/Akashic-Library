@@ -254,11 +254,14 @@ struct LibraryAdd: ParsableCommand {
         for ck in report.written {
             print("added: \(displaySafe(ck, max: 200)) → \(displaySafe(libraryKey, max: 200))")
         }
+        for ck in report.unchanged {
+            print("已在書單，未重寫：\(displaySafe(ck, max: 200))")
+        }
         for skip in report.skipped {
             print("  ✕ 不符規則、未寫：\(displaySafe(skip.citekey, max: 200))——\(displaySafeClipOnly(skip.reason, max: 1_200))")   // display-safe-exempt: skip.reason：reason 已逐項消毒（LibraryMembershipViolation.message），只截
         }
         // 全數不符＝零寫入：非零結束（#624 全數排除的同形）。部分不符照常結束——寫了的就是正確的那部分
-        if report.written.isEmpty, !report.skipped.isEmpty {
+        if report.written.isEmpty, report.unchanged.isEmpty, !report.skipped.isEmpty {
             throw RuntimeFailure.state("\(report.skipped.count) 筆全部不符 library「\(displaySafeInvisible(libraryKey, max: 200))」的成員規則，零寫入")   // display-safe-exempt: Int
         }
     }
@@ -278,6 +281,9 @@ struct LibraryRemove: ParsableCommand {
         let report = try runMembership(options: options, action: "remove", libraryKey: libraryKey, citekeys: citekeys)
         for ck in report.written {
             print("removed: \(displaySafe(ck, max: 200)) ✕ \(displaySafe(libraryKey, max: 200))")
+        }
+        for ck in report.unchanged {
+            print("原本不在書單，未重寫：\(displaySafe(ck, max: 200))")
         }
     }
 }

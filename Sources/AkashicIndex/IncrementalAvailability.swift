@@ -12,7 +12,7 @@ public enum IncrementalBlocker: Equatable, Sendable, CustomStringConvertible {
     /// CLI 與 MCP 的 `doctor` 共用的說法。只含固定字串與個數。
     public var description: String {
         switch self {
-        case .quarantined(let count): return "隔離檔 \(count) 個"
+        case .quarantined(let count): return "隔離檔 \(count) 個"   // display-safe-exempt: count 是 Int
         case .legacyWorks: return "舊佈局的作品檔"
         case .lockingUnsupported: return "檔案系統不支援鎖"
         case .sourcesUnreadable: return "無法取得來源檔案的清單"

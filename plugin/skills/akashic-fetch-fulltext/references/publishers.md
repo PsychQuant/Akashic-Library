@@ -30,6 +30,7 @@
 | ScienceDirect（sciencedirect.com）| 「View PDF」連結有兩種形狀（`/science/article/pii/<PII>/pdf?md5=…&pid=…` 與 `/pdfft?md5=…&pid=…`），頁面上還有推薦文章的 `pdfft` 連結；由 DOI 猜 PII 不可靠。點 View PDF 先到「**Preparing your download**」中介頁（`cra_js_challenge`），再跳到 `pdf.sciencedirectassets.com` 的 S3 簽章網址（`X-Amz-Expires=300`）；對已顯示的 PDF 再發一次請求會觸發 CAPTCHA | 中介頁 → 結束碼 6 **整批暫停**（使用者 2026-10-01）；文章站上的 CAPTCHA 頁（「Are you a robot?」）→ 結束碼 8（導航之後的驗證另印 `--resume-stage followed`；驗證完分頁到 `pdf.sciencedirectassets.com` 也接得住）。導航之後分頁跑到 `pdf.sciencedirectassets.com`（別的主機）：顯示 PDF → 結束碼 7 `pdf-shown`（使用者 2026-10-02；先前是 6）；**那個主機上出現 CAPTCHA 字樣**（2026-09-28 的第二次 CAPTCHA 就是那樣）→ 結束碼 6，因為它既不是文章站、也不在已知驗證服務清單裡（使用者 2026-10-02）。**這一站目前沒有自動走得完的路**；PDF 的網路快取也不留（safari-browser#210 比對 4/4 不在快取裡）| 2026-09-28，3 篇成功（導航到簽章網址後頁內 fetch）；同晚 2 次 CAPTCHA，見 #613 |
 | Optica（opg.optica.org）| 導航之前先以 curl 打了 DOI 頁與 `viewmedia.cfm`（第二次回「Please wait...」），隨後 Safari 導航即被導到 `/captcha/` | CAPTCHA → 結束碼 8。**不要在 Safari 之外先碰這個站**（最高原則規則 1） | 2026-09-28，1 篇 |
 | OSF／PsyArXiv、機構典藏（UvA）| — | 2026-09-23 以一般 HTTP 下載成功；**這條路自 #634 起不是本 skill 的取得方式**（一律經 Safari），經 `fetch` 取這幾站沒有量過——遇到照結束碼處理，新量到的寫在這一列 | 2026-09-23，4 篇成功（一般 HTTP 下載）|
+| Internet Archive（archive.org 的 item 頁 `/details/<item>`）| DOWNLOAD OPTIONS 同時列出影像版 PDF 與帶文字層的 `_text.pdf`，影像版在前；頁面沒有 `citation_pdf_url` | `fetch`（契約版本 14 起）只看 DOWNLOAD OPTIONS 區（`section.item-download-options`，2026-12-18 量）裡這個 item 的 `/download/<item>/` 底下的連結，先選 `_text.pdf`、再選 `.pdf`，都沒有就以結束碼 3 結束（沒有量過）；導航之後轉到 `dn<數字>.ca.archive.org` 顯示 PDF → 結束碼 7 `pdf-shown`，`save-pdf` 取得。入口與不取的檔見 SKILL〈Internet Archive 的 item 頁〉 | 2026-12-17，1 本成功，見〈2026-12-17 的實測〉 |
 
 ## EBSCO APA PsycInfo（PsycNet 沒有權限時的替代管道）
 
@@ -145,3 +146,68 @@
 **對話框探測**：這一批每一次讀取都是 `unknown`。三篇都是 `pdf-shown`，讀取時作用中的分頁是顯示 PDF 的那一個（#828 對照存下的分頁清單），與 [safari-measurements.md](safari-measurements.md) 的 P2 相符。這一段原本把它讀成「視窗裡留著前一天顯示 PDF 的分頁」所以 `unknown`、與前一天同一個樣子——那是照前一天的推論讀的，P2 指向別的解釋；這一批沒有切換分頁的對照，兩種讀法在這三篇上分不出來。三篇都不需要按，所以沒有碰到「不是 `clear` 就不按」那條規則。
 
 這一批的 `acquisition` 都是 `browser-save-pdf`，`origin` 是 `https://link.springer.com/content/pdf/<DOI>.pdf`；note 寫明入口是使用者確認的 SpringerLink 文章頁、以及 `doi.org` 解析到的站前一天沒有權限（「沒有權限」是 note 的讀法，量到的是頁面上取得權限與購買的選項，見〈2026-11-20 的實測〉Cambridge Core 那一列；2026-11-22 補，#831）。
+
+## 2026-11-22 的實測（#834：dl.acm.org 一篇）
+
+*Communications of the ACM* 1987 年的一篇論文，同一天試了兩次。入口照 SKILL 第 2 步是 `https://doi.org/<DOI>`。使用者自己的 Safari profile；執行的 skill 是 0.13.19 的 `akashic-fetch-fulltext`；safari-browser v2.9.0。第二次跑之前 `akashic fulltext contract` 印 13，第一次跑之前沒有印，所以第一次的契約版本沒有記錄。兩次的網路路徑都沒有記錄。**只有這一篇**；「取得」只代表那個網路、那一天、那個入口。
+
+| 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
+|---|---|---|---|
+| ACM Digital Library（`dl.acm.org`；*Communications of the ACM* 1987，DOI 是 `10.1145/…`）| 兩次都落地在 `/doi/<DOI>`，`fetch` 印的 PDF 連結都是 `/doi/pdf/<DOI>`。第一次結束碼 6，`fetch` 印的是 `SITE SUSPECTS AUTOMATION (page-unreadable: could not check it for suspicion)`，記為當天 `dl.acm.org` 1/10。約六個半小時之後在另一個視窗重跑同一篇，結束碼 7 `pdf-shown`，記為 2/10 | 第一次照結束碼 6 停下：`fetch` 把分頁留給使用者看，之後那個視窗關了，所以分頁當時顯示什麼沒有讀到（這一列引的是 `fetch` 印的字，不是頁面上的字）。第二次 `save-pdf` 從分頁取得 8 頁、1,422,224 bytes。`take`（帶 `--pages`）結束碼 5：頁數相符、標題完全相符，`doi_state` 是 `absent`，檔案的 metadata 與首頁都沒有 DOI；verify JSON 另有 `is_article: false`、`version_of_record: false`。讀首頁以刊名、年月、卷期、起始頁與第一作者確認後存入（store 的一個 commit 把這份檔的 digest 連上條目）。`doi_state` 是 `absent`、`take` 結束碼 5 這兩點，與〈2026-11-21 的實測〉SpringerLink 1989、1983 兩篇掃描檔相同。Claude 兩次都沒有下按的指令（紀錄裡沒有 `akashic fulltext attempt`，也沒有按的指令）；兩次之間使用者有沒有操作過那個視窗，沒有記錄。第二次 `fetch` 沒有回報驗證頁或登入頁，交接之前分頁經過哪些頁面沒有記錄 | 第二次取得 |
+
+**兩次為什麼不同，沒有查出來。** 兩次差在視窗與時間；沒有在第一次的視窗裡重跑，網路路徑兩次都沒有記錄。維護者 2026-11-23 決定只記這一次讀數、不另外重現（#834）。所以這一列不能讀成「這一站換一個視窗就好」，也不能讀成「這一站會懷疑自動化」：`fetch` 回報的是它沒能檢查那一頁有沒有起疑（`page-unreadable`），那一頁為什麼讀不出來沒有查出來。
+
+**對話框探測**：第二次 `save-pdf` 之前讀到 `unknown`（`reason` 是 `incomplete`），並警告那個視窗沒能完整讀取。取鎖時存下的兩份分頁清單（23:39 與 23:40，臺北時間）裡，那個視窗只有兩個分頁，作用中的是顯示 PDF 的那一個，與 [safari-measurements.md](safari-measurements.md) 的 P2 相符；這一次沒有切換分頁的對照。Claude 沒有下按的指令，所以沒有碰到「不是 `clear` 就不按」那條規則。
+
+這一篇的 `acquisition` 是 `browser-save-pdf`，`origin` 是 `https://dl.acm.org/doi/pdf/<DOI>`；note 寫明是 Claude 讀首頁確認的。
+
+## 2026-12-07 的實測（APS、IOP、Nature 各一篇）
+
+2026-12-07（+08:00），macOS 的 Safari、safari-browser v2.9.0、`akashic fulltext contract` 印 13。執行指令的程序沒有「輔助使用」權限（[safari-measurements.md](safari-measurements.md) 的 P3）。macOS 與 Safari 的版本、網路路徑沒有記錄。**每一站只有一篇**；「取得」只代表那個網路、那一天、那個入口。
+
+| 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
+|---|---|---|---|
+| APS（`link.aps.org` → `journals.aps.org`；*Physical Review Letters*，DOI 是 `10.1103/…`）| 入口 `https://doi.org/<DOI>`：先落在 `link.aps.org`，再轉到 `journals.aps.org/prl/abstract/<DOI>`，結束碼 7 `left-site`。改以使用者同意的 `journals.aps.org` 摘要頁當 `--landing`：結束碼 1 `points off-site`，頁面宣告的 PDF 連結是 `http://link.aps.org/pdf/<DOI>` | 摘要頁上的「PDF」按鈕，href 是相對路徑 `/prl/pdf/<DOI>`。**使用者親手按**，同一個分頁顯示 PDF；`save-pdf` 取得 6 頁，`take` 結束碼 0（PDF metadata 的 DOI 相符）。這一下有沒有記進帳本，沒有記錄 | 1 篇成功 |
+| IOP（`iopscience.iop.org`；*Journal of Physics D*）| 入口 `https://doi.org/<DOI>`：直接到 `/article/<DOI>`，`fetch` 自己走到 `/article/<DOI>/pdf`，結束碼 7 `pdf-shown` | `save-pdf` 取得 11 頁，`take` 結束碼 0。沒有出現驗證頁 | 1 篇成功 |
+| Nature（`www.nature.com`）| 入口 `https://doi.org/<DOI>`：到 `/articles/<id>`，`fetch` 導到 `/articles/<id>.pdf`，結束碼 7 `unverifiable`（讀不到分頁）| 約 10 秒內下載資料夾沒有新檔。之後的事沒有記錄 | 1 篇，沒有取得的紀錄 |
+
+**APS 這一篇沒有查的事。** 第一次為什麼是 `left-site` 沒有查。`fetch` 拒絕跟的那個連結既是 `http`、又在另一個主機，`points off-site` 是哪一項造成的，從這一次分不出來。改用的入口不是 `https://doi.org/<DOI>`：它碰到 SKILL 第 2 步「第 3 步的 `--landing` 一律是 `https://doi.org/<DOI>`」那一條，非 DOI 的入口怎麼定在 #828；這裡只記事實。那一天對話框探測的事在 #874。
+
+**Nature 這一篇與先前的列不同。** 〈2026-11-02 一批〉的 Nature 一列（*Scientific Reports*）同樣是 `/articles/<id>.pdf`，交接是 `pdf-shown`；這一次是 `unverifiable`。不是同一天、同一篇，為什麼不同沒有查。
+
+## 2026-12-08 的實測
+
+2026-12-08（+08:00）。safari-browser 與 `akashic fulltext contract` 的版本、網路路徑沒有記錄。APS 約 04:10 那一次之外的觀察來自一個背景 session 的取全文，執行指令的程序沒有「輔助使用」權限（[safari-measurements.md](safari-measurements.md) 的 P4）。**每一站只有一篇**；「取得」只代表那個網路、那一天、那個入口。
+
+| 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
+|---|---|---|---|
+| APS（`link.aps.org`；DOI 是 `10.1103/…`）| 約 04:10，入口 `https://doi.org/<DOI>`：落在 `link.aps.org`，結束碼 6，訊號 `unusual-traffic` | 整批暫停。頁面上的字沒有記錄。稍後使用者自己開頁面下載同一個 DOI（不是經 `fetch`），`take` 結束碼 0 | `fetch` 沒有取得；使用者自己下載取得 |
+| ACS（`pubs.acs.org`；一篇在版文章）| 結束碼 7 `pdf-shown` | `save-pdf` 取得。檔案沒有 XMP DOI，`take` 結束碼 5（`doi_state` 是 `page-match`），讀首頁確認 | 1 篇成功 |
+| Wiley（`onlinelibrary.wiley.com`）| 結束碼 7 `html-page` | 第一次那一頁是購買／機構存取頁。約兩小時後同一篇再跑，那一頁是內嵌 PDF 閱讀器：頁面文字幾乎是空的，`snapshot` 讀不到下載元件；使用者在閱讀器按下載，`take` 結束碼 0 | 1 篇，使用者按下載取得 |
+| IEEE（`ieeexplore.ieee.org`）| 結束碼 3（頁面上沒有 `fetch` 認得的 PDF 連結）| 頁面的 PDF 按鈕 href 是 `/stamp/stamp.jsp?…`。使用者按下並下載，`take` 結束碼 0 | 1 篇，使用者按下載取得 |
+| Nature | 同一篇：2026-12-07 約 23:56 結束碼 7 `unverifiable`，2026-12-08 約 04:05 重跑是 `pdf-shown` | 重跑之後 `save-pdf` 取得。第一次就是〈2026-12-07 的實測〉Nature 那一列的那一次 | 1 篇，第二次取得 |
+
+**前一晚同一台機器對 APS 跑過什麼。** 2026-12-07 約 23:12 與 23:55（+08:00）各跑過一次 `fetch`，第二次之後使用者親手按過「PDF」。這些與 12-08 的訊號有沒有關係，沒有查。
+
+**兩次結果不同的原因沒有查。** Wiley 與 Nature 各有一篇前後兩次不一樣。Wiley 閱讀器上讀不到下載元件，與〈2026-11-02 一批〉Wiley 那一列同一個樣子；〈2026-11-20 的實測〉有另一篇讀得到。
+
+## 2026-12-17 的實測（#894：Internet Archive 的 item 頁一本）
+
+2026-12-17 13:38（+08:00），一本掃描書的 item 頁（`https://archive.org/details/<item>`，使用者在對話裡給的網址）。環境：`akashic fulltext contract` 14（這一輪的建置）、safari-browser v2.9.0-5-g87712b1、Safari 的個人 profile。公開可下載，沒有登入。
+
+| 步驟 | 量到的 |
+|---|---|
+| 改動之前（同一天稍早，只讀頁面）| 把契約 13 的連結選擇器放到這一頁算：第一個符合的是影像版 `….pdf`（頁面標 30.4M），`…_text.pdf`（頁面標 27.8M）排在後面。頁面沒有 `citation_pdf_url` |
+| `fetch` | 結束碼 7 `pdf-shown`。`attempt: archive.org 1/10`。`pdf:` 一行是 `https://archive.org/download/<item>/<檔名>_text.pdf`；`handover:` 的網址在 `dn<數字>.ca.archive.org`，路徑 `/0/items/<item>/<檔名>_text.pdf` |
+| 起點那一段 | `by=mark`：轉到另一個主機之後記號還在。`dialog=unknown`（分頁顯示 PDF，與 safari-measurements.md 的 P2 一致）|
+| `save-pdf` | 成功，`source=tab`，29,114,493 位元組、669 頁。下載資料夾沒有新檔 |
+| `take` | 結束碼 5：`title_match` 是 `exact`，`doi_state` 是 `absent`，`is_article` 是 false。檔案有文字層（`pdftotext` 讀得到內文）|
+| 版次 | item 頁登記出版年 1949；掃描檔的書名頁印 Second Edition，版權頁印 1949 與 1960 |
+
+沒有按任何東西，沒有出現驗證頁或登入頁。
+
+**沒有量到的**：只有影像版 PDF 的 item；借閱制（只能 Borrow、要登入）的 item；超過 50 MB 的檔（`save-pdf` 的說明寫 50 MB 約 30 秒）；轉址到的主機是否每次相同；同一天對 archive.org 連續取幾本之後有沒有起疑訊號。
+
+**2026-12-18 16:18（+08:00）同一頁的 DOM 量測**（只讀，不下載、不記帳；Safari 的個人 profile）：這個 item 自己的下載連結共 16 個，全部在 `section.boxy.white-bg.item-download-options` 裡（頁面恰好一個 `section.item-download-options`、裡面 19 個連結），每個格式有一個 `a.format-summary.download-pill` 與一個 `a.stealth`，另有「SHOW ALL」的連結；描述區沒有指向 `/download/` 的連結。據此 `linkJS` 在 item 頁只看那一區（使用者 2026-12-18 裁決）。沒有量到的：別的 item 頁的 DOM 是否相同；archive.org 改版之後這個 class 是否還在（不在時 `fetch` 以結束碼 3 交給人）。
+
+**照 SKILL 的起點那一段原文跑時被擋了一次**：那一段的 `rm -f "$D/$K.clicked" …` 被 Claude Code 內建的安全檢查拒絕（變數若是空的，路徑會展開到根目錄）。這一次改成不刪檔的寫法（暫存目錄是新的，那幾個檔不存在）。處置在 #895。

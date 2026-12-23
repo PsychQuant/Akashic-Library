@@ -340,6 +340,7 @@ final class FulltextJavaScriptTests: XCTestCase {
         context.exceptionHandler = { _, e in thrown = e?.toString() }
         context.evaluateScript("""
         var performance = { getEntriesByType: function (t) { return [{ responseStatus: 403 }]; } };
+        var location = { hostname: 'pub.example', pathname: '/a' };
         var document = { readyState: 'complete', contentType: 'application/pdf', title: 'T', baseURI: 'https://pub.example/a',
           body: { innerText: 'Body text' },
           querySelector: function (s) {

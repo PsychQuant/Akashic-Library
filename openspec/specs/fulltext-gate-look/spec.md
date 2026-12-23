@@ -8,7 +8,7 @@ The full-text fetch command decides, from what it can read of a Safari tab, whet
 
 ### Requirement: An Atypon showLogin path segment SHALL have the look of a login page
 
-A URL SHALL have the look of a login page when one whole path segment, after percent-decoding (a segment whose escapes cannot be decoded is left as it is), lowercasing, removing any `;` path parameters and removing one web-page extension, equals `showlogin`. This list SHALL be used for path segments only: a host label `showlogin` SHALL NOT make a host a login host, and `showlogin` inside a longer hyphenated slug SHALL NOT count. The login words shared by host and path SHALL NOT gain `showlogin`. When the fetch command judges an HTML page on the article site before navigating to the PDF link (the DOI landing page once it has settled, or the page the tab turned into while its text was being read) and that page's URL has this look, it SHALL pause the whole run (exit 6) with a message containing `(login page)`.
+A URL SHALL have the look of a login page when one whole path segment, after percent-decoding (a segment whose escapes cannot be decoded is left as it is), lowercasing, removing any `;` path parameters and removing one web-page extension, equals `showlogin`. This list SHALL be used for path segments only: a host label `showlogin` SHALL NOT make a host a login host, and `showlogin` inside a longer hyphenated slug SHALL NOT count. The login words shared by host and path SHALL NOT gain `showlogin`. When the fetch command judges an HTML page on the article site before navigating to the PDF link (the DOI landing page once it has settled, the page the tab turned into while its text was being read, or the page the tab shows when the command resumes on the article site before navigating) and that page's URL has this look, it SHALL pause the whole run (exit 6) with a message containing `(login page)`.
 
 #### Scenario: The Atypon login path
 
@@ -66,7 +66,7 @@ A URL SHALL have the look of a login page when one whole path segment, after per
 ---
 ### Requirement: An unreadable same-site tab with a human-check marker at a login path SHALL pause the run
 
-When a tab on the article site cannot be read at all (not even `document.contentType`), and the service marker found in its title or URL is `cloudflare-challenge` or `perimeterx-press-and-hold`, and the URL's path has the look of a login page, the fetch command SHALL pause the whole run (exit 6) with a message containing `(login page)`, instead of waiting for human verification (exit 8). When the marker is found and the path does not have the look of a login page (a path with the look of a verification page included), the path SHALL NOT change the outcome: the tab is judged as it was before this ruling, which means waiting for human verification (exit 8) when the article site is a plain `https://<host>` origin whose host does not have the look of a login host. Without a service-marker hit, the path SHALL NOT be judged for an unreadable tab: when its host is neither a known verification service nor a host with the look of a login host, such a tab SHALL be handed to the user as `unverifiable` (exit 7).
+When a tab on the article site cannot be read at all (not even `document.contentType`), and the service marker found in its title or URL is `cloudflare-challenge` or `perimeterx-press-and-hold`, and the URL's path has the look of a login page, the fetch command SHALL pause the whole run (exit 6) with a message containing `(login page)`, instead of waiting for human verification (exit 8). The marker found is the one the service-marker check returns, and that check prefers a marker that pauses the whole run: when the host does not have the look of a login host and the title or URL also matches such a marker, the tab is paused (exit 6) under that marker, and the message names that marker and does not contain `(login page)`. When the service-marker check returns `cloudflare-challenge` or `perimeterx-press-and-hold` and the path does not have the look of a login page (a path with the look of a verification page included), the path SHALL NOT change the outcome: the tab is judged as it was before this ruling, which means waiting for human verification (exit 8) when the article site is a plain `https://<host>` origin whose host does not have the look of a login host. Without a service-marker hit, the path SHALL NOT be judged for an unreadable tab: when its host is neither a known verification service nor a host with the look of a login host, such a tab SHALL be handed to the user as `unverifiable` (exit 7).
 
 #### Scenario: Marker and login path
 
@@ -97,24 +97,44 @@ When a tab on the article site cannot be read at all (not even `document.content
 - **WHEN** the fetch command judges the tab
 - **THEN** it SHALL exit 7 with handover `unverifiable`
 
----
-### Requirement: The fetch contract version SHALL be 13
 
-`akashic fulltext contract` SHALL print `fulltext-contract 13`, and the skill's step 0 SHALL require at least 13. Version 13 SHALL mean that the CLI has the read-only subcommand `fulltext same-target` (see the capability `fulltext-division-of-labour`) and that the `tab-unchanged` hint of `fetch` tells the model to judge the landing as the skill says; the exit codes and stdout lines of `fetch`, `take` and `attempt`, the hand-over reasons and the pages that pause the whole run are those of version 12.
+<!-- @trace
+source: idd-802-fix1
+updated: 2026-11-21
+code:
+  - changelog/2026-11-16-fulltext-gate-look-wording-802.md
+-->
+
+---
+### Requirement: The fetch contract version SHALL be 14
+
+`akashic fulltext contract` SHALL print `fulltext-contract 14`, and the skill's step 0 SHALL require at least 14. Version 14 SHALL mean that on an Internet Archive item page `fetch` follows only this item's own download links, the `_text.pdf` one first, and follows no link when the item lists no PDF of its own (see the capability `fulltext-archive-item-link`); the subcommands, the exit codes and stdout lines of `fetch`, `take` and `attempt`, the hand-over reasons, the hints and the pages that pause the whole run are those of version 13.
 
 #### Scenario: Contract printed
 
 - **WHEN** `akashic fulltext contract` runs
-- **THEN** it SHALL print `fulltext-contract 13`
+- **THEN** it SHALL print `fulltext-contract 14`
 
-##### Example: Skill and CLI agree on contract 13
+##### Example: Skill and CLI agree on contract 14
 
 - **GIVEN** the CLI's contract version and the skill's step-0 threshold
 - **WHEN** they are compared
-- **THEN** both SHALL be 13
+- **THEN** both SHALL be 14
 
 ##### Example: The tab-unchanged hint points to the landing table
 
 - **GIVEN** a `fetch` run that ends with the hand-over reason `tab-unchanged`
 - **WHEN** its stderr is read
 - **THEN** it SHALL contain `Following the link was the click: do not click it again` and `judge what happened as the skill's landing table says`, and SHALL NOT contain `wait once and then hand the item to the person`
+
+<!-- @trace
+source: idd-894-fix2
+updated: 2026-12-18
+code:
+  - .githooks/plugin-shell-versions.txt
+  - Sources/AkashicSkillTools/FulltextFetch.swift
+  - changelog/2026-12-17-archive-org-item-pdf-with-text-894.md
+  - plugin/CHANGELOG.md
+  - plugin/skills/akashic-fetch-fulltext/SKILL.md
+  - plugin/skills/akashic-fetch-fulltext/references/publishers.md
+-->

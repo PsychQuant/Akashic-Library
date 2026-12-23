@@ -1,6 +1,6 @@
 # Changelog
 
-## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.19 → 0.13.20，契約版本不變（13）；`akashic-discovery` 0.2.19 → 0.2.20
+## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 
 #822 第 3 輪 verify 的 14 列（全是 LOW），第 1 到第 13 列在 repo 裡修；第 14 列是 PR #827 的說明，不在 repo 裡。之後 #831 自己的第 1 輪 verify 又找出 13 列，第 1 到第 11 列除了第 8 列（PR #827 的說明，不在 repo 裡）也在這一節；第 2 輪 verify 的 16 列，第 1 到第 15 列除了第 14 列（GitHub 上的紀錄，不在 repo 裡）也在這一節，第 16 列不採用。**沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**：改的是 Markdown、兩個 `plugin.json` 的版號與 `.githooks/plugin-shell-versions.txt` 的兩列。（這一節原本只列了 #831 第 1 到第 13 列的一部分，有幾處漏列、`publishers.md` 的兩處放錯了那一天的一節；2026-11-22 依 #831 第 1 輪第 9 列重寫。）
 
@@ -34,6 +34,69 @@
 - `references/safari-measurements.md`：「一次、一台機器」只講 M 表，P 表不再叫作最後一節，P 那一節的標題拿掉「M 表以外的量測」（第 8 列）。
 - 本檔：這一節的開頭與第 1 輪那一小節標出不在 repo 裡的列（第 5 列）；第 1 輪那一小節的規則那一點加註第 2 輪再改（第 1 到第 3、6、7 列的同一處）；第 1 到第 13 列那一小節一處引了網路路徑原句的地方改成不引（第 9 列的同一種）；0.13.18 那一節的註補上「只改落點表第 5 種（還沒有改）」與那是 Claude 的選擇（第 12 列）；#822 第 2 輪那一節「改最後一列」改成那兩列（第 13 列）。
 - 第 14 列是 GitHub 上的紀錄（推送與實作留言），不在 repo 裡；第 16 列不採用。
+
+這條 branch 原本用 0.13.20，2026-12-23 併入 main 時 0.13.20 到 0.13.25 都已用掉，改成 0.13.26；`main` 上的契約版本這時是 14。`akashic-discovery` 的 0.2.20 沒有別的變更用過，不變。併入時 `main` 在 `safari-measurements.md` 加的 P3、P4 放進改了名的〈P 表〉。
+
+## #761 — 檢視面的 verdict `state` 多一個值 `applied`（2026-11-02；binary 尚未發版）
+
+細節在 `changelog/2026-11-02-verdict-applied-state-761.md`。
+
+- `akashic_person` 與 `akashic_venue` 回應裡每筆 verdict 的 `state`：已用 apply 套用的 confirmed 判定（literal 已不在、該列已是這個實體的 key）從 `stale` 改為 `applied`。`stale` 只留給 holder 不在、或那一列歸給了別人。
+- 只認得 `observed`／`stale`／`history` 的呼叫端會看到這個新值；工具說明本來就不列舉 `state` 的值，所以描述與預算不變。
+- CLI `akashic person` 對 `applied` 印「已套用——作者位已歸戶」，不認得的值照原字串印；`akashic venue` 原本就印原值。
+
+## #894 — `fetch` 在 Internet Archive 的 item 頁先選帶文字層的 PDF（2026-12-17）：plugin 殼 0.13.24 → 0.13.25，契約版本 13 → 14
+
+細節在 `changelog/2026-12-17-archive-org-item-pdf-with-text-894.md`。**改到 `akashic` binary（`FulltextFetch.linkJS`、契約版本）**：本機的 `akashic` CLI 要重建，SKILL 第 0 步才會放行。
+
+- `akashic-fetch-fulltext` 的 SKILL 新增〈Internet Archive 的 item 頁〉一節：使用者給 `https://archive.org/details/<item>` 時取 PDF WITH TEXT（`_text.pdf`），不取 OCR 文字檔與其他格式；只處理 Internet Archive。
+- `references/publishers.md` 加 Internet Archive 一列與〈2026-12-17 的實測〉（一本：`pdf-shown`，`save-pdf` 取得 669 頁）。
+- verify 第 1–4 輪之後：`fetch` 只從 DOWNLOAD OPTIONS 區取這個 item 自己的 `/download/<item>/` 底下的檔，沒有就不跟任何連結（結束碼 3，交給使用者、不走〈一層層按〉）；SKILL 改成先建 work 再取檔、核對 `pdf:` 一行；`--landing` 的說明不再寫「一律是 doi.org」。
+
+## 2026-12-07 的實測：APS、IOP、Nature 各一篇（2026-12-08）：plugin 殼 0.13.23 → 0.13.24，契約版本不變（13）
+
+照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的兩個 references，加上版號、版號表與本檔；沒有改 SKILL、沒有改 `akashic` CLI**。
+
+- `references/publishers.md` 新增〈2026-12-07 的實測〉：APS 經 `doi.org` 是 `left-site`，改用使用者同意的摘要頁是 `points off-site`，使用者按頁面的「PDF」之後 `save-pdf` 取得；IOP 是 `pdf-shown`、取得；Nature 是 `unverifiable`，沒有取得的紀錄。
+- `references/safari-measurements.md` 加 P3：沒有「輔助使用」權限時 safari-browser 在 stderr 寫的字。處置在 #874。
+- `references/publishers.md` 另加〈2026-12-08 的實測〉：APS 一次 `fetch` 結束碼 6（`unusual-traffic`，與前一晚的操作有沒有關係沒有查），以及 ACS、Wiley、IEEE、Nature 各一篇。`safari-measurements.md` 加 P4：沒有「輔助使用」權限時對話框狀態多數是 `unknown`／`denied`。
+
+## #720 — `akashic_search` 的 author 篩選也比對已歸戶作者的名字（2026-12-05）：plugin 殼 0.13.22 → 0.13.23，契約版本不變（13）
+
+細節在 `changelog/2026-12-05-author-filter-person-names-720.md`。**改到 `akashic` binary（`QueryEngine.find`）**：本機的 `akashic` CLI 要重建才生效；MCP server 照 `binary_version` 下載 release binary，這次沒有發版，`binary_version` 不動，要等下一次 release 才帶到 MCP。
+
+- `akashic_search(author:)` 與 `akashic query --author` 原本只比對 person key（整串相同）與未歸戶的 literal，已歸戶作者用名字查不到；現在也比對已歸戶作者所指 person 的所有名字（authorized 與 variant）的子字串。
+- `akashic_search` 的 author 說明、`--author` 的 help、`akashic-bootstrap` 第 1 步寫明三種比對。
+- verify 第 1 輪之後（修正輪 1，change `idd-720-fix1`）：名字以單一名字為單位比對（查詢值含換行時不比對名字、沒有名字的 person 不從名字命中）；說明改寫成「僅 ASCII 字母不分大小寫」；`akashic-bootstrap` 第 1 步寫明 MCP 要換成含 #720 的 binary，舊版用名字查不到時先找 person key 再查一次。同一條 branch 還沒推上 main，版號維持 0.13.23。
+- verify 第 2 輪之後（修正輪 2，change `idd-720-fix2`）：`akashic-bootstrap` 第 1 步改寫舊版 binary 的描述與回查條件（沒有確認到要找的那一篇就再用 person key 查）；補測試。程式行為沒有改。
+- **沒有改的**：團體作者用名字或 key 都查不到（#862）；index schema 不變（不升 `schemaVersion`）。
+
+## #854 — arXiv 預印本查正式發表的版本（2026-12-04）：plugin 殼 0.13.21 → 0.13.22，契約版本不變（13）
+
+細節在 `changelog/2026-12-04-arxiv-published-version-854.md`。**只改 Markdown 與一支讀散文的測試，加上版號與版號表**；沒有改 `akashic` CLI，不需要重建。
+
+- `akashic-bootstrap` 的 `references/work-sources.md` 新增〈arXiv 預印本：查正式發表的版本〉：四個觸發條件（封閉列舉）、取 arXiv 編號與形狀不合的出口、依序查三個來源（arXiv 摘要頁、DataCite 的 `IsVersionOf`／`IsPreviousVersionOf`；兩者都沒有給出任何候選時才查 Crossref；每個來源寫明量過或沒量過，引 #844、#852）、候選 DOI 的反向驗證（標題、第一作者、期刊、年份、type，年份基準取自 DataCite）、找到時的處置與乾跑分類、封閉的五種結局。
+- `akashic-bootstrap/SKILL.md` 第 2 步加入口與摘要、第 4 步的乾跑清單加列法；`akashic-fetch-fulltext/SKILL.md` 第 1 步就查（沒有 DOI 的條目也查）、批次中不建條目、第 5 步的 note 寫結局、第 6 步讀首頁看到 arXiv 戳記時的處置、第 7 步回報結局。條目本身已是正式版（`periodical-article`、有不以 `10.48550/` 開頭的 DOI）時不查。
+- `web-access.md`〈插值前先驗形狀〉加 arXiv 編號一列。
+- 新測試 `Tests/AkashicCLITests/ArxivPublishedVersionProseTests.swift` 釘住 spec `arxiv-published-version` 每個 Example 要求的文字。
+- verify 第 2 輪之後（使用者決定再修一輪）：新增第 0 步（先從 DataCite 取預印本自己的書目）、Crossref 的回傳要過入門條件才算候選、戳記上的編號只在檔已確認是這一篇時才用，spec 補回回報兩版頁數與補充資料 DOI 的條文與一個情境。
+- verify 第 3 輪之後（使用者決定再修一輪後開 PR）：兩版頁數在取正式版全文的那一批以 `akashic fulltext text` 比、補充資料 DOI 找到時就列；第 0 步的標題比對改成「待人工判定」不擋查詢；第一位作者沒有姓時第 0 步算取不到；取檔後才出現的 arXiv 訊號在存檔前補查。
+- **沒有改的**：`references/publishers.md`（arXiv 的 `fetch` 實測是 #852）；`fulltext take` 不認 arXiv 戳記（#855）。整個程序還沒有實跑過一筆（#856）。
+
+## #791 — SessionStart 檢查的探測暫存檔（2026-11-16）：plugin 殼 0.13.20 → 0.13.21
+
+細節在 `changelog/2026-11-16-check-cli-probe-tempdir-791.md`。binary 與契約版本不變，不需要重建 CLI。
+
+- `hooks/check-cli.sh`：探測 CLI 的暫存檔改放 `mktemp -d` 建的私有目錄，清理時整個刪掉；hook 在探測中途被砍時，組內的計時器第 8 秒收掉目錄；`TMPDIR` 建不出目錄或輸出檔時說出是 hook 自己的問題，不再報成 CLI 執行失敗、也不叫人重建。計時器以 `mkdir` 建標記，路徑上有任何東西都不開、不寫；CLI 以 0 回答時一律讀它的輸出。
+
+這條 branch 原本用 0.13.17，2026-11-21 併入 main 時改成 0.13.19；2026-11-24 再併入 main 時 0.13.19（#822）與 0.13.20（#834）也已用掉，改成 0.13.21。
+
+## #834 — 2026-11-22 的實測：dl.acm.org 一篇（2026-11-23）：plugin 殼 0.13.19 → 0.13.20，契約版本不變（13）
+
+照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (b)，量到的觀察先寫成 #834，再由這個變更寫回。**只改 `references/publishers.md`，加上版號、版號表與本檔；沒有改 SKILL、沒有改 `akashic` CLI**。
+
+- `akashic-fetch-fulltext` 的 `references/publishers.md` 新增〈2026-11-22 的實測〉：*Communications of the ACM* 1987 年的一篇。第一次 `fetch` 結束碼 6（`page-unreadable`）；同一天在另一個視窗重跑，結束碼 7 `pdf-shown`，`save-pdf` 取得。檔案的 metadata 與首頁都沒有 DOI（`doi_state` 是 `absent`），`take` 結束碼 5，由 Claude 讀首頁確認。兩次為什麼不同沒有查出來，維護者決定只記這一次讀數。
+- **沒有改的**：SKILL 第 4 步。SKILL 已經寫了沒有 DOI 可比時驗證必然不自動收（結束碼 5），也寫了結束碼 5 之後由 Claude 讀首頁確認的程序。
 
 ## #822 — verify 第 2 輪的修正（2026-11-22）：plugin 殼維持 0.13.19（同一條分支、當時還沒推上 main），契約版本不變（13）；`akashic-discovery` 維持 0.2.19
 

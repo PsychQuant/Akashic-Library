@@ -3,7 +3,11 @@ import AkashicCore
 import AkashicSQLite
 
 public struct QueryFilter: Equatable {
-    /// person key 完全命中，或 literal 的 case-insensitive 子字串。
+    /// 三種作者位置任一命中即選（#720）：person key 完全命中；已歸戶作者所指 person 的**某一個**名字
+    /// （authorized 與 variant，即 index `people.names`）的子字串；未歸戶 literal 的子字串。
+    /// 名字的比對以單一名字為單位：`people.names` 以 LF 接起各名字，查詢值含 LF 時不比對名字（會跨過接縫），
+    /// 沒有名字的 person（空字串）也不從名字那一支命中。
+    /// 子字串比對僅 ASCII 字母不分大小寫（SQLite `lower()`），`%`、`_`、`\` 照字面比對。
     public var author: String?
     public var yearFrom: Int?
     public var yearTo: Int?
@@ -64,12 +68,25 @@ public struct QueryEngine {
         var conditions: [String] = []
         var bind: [Any?] = []
         if let author = filter.author {
+            // #720：已歸戶作者在 authors 表沒有名字（literal 是 NULL），名字只在 people.names——
+            // 少了名字那一支，歸戶越完整、用名字查到的越少。
+            // people.names 以 LF 接起各名字（讀端 GraphBuilder.personLabel 也以 LF 切），所以查詢值不含 LF 時，
+            // 子字串必定落在單一名字之內；含 LF 就不比對名字（#720 verify 第 1 輪第 1 列）。看 UTF-8 位元組而不是
+            // Character：Swift 把 CRLF 當成一個 Character，`contains("\n")` 對 "a\r\nb" 回 false。
+            let matchNames = !author.utf8.contains(0x0A)
+            let namesBranch = matchNames ? """
+                            OR person_key IN (SELECT key FROM people
+                                              WHERE names <> ''
+                                                AND lower(names) LIKE '%' || lower(?) || '%' ESCAPE '\\')
+                """ : ""
             conditions.append("""
                 uuid IN (SELECT entry_uuid FROM authors
                          WHERE person_key = ?
+                \(namesBranch)
                             OR lower(literal) LIKE '%' || lower(?) || '%' ESCAPE '\\')
                 """)
             bind.append(author)
+            if matchNames { bind.append(Self.escapeLike(author)) }
             bind.append(Self.escapeLike(author))
         }
         if let from = filter.yearFrom {

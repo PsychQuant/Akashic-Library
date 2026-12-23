@@ -882,23 +882,26 @@ public final class AkashicService {
                 personDict["affiliations"] = affs
                 // **verdict 是掛在這筆記錄上的邊（第 13 條）——檢視就要看得到**（#270）。
                 // resolver 沉底段按建構只列仍可觀測的配對；stale 的（rename 前、entry 已刪、
-                // literal 已移位）在這裡才有列舉面。observed/stale 判定：holder entry 仍存在
-                // 且該 literal 仍出現在其作者列 → observed；否則 stale。
+                // literal 已移位）在這裡才有列舉面。state 的判定見 `verdictObservationState`
+                // （與 venue 檢視共用）：literal 仍在作者列 → observed；confirmed 且作者列已是這個人
+                // 的 key → applied（#761）；否則 stale。
                 let (vs, malformed) = ResolutionLedger.verdicts(references: record.references)
                 let decidedKeys = Self.decidedPairingKeys(record.references)
                 personDict["verdicts"] = vs.map { v -> [String: Any] in
-                    let observed: Bool = {
+                    let (literalPresent, ownKeyPresent): (Bool, Bool) = {
                         guard v.holderKind == .work,
                               let e = load.entries.first(where: { $0.citekey == v.holder })
-                        else { return v.holderKind != .work }   // org 族：不對 entry 判 stale
-                        return e.authors.contains { if case .literal(let s) = $0 { return s == v.literal }; return false }
+                        else { return (v.holderKind != .work, false) }   // org 族：不對 entry 判 stale
+                        return (e.authors.contains { if case .literal(let s) = $0 { return s == v.literal }; return false },
+                                e.authors.contains { if case .key(let k) = $0 { return k == record.key }; return false })
                     }()
                     var d: [String: Any] = ["kind": v.kind.rawValue,   // display-safe-exempt: VerdictKind 是封閉列舉 rawValue
                             "holder_kind": v.holderKind.rawValue,   // display-safe-exempt: 同上
                             "holder": displaySafe(v.holder, max: 200),
                             "literal": displaySafe(v.literal, max: 200),
                             "rule": displaySafe(v.rule, max: 200),
-                            "state": observed ? "observed" : "stale"]
+                            "state": Self.verdictObservationState(kind: v.kind, literalPresent: literalPresent,
+                                                                  ownKeyPresent: ownKeyPresent)]
                     // change `resolution-verdict-states`（#619）：未決記錄逐筆印查了什麼——它的內容就是那份查證
                     if v.kind == .undecided {
                         d["statement"] = displaySafe(v.statement, max: 800)
@@ -3745,27 +3748,28 @@ public final class AkashicService {
         // 早就有這一格，venue 沒有**——而 `resolve-venues` 的判定同樣落在被判定的 venue
         // 記錄上，於是「這個 venue 收過哪些歸戶判定」在讀取面完全不可見。
         //
-        // `observed` 的判定與 person 那面同構，只是看的邊不同：person 看 `authors`
-        // 還在不在，venue 看 `venues`。仍是 literal ⇒ 這條 verdict 描述的狀態還在；
-        // 已升格成 key ⇒ stale（判定已被套用，記錄留作 provenance）。
+        // state 的判定與 person 那面共用 `verdictObservationState`，只是看的邊不同：person 看
+        // `authors`，venue 看 `venues`。仍是 literal ⇒ observed（這條 verdict 描述的配對還在）；
+        // confirmed 且已升格成這個 venue 的 key ⇒ applied（判定已落實，記錄留作 provenance，#761——
+        // 先前這裡也算 stale，於是真正失效的那一類混在裡面看不出來）；其餘 ⇒ stale。
         let (verdicts, verdictMalformed) = ResolutionLedger.verdicts(references: record.references)
         let decidedKeys = Self.decidedPairingKeys(record.references)
         if !verdicts.isEmpty {
             d["verdicts"] = verdicts.map { v -> [String: Any] in
-                let observed: Bool = {
+                let (literalPresent, ownKeyPresent): (Bool, Bool) = {
                     guard v.holderKind == .work,
                           let e = load.entries.first(where: { $0.citekey == v.holder })
-                    else { return v.holderKind != .work }
-                    return e.venues.contains {
-                        if case .literal(let s) = $0 { return s == v.literal }; return false
-                    }
+                    else { return (v.holderKind != .work, false) }
+                    return (e.venues.contains { if case .literal(let s) = $0 { return s == v.literal }; return false },
+                            e.venues.contains { if case .key(let k) = $0 { return k == record.key }; return false })
                 }()
                 var vd: [String: Any] = ["kind": v.kind.rawValue,   // display-safe-exempt: VerdictKind 是封閉列舉 rawValue
                         "holder_kind": v.holderKind.rawValue,   // display-safe-exempt: 同上
                         "holder": displaySafe(v.holder, max: 200),
                         "literal": displaySafe(v.literal, max: 200),
                         "rule": displaySafe(v.rule, max: 200),
-                        "state": observed ? "observed" : "stale"]
+                        "state": Self.verdictObservationState(kind: v.kind, literalPresent: literalPresent,
+                                                              ownKeyPresent: ownKeyPresent)]
                 if v.kind == .undecided {   // #619：未決記錄逐筆印查了什麼（有界：前 5 個 digest ＋ 總數）
                     vd["statement"] = displaySafe(v.statement, max: 800)
                     vd["restsOn"] = v.restsOn.prefix(5).map { displaySafe($0, max: 80) }

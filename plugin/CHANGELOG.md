@@ -1,5 +1,13 @@
 # Changelog
 
+## #761 — 檢視面的 verdict `state` 多一個值 `applied`（2026-11-02；binary 尚未發版）
+
+細節在 `changelog/2026-11-02-verdict-applied-state-761.md`。
+
+- `akashic_person` 與 `akashic_venue` 回應裡每筆 verdict 的 `state`：已用 apply 套用的 confirmed 判定（literal 已不在、該列已是這個實體的 key）從 `stale` 改為 `applied`。`stale` 只留給 holder 不在、或那一列歸給了別人。
+- 只認得 `observed`／`stale`／`history` 的呼叫端會看到這個新值；工具說明本來就不列舉 `state` 的值，所以描述與預算不變。
+- CLI `akashic person` 對 `applied` 印「已套用——作者位已歸戶」，不認得的值照原字串印；`akashic venue` 原本就印原值。
+
 ## #894 — `fetch` 在 Internet Archive 的 item 頁先選帶文字層的 PDF（2026-12-17）：plugin 殼 0.13.24 → 0.13.25，契約版本 13 → 14
 
 細節在 `changelog/2026-12-17-archive-org-item-pdf-with-text-894.md`。**改到 `akashic` binary（`FulltextFetch.linkJS`、契約版本）**：本機的 `akashic` CLI 要重建，SKILL 第 0 步才會放行。

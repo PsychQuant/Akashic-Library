@@ -161,6 +161,43 @@
 
 這一篇的 `acquisition` 是 `browser-save-pdf`，`origin` 是 `https://dl.acm.org/doi/pdf/<DOI>`；note 寫明是 Claude 讀首頁確認的。
 
+## 2026-12-02 的實測（#845、#852）
+
+2026-12-02（+08:00）的兩份回報：#845 是一批三篇（06:05–06:15），#852 是一篇；兩份是不是同一批，回報沒有寫。兩份都照 SKILL 第 3 步跑 `akashic fulltext fetch`，`akashic fulltext contract` 印 13、safari-browser v2.9.0。#845 那一批與先前各批是不是同一條路徑：沒有記錄；#852 那一篇的網路路徑沒有記錄，跑之前視窗裡只有一個分頁。**每一列都只有表裡寫的篇數**；「取得」「沒有權限」只代表那個網路、那一天、那個入口。
+
+| 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
+|---|---|---|---|
+| arXiv（`arxiv.org`；條目是期刊版，arXiv 上的是它的作者稿；#852）| `--landing` 是使用者指定的 `https://arxiv.org/abs/<編號>`。結束碼 7 `pdf-shown`：`page:` 是摘要頁，`pdf:` 是同站的 `/pdf/<編號>`；起點那一段印 `by=mark`（記號在導航之後還在） | 鎖分頁那一段印 `dialog=unknown`，與 [safari-measurements.md](safari-measurements.md) 的 P2（視窗的作用中分頁顯示 PDF）一致；回報寫 `pdf-shown` 不經〈一層層按〉，所以沒有因此停下（照八種停止的第 (5) 種字面要不要停，是 #853 的第 2 項，還沒有定）。`save-pdf` 結束碼 0，33 頁、約 1.4 MB，`source` 是 `tab`。`take` 結束碼 5：`doi_state` 是 `absent`、`pages_ok` 是 false（33 頁對期刊版的 15 頁）、`title_score` 1.0 而 `title_match` 是 null、`flags` 是空的。作者稿上沒有期刊的 DOI 與卷期，SKILL 第 6 步〈Claude 讀首頁確認〉的第 2 條不成立；這一篇是使用者指定之後才連上的，note 寫明是 preprint | 1 篇，使用者指定之後連上 |
+| Taylor & Francis（`www.tandfonline.com`；*Multivariate Behavioral Research* 1968；#845）| 結束碼 3：落在 `/doi/abs/<DOI>`，沒有 PDF 連結；沒有記嘗試 | `snapshot -i` 與頁面文字：頁首寫「Access provided by <機構>」，文章區只有「Read this article」（`a.grant-access`，href 是同一頁的 `/doi/abs/…`）、引文下載與購物車，沒有這篇自己的 PDF 或下載元件。判「取不到（無權限）」，沒有按。機構身分被認出、這一篇卻沒有 PDF：回報推論是訂閱範圍不含這一卷，沒有對照 | 1 篇未取得 |
+| SAGE（`journals.sagepub.com`；*Educational and Psychological Measurement* 1968；#845）| 結束碼 7 `html-page`：`/doi/pdf/<DOI>` 通到 HTML 頁；記 1 次嘗試 | 之後跑起點那一段：帶記號的分頁不在，同一個位置的分頁在 `www.google.com/search`（不是 `/recaptcha/`），元件只有一個「重新載入網頁」的提交鈕。照起點那一段的規則（主機與交接時不同）判「取不到」。分不出是頁面自己轉走、還是那個分頁被動過；沒有讀那一頁的文字 | 1 篇未取得 |
+| SIAM（`epubs.siam.org`；*SIAM J. Matrix Anal. Appl.* 1996；#845）| 結束碼 7 `html-page`，交接網址是網站根目錄 `https://epubs.siam.org/`：`/doi/pdf/<DOI>` 被轉回首頁；記 1 次嘗試 | 頁首是「Register / Sign In」「Access via your Institution」，沒有機構名稱；`bot-signals` 沒有命中。判「取不到（無權限）」。OpenAlex 對這篇列出一個 green OA 位置（機構典藏庫，submittedVersion） | 1 篇未取得 |
+
+**arXiv 這一篇沒有量到的**：有多個版本的條目（`/pdf/<編號>` 給哪一版）、舊式編號（斜線前是學科類別的那一種）、同一天第二篇以後的表現。上面〈規則表〉OSF／PsyArXiv 那一列的「經 `fetch` 取這幾站沒有量過」不變：這一篇是 arXiv，那幾站仍然沒有量過。
+
+**SAGE 這一篇碰到起點那一段的一條規則**：`html-page` 交接之後，同一個位置換成別的主機的分頁時，起點那一段一律判「取不到」、不讀它。回報認為那是頁面自己的轉址（例如導到搜尋頁）時這個判法沒有錯；是使用者動了分頁時，回報裡分不出來。要不要加判法交給維護者（#845），這裡只記事實，流程沒有改。
+
+## 2026-12-04 的實測（#853：Cambridge Core 上的 Psychometrika，開放取用一篇）
+
+2026-12-04（+08:00），照 `akashic-fetch-fulltext`（plugin 0.13.21）取三篇期刊論文時的一篇；`akashic fulltext contract` 印 13、safari-browser 2.9.0。網路路徑沒有記錄。同一批另一篇（Project Euclid）碰到的對話框探測那一件是 #853 的第 2 項，還沒有定，這一節不寫。**只有這一篇**；「取得」只代表那個網路、那一天、那個入口。
+
+| 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
+|---|---|---|---|
+| Cambridge Core（`www.cambridge.org`；Psychometrika 2023，DOI 是 `10.1007/s11336-…`）| DOI 經 `doi.org` 轉到 `www.cambridge.org`，不是 `link.springer.com`。結束碼 7 `pdf-shown`，PDF 也在 `www.cambridge.org` 本站 | `save-pdf` 取得 26 頁，`take` 結束碼 0（標題完全相符、PDF metadata 的 DOI 相符、`version_of_record` 是 true）。這一篇是開放取用（CC BY 4.0） | 1 篇成功 |
+
+**與〈2026-11-20 的實測〉Cambridge Core 那一列不同**：那一列的三篇（同一本期刊，DOI 也是 `10.1007/…`）頁面上是取得權限與購買的選項、`tab-unchanged`，沒有取得 PDF；這一篇是開放取用、`pdf-shown`、取得。兩天、不同篇；差別是不是只在開放取用，沒有對照。
+
+**這一篇碰到 SKILL 的一條經驗法則**：〈中止條款〉與〈每站每天 10 次嘗試〉把同一個 DOI 前綴當成同一個站。Psychometrika 的 `10.1007/s11336-…` 落在 `www.cambridge.org`，而同前綴的其他 Springer 期刊在 `link.springer.com`（#853）。SKILL 那兩處加註了這個例外，判法沒有改。
+
+## 2026-12-05 的實測（#866：Oxford Academic 沒有權限的一篇）
+
+2026-12-05（+08:00），`akashic fulltext contract` 印 13、safari-browser v2.9.0。**只有表裡這一篇**；「沒有權限」只代表那個網路、那一天、那個入口。
+
+| 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
+|---|---|---|---|
+| Oxford Academic（`academic.oup.com`；Biometrika 2014）| 結束碼 7 `html-page`：落地在 `/biomet/article-abstract/<卷>/<期>/<頁>/<id>`，頁面給的 PDF 連結是 `/biomet/article-pdf/…/<檔名>.pdf`，導航之後分頁顯示的仍是 `/article-abstract/…`（是轉回來、還是沒有離開，回報沒有寫） | `snapshot -i` 讀到的元件：「Sign in through your institution」「Get access」「Purchase」「Register」（短期取用）「Sign in」「Sign in with a library card」等，沒有這篇自己的 PDF 或下載鈕；`dialog=clear`。回報把它讀成落點表第 7 種：沒有權限、頁面提供購買。沒有按任何東西；這一篇最後從使用者自己文獻庫裡的檔取得（`take` 結束碼 0） | 1 篇，`fetch` 沒有取得 |
+
+同一天、同一站，與這一篇是同一條網路路徑（回報有記錄）的 Biometrika 2022 年一篇是 `pdf-shown`（PDF 在 `watermark02.silverchair.com`），與〈2026-11-10、2026-11-19 的實測〉、〈2026-11-20 的實測〉Oxford Academic 那兩列同一個樣子。
+
 ## 2026-12-07 的實測（APS、IOP、Nature 各一篇）
 
 2026-12-07（+08:00），macOS 的 Safari、safari-browser v2.9.0、`akashic fulltext contract` 印 13。執行指令的程序沒有「輔助使用」權限（[safari-measurements.md](safari-measurements.md) 的 P3）。macOS 與 Safari 的版本、網路路徑沒有記錄。**每一站只有一篇**；「取得」只代表那個網路、那一天、那個入口。

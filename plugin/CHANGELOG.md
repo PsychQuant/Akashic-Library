@@ -1,5 +1,14 @@
 # Changelog
 
+## #769、#871 — web-access.md 的區塊不再關分頁；2026-12-06 書目建檔的站別紀錄（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
+
+兩張 issue 改到同一個檔（`akashic-bootstrap` 的 `references/web-access.md`），合成一個變更。**沒有改 `akashic` CLI**。#871 多半是紀錄，但 OpenLibrary 的兩個端點寫進 `work-sources.md` 之後，照 `web-access.md`〈開哪個網址〉第 1 種就是可以開的端點，只因〈插值前先驗形狀〉沒有 ISBN 的一列，現在仍會先停下來問；其餘各項的判法沒有改。
+
+- **#769**：`web-access.md`〈其他〉的「用完的分頁」拿掉以 `close` 關分頁的區塊，改成不關、一批做完回報時把自己開的分頁（profile 與網址結尾的碼；鎖對不到時列開的原始網址）列給使用者，讀不到或落地主機不合的列在最前面。理由：`close` 先切到鎖對到的分頁、再關「第 N 個視窗目前的分頁」（safari-browser#348，讀原始碼得知、沒有實跑），使用者在兩步之間換了分頁或視窗，關掉的是使用者的分頁；做法照 `akashic fulltext fetch` 自 #768 起的。同一個檔裡 REJECT 與讀取以 4 結束時「關掉這個分頁」的四處一起改。`akashic-venue-works` 的 `references/site-access.md` 通用紀律第 4 條、`akashic-verify-venue` 的 `SKILL.md` 兩處（它照這個區塊關分頁）改成不關、列給使用者；`akashic-bootstrap` 與 `akashic-venue-works` 的 `SKILL.md` 各加一句說明。safari-browser#348 關了之後要不要改回來，到時另外決定。
+- **#871**：`work-sources.md` 依來源或主題分節，各帶日期（2026-12-06）寫進 issue 的七列：〈Crossref — 書目的主力〉底下加〈`select` 與書的 `edition-number`〉（`select` 帶 `edition-number` 回 400、不帶回 200、書的 `edition-number` 是 null）；〈補回缺的 DOI〉底下加〈書：OpenLibrary 的端點與版次〉（兩個端點寫成範本；寫進本檔之後是〈開哪個網址〉第 1 種可以開的端點，擋住的只剩〈插值前先驗形狀〉沒有 ISBN 的一列，照那一節先停下來問；書的版次這一批只在出版商頁讀到）與〈Crossref 沒有記錄時讀頁面：JMLR、JSTOR〉（JMLR 論文頁的刊名只在 `citation_*` meta、JSTOR 的 `/stable/<id>`）；〈反向驗證（寫入前必做）〉加一段建檔依據存成 source、沒有用 `--add-source` 連（連了會讓 fetch-fulltext 以為已有副本，是 #871 的回報這樣推斷，沒有查）。決策表的 ISBN 那一列指到書那一小節。`web-access.md` 的〈中止條款〉與〈讀頁面文字用的運算式與檢查〉各記一句。
+- 測試：`Tests/AkashicCLITests/WebAccessKeepsTabsOpenTests.swift`（五支）、`Tests/AkashicCLITests/BootstrapSiteRecords871Tests.swift`（五支）。
+- 沒有做的：#871 第 1 項（中止條款要不要分出 API 自己的驗證失敗）、第 4 項（要不要多一個讀 `citation_*` meta 的固定運算式）、第 5 項（建檔依據的 source 不要用 `--add-source` 連要不要寫進 SKILL）都由維護者決定，只記了事實；ISBN 的形狀檢查沒有加。repo 規則 `.claude/rules/web-access-via-safari-browser.md`（plugin 安裝處讀不到）裡講到 web-access.md 的區塊「包括關分頁」的那一句沒有動。
+
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 
 #822 第 3 輪 verify 的 14 列（全是 LOW），第 1 到第 13 列在 repo 裡修；第 14 列是 PR #827 的說明，不在 repo 裡。之後 #831 自己的第 1 輪 verify 又找出 13 列，第 1 到第 11 列除了第 8 列（PR #827 的說明，不在 repo 裡）也在這一節；第 2 輪 verify 的 16 列，第 1 到第 15 列除了第 14 列（GitHub 上的紀錄，不在 repo 裡）也在這一節，第 16 列不採用。**沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**：改的是 Markdown、兩個 `plugin.json` 的版號與 `.githooks/plugin-shell-versions.txt` 的兩列。（這一節原本只列了 #831 第 1 到第 13 列的一部分，有幾處漏列、`publishers.md` 的兩處放錯了那一天的一節；2026-11-22 依 #831 第 1 輪第 9 列重寫。）

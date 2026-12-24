@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 的實測（#872；2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
+
+照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的 `references/publishers.md`，加上版號、版號表與本檔；沒有改 `SKILL.md`、沒有改 `akashic` CLI，也沒有改流程怎麼判**。
+
+- `references/publishers.md` 新增〈2026-12-06 的實測〉：一批 16 篇，一站一列（Taylor & Francis 一篇、Project Euclid 三篇、SpringerLink 的期刊三篇與書一本、Oxford Academic 三篇、ScienceDirect 兩篇、Statistica Sinica 一篇、SAGE 兩篇），加上 SAGE 兩篇按「Download PDF」之後不一樣的那一段。規則表的 Taylor & Francis、SAGE、Oxford Academic、Springer、ScienceDirect 五列在觀察欄加一句指到這一節，舊句不改。
+- 測試：`Tests/AkashicCLITests/PublishersDecember6ObservationsTests.swift`（六支：八列、SAGE 那一段、交給維護者的那一段、節的日期順序、這一節沒有完整的 DOI 與 profile、規則表五列的指向）。
+- 沒有做的：#872 的四點（書的確認要不要加一條、回頭按先前跳過的一篇時怎麼找下載檔、`get text` 的 `rc=142`、第 2 步的 OpenAlex 一次查多個 DOI）要不要改 `SKILL.md` 由維護者決定，`SKILL.md` 沒有動。
+
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 
 #822 第 3 輪 verify 的 14 列（全是 LOW），第 1 到第 13 列在 repo 裡修；第 14 列是 PR #827 的說明，不在 repo 裡。之後 #831 自己的第 1 輪 verify 又找出 13 列，第 1 到第 11 列除了第 8 列（PR #827 的說明，不在 repo 裡）也在這一節；第 2 輪 verify 的 16 列，第 1 到第 15 列除了第 14 列（GitHub 上的紀錄，不在 repo 裡）也在這一節，第 16 列不採用。**沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**：改的是 Markdown、兩個 `plugin.json` 的版號與 `.githooks/plugin-shell-versions.txt` 的兩列。（這一節原本只列了 #831 第 1 到第 13 列的一部分，有幾處漏列、`publishers.md` 的兩處放錯了那一天的一節；2026-11-22 依 #831 第 1 輪第 9 列重寫。）

@@ -9,6 +9,14 @@
 - 測試：`Tests/AkashicCLITests/PublishersDatedObservationsTests.swift`（七支：三節各一、節的日期順序、publishers.md 沒有完整的 DOI、完整 DOI 的判法本身、SKILL 兩處的例外註）。
 - 沒有做的：#845 SAGE 那一篇碰到的起點那一段（`html-page` 交接之後，帶記號的分頁不在、同一個位置換成別的主機的分頁時判「取不到」）要不要加判法，#845 交給維護者，這裡只在 publishers.md 記事實；#853 第 2 項（`pdf-shown` 之後鎖分頁那一段印 `dialog=unknown` 時，照第 (5) 種字面要停，這條規則要不要改）還沒有定，沒有動，改之前照 SKILL 停；同前綴判法的反方向（不同前綴落在同一站）也交給維護者（#853）。
 - PR #910 verify 第 1 輪（2026-12-24）：第 1 列，publishers.md SAGE 那一段補上比主機的前提（帶記號的分頁不在），並照 #845 的原意寫「回報裡應該分得出來」；第 2 列，測試把例外註釘在那兩句所在的項目上，完整 DOI 的檢查也擋百分比編碼的 `10.1007%2F…`（多一支測試）；第 3 列，arXiv 那一列改成照第 (5) 種字面要停、改之前照 SKILL 停；第 4 列，SKILL〈中止條款〉的量測數移到 `www.cambridge.org` 之後；第 5 列，〈2026-12-04〉同前綴那一段補反方向、要不要改判法由維護者決定。第 6 列（#853 正文的完整 DOI）在 issue 上，不在 repo 裡。
+## 2026-12-06 的實測（#872；2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
+
+照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的 `references/publishers.md`，加上版號、版號表與本檔；沒有改 `SKILL.md`、沒有改 `akashic` CLI，也沒有改流程怎麼判**。
+
+- `references/publishers.md` 新增〈2026-12-06 的實測〉：一批 16 篇，一站一列（Taylor & Francis 一篇、Project Euclid 三篇、SpringerLink 的期刊三篇與書一本、Oxford Academic 三篇、ScienceDirect 兩篇、Statistica Sinica 一篇、SAGE 兩篇），加上 SAGE 兩篇按「Download PDF」之後不一樣的那一段。規則表的 Taylor & Francis、SAGE、Oxford Academic、Springer、ScienceDirect 五列在觀察欄加一句指到這一節，舊句不改。
+- 測試：`Tests/AkashicCLITests/PublishersDecember6ObservationsTests.swift`（原本六支：八列、SAGE 那一段、交給維護者的那一段、節的日期順序、這一節沒有完整的 DOI 與 profile、規則表五列的指向；verify 之後十三支，見下面一點）。
+- 沒有做的：#872 的四點（書的確認要不要加一條、回頭按先前跳過的一篇時怎麼找下載檔、`get text` 的 `rc=142`、第 2 步的 OpenAlex 一次查多個 DOI）要不要改 `SKILL.md` 由維護者決定，`SKILL.md` 沒有動。
+- PR #916 verify 第 1 輪（2026-12-24）的第 1 到 6 列，同一個版號（0.13.27 還沒發布，版號表那一列的摘要重算）：Statistica Sinica 那一列寫明照落點表第 5 種應停下、依維護者當天在 #828 的指示沒有停；SAGE 那一段寫明 `rc=142` 碰到〈人機分工〉停下整批的第 (5) 種；節首改成「對話框探測的其他讀數記在 #828」；規則表 ScienceDirect 那一列的粗體舊句加註 2026-12-06 的兩篇（不刪）；Taylor & Francis、Project Euclid、SpringerLink 的期刊、Oxford Academic 四列寫明與哪一天的哪一列同一個樣子；#872 第 2、4 點的事實（回頭按時 `.start` 的陷阱、OpenAlex 一次查多個 DOI 要把 `|` 寫成 `%7C`）寫進這一節，`SKILL.md` 仍然沒有動。測試加七支（偏離停止規則的兩處、節首、ScienceDirect 的加註、四列的指向、第 2、4 點、每一列 `take` 的結束碼、沒有具體的文章路徑），「沒有 profile」改成不分大小寫，另查「設定檔」「個人」。第 7 列（`safari-measurements.md` 等處「出版商網站上沒有量過」已過期）留給之後，見 #828。
 
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 

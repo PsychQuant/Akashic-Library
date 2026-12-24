@@ -29,6 +29,13 @@
 - 測試 `FulltextClickProcedureTests` 多一支：〈相關〉寫的 P 表範圍要寫到量測檔的最後一列；規格 `fulltext-division-of-labour` 多一個 Example。
 - `akashic-discovery` 0.2.21：它的 `rules/` 連到 `plugin/rules`，規則改了就是它的殼內容變了；它的 skill 沒有改。
 - #909 verify 第 1 輪（同一個版號，PR #912 還沒合併）：這一節談 P3、P4 那一句改成 P3 的 `state` 沒有記錄、讀成 `unknown`／`denied` 的是 P4（第 1 項）；`publishers.md`〈2026-11-21 的實測〉與 0.13.19 那一節轉述 #828 Decision 的註補上前提，那個 DOI 的落地頁沒有權限時（第 2 項）；#772、#781、#720 三節「還沒推上 main」寫明是當時（第 4 項；報告點名 #772 一節的兩處，一處在 #772 的標題、一處在 #781 一節，#720 一節同樣的寫法一併補）。第 3、5 項在 PR 說明、第 6 項留待之後，都不在這一節。
+## #895 — `akashic-fetch-fulltext` 的 bash 區塊裡 `rm` 的目標加上 `:?`（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
+
+**沒有改 `akashic` CLI 與契約**：改的是 SKILL 的 12 行 bash。
+
+- `SKILL.md` 第 3 步的起點、鎖分頁、〈按〉、落點、收下新分頁與再接各段：`rm -f "$D/$K.…"` 的 17 個目標改成 `"${D:?}/${K:?}.…"`。`D` 或 `K` 是空的時 shell 直接報錯、不執行 `rm`；原本的寫法會被 Claude Code 的安全檢查整個拒絕（2026-12-17 #894 的實測），區塊照原文貼上跑不了。只改 `rm` 的目標，同一行的其他 `"$D/$K.…"` 沒有動。
+- 測試 `FulltextClickProcedureTests` 多一支掃 SKILL 每一段 bash 裡的每一個 `rm`：以變數開頭的目標必須是 `${名字:?}`，一個目標都沒掃到也算失敗；規格 `fulltext-division-of-labour` 多一個 Example，鎖分頁那一個 Example 的字跟著改。
+- #913 verify 第 1 輪（同一個版號，PR #913 還沒合併）：測試先把反斜線續行接回一行再掃，引號裡的 `rm`（`trap 'rm …' EXIT`、`sh -c "rm …"`）也認，掃到收起它的引號為止；目標裡的每一個變數都要是 `${名字:?}`，不再只看開頭那一個（第 1、2 項）。測試開頭多六個掃描本身的負對照。規格的 Example 從談視窗與分頁的那一條 Requirement 移到新的一條 Requirement 底下，那一條有自己的規範句與 Scenario；Example 的理由句改成 `D` 或 `K` 任一是空的都在 `rm` 執行之前停下、只有 `D` 是空的才會展開到根目錄底下（第 2 項）。第 3 項在 PR 說明，不在這一節。
 
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 

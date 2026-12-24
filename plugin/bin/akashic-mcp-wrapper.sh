@@ -37,11 +37,12 @@ fi
 if $NEED_DOWNLOAD; then
     # 讀不到版本、又沒有現成的 binary：**拒絕，不下載未釘版的 latest 來執行**（#693 R3 verify 第 12／19／23 列）。
     # 先前這一格改走 `releases/latest/download/…`：那是任何一個 release 的 asset，下載後只看 `file` 說是不是 Mach-O 就 chmod、
-    # 放進 ~/bin、exec（完整性檢查是 #714，還沒做）。版本讀不到是不正常的狀態（plugin 裝壞了一半），猜一個版本來執行不如停下。
+    # 放進 ~/bin、exec。版本讀不到是不正常的狀態（plugin 裝壞了一半），猜一個版本來執行不如停下；沒有 tag 也就沒有那一版公布的
+    # SHA-256 可以比（下面的完整性檢查，#714）。
     # 有現成 binary 時不會走到這裡（上面的 NEED_DOWNLOAD 只在沒有 binary 時為真），照舊執行它。
     if [[ -z "$DESIRED_VERSION" ]]; then
         echo "${BINARY_NAME}: ERROR — plugin.json 讀不到 binary_version 或 version，不知道要裝哪一版，~/bin 也沒有現成的 ${BINARY_NAME}。" >&2
-        echo "${BINARY_NAME}: 不下載未釘版本的 latest 來執行（下載後沒有完整性檢查，#714）。請重新安裝 plugin，或確認 .claude-plugin/plugin.json 有 binary_version。" >&2
+        echo "${BINARY_NAME}: 不下載未釘版本的 latest 來執行（沒有 tag 就沒有那一版公布的 SHA-256 可以核對，#714）。請重新安裝 plugin，或確認 .claude-plugin/plugin.json 有 binary_version。" >&2
         exit 1
     fi
     TAG="akashic-mcp-v${DESIRED_VERSION}"
@@ -63,6 +64,55 @@ if $NEED_DOWNLOAD; then
         curl -sL --max-time 120 -o "$TMP_DIR/$ASSET_NAME" "$URL" 2>/dev/null \
           && file "$TMP_DIR/$ASSET_NAME" 2>/dev/null | grep -q "Mach-O" && OK=true
     fi
+    # 完整性檢查（#714）：下載的檔的 SHA-256 要等於這個 tag 公布的 `akashic-mcp.sha256`（scripts/release-signed.sh 第 4 步寫的，
+    # 內容是 64 位十六進位加換行）。digest 經 gh 或 curl 從同一個 release 取，放在另一個目錄（免得與 binary 同名相撞）。
+    # 讀不到 digest、digest 的格式不對、算不出 SHA-256（沒有 shasum 也沒有 sha256sum，或有而執行失敗）、或不符，都當成下載失敗：沿用現有的
+    # binary、版本檔不動、下次啟動重試（#630 的語意），stderr 說出是哪一個。
+    # 它擋的是傳輸途中的損壞、下載不完整、拿錯 asset；digest 與 binary 來自同一個 release 頁，擋不住能改那個 release 的人。
+    # 簽章與 Team ID 的核對（`codesign --verify`）是 #714 的第 2 項，這一次沒有做。
+    VERIFY_ERR=""
+    if $OK && [[ -s "${TMP_DIR}/${ASSET_NAME}" ]]; then
+        mkdir -p "${TMP_DIR}/digest"
+        GOT_DIGEST=false
+        if $TRIED_GH; then
+            gh release download "$TAG" --repo "$REPO" --pattern "${ASSET_NAME}.sha256" \
+                --dir "${TMP_DIR}/digest" 2>/dev/null && [[ -s "${TMP_DIR}/digest/${ASSET_NAME}.sha256" ]] && GOT_DIGEST=true
+        fi
+        if ! $GOT_DIGEST; then
+            curl -sfL --max-time 30 -o "${TMP_DIR}/digest/${ASSET_NAME}.sha256" "${URL}.sha256" 2>/dev/null \
+              && [[ -s "${TMP_DIR}/digest/${ASSET_NAME}.sha256" ]] && GOT_DIGEST=true
+        fi
+        EXPECTED=""; ACTUAL=""
+        if ! $GOT_DIGEST; then
+            VERIFY_ERR="讀不到 ${TAG} 公布的 ${ASSET_NAME}.sha256"
+        else
+            read -r EXPECTED _ < "${TMP_DIR}/digest/${ASSET_NAME}.sha256" || true
+            EXPECTED=$(printf '%s' "${EXPECTED}" | tr 'A-F' 'a-f')
+            if [[ ! "${EXPECTED}" =~ ^[0-9a-f]{64}$ ]]; then
+                VERIFY_ERR="${TAG} 公布的 ${ASSET_NAME}.sha256 不是 64 位十六進位的 SHA-256"
+            else
+                # 先試 shasum；不在 PATH 上、或執行了卻沒有印出 64 位十六進位時改試 sha256sum。兩支都算不出來時，訊息分得出
+                # 「PATH 上都沒有」與「有、但執行失敗」（PR #919 verify 第 1 列）。
+                SUM_TRIED=""
+                if command -v shasum >/dev/null 2>&1; then
+                    SUM_TRIED="shasum"
+                    ACTUAL=$(shasum -a 256 "${TMP_DIR}/${ASSET_NAME}" 2>/dev/null | cut -d' ' -f1)
+                fi
+                if [[ ! "${ACTUAL}" =~ ^[0-9a-f]{64}$ ]] && command -v sha256sum >/dev/null 2>&1; then
+                    SUM_TRIED="${SUM_TRIED:+${SUM_TRIED}、}sha256sum"
+                    ACTUAL=$(sha256sum "${TMP_DIR}/${ASSET_NAME}" 2>/dev/null | cut -d' ' -f1)
+                fi
+                if [[ ! "${ACTUAL}" =~ ^[0-9a-f]{64}$ ]] && [[ -z "${SUM_TRIED}" ]]; then
+                    VERIFY_ERR="算不出下載檔的 SHA-256（PATH 上沒有 shasum 也沒有 sha256sum）"
+                elif [[ ! "${ACTUAL}" =~ ^[0-9a-f]{64}$ ]]; then
+                    VERIFY_ERR="算不出下載檔的 SHA-256（PATH 上的 ${SUM_TRIED} 執行失敗，或沒有印出 64 位十六進位）"
+                elif [[ "${ACTUAL}" != "${EXPECTED}" ]]; then
+                    VERIFY_ERR="SHA-256 不符：下載的檔是 ${ACTUAL}，${TAG} 公布的是 ${EXPECTED}"
+                fi
+            fi
+        fi
+        [[ -n "${VERIFY_ERR}" ]] && OK=false
+    fi
     if $OK && [[ -s "$TMP_DIR/$ASSET_NAME" ]]; then
         chmod +x "$TMP_DIR/$ASSET_NAME"
         mv "$TMP_DIR/$ASSET_NAME" "$BINARY"
@@ -70,7 +120,16 @@ if $NEED_DOWNLOAD; then
         echo "$BINARY_NAME: installed v${DESIRED_VERSION}" >&2
     else
         rm -rf "$TMP_DIR"
-        if [[ -x "$BINARY" ]]; then
+        if [[ -n "${VERIFY_ERR}" ]]; then
+            # 下載到了、但沒有通過完整性檢查（#714）：不裝、不執行下載的檔
+            if [[ -x "$BINARY" ]]; then
+                echo "${BINARY_NAME}: WARNING — 下載的 v${DESIRED_VERSION} 沒有通過完整性檢查（${VERIFY_ERR}），沒有安裝；沿用現有的 binary，版本檔不動，下次啟動重試。" >&2
+            else
+                echo "${BINARY_NAME}: ERROR — 下載的 v${DESIRED_VERSION} 沒有通過完整性檢查（${VERIFY_ERR}），沒有安裝也沒有執行；~/bin 沒有現成的 ${BINARY_NAME}。" >&2
+                echo "${BINARY_NAME}: 下次啟動會重試。一直不符時，可能是下載被改動，或 release 的 asset 與 digest 不一致。" >&2
+                exit 1
+            fi
+        elif [[ -x "$BINARY" ]]; then
             echo "$BINARY_NAME: WARNING — download failed, keeping existing binary" >&2
         else
             # 兩條都試過才會走到這裡：先 gh release download（有裝 gh 才試），再 curl 公開的 release 網址（repo 是公開的，

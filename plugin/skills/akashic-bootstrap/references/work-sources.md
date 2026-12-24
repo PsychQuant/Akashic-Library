@@ -107,7 +107,7 @@ https://api.crossref.org/works/<doi>
 
 ### `select` 與書的 `edition-number`（2026-12-06，#871 第 1、3 項）
 
-2026-12-06 一批書目建檔（akashic-bootstrap）照 [web-access.md](web-access.md) 經 safari-browser v2.9.0 的頁內 fetch 量到的（#871）。**每一列只有寫的次數**。
+2026-12-06 一批書目建檔（akashic-bootstrap）量到的（#871）：當天、經 safari-browser v2.9.0 的頁內 fetch。**每一列只有寫的次數**。
 
 | 主機 | 請求或讀法 | 幾次 | 結果 |
 |---|---|---|---|
@@ -162,7 +162,7 @@ https://api.crossref.org/works?query.bibliographic=<標題>+<期刊名>&rows=5
 
 ### 書：OpenLibrary 的端點與版次（2026-12-06，#871 第 2、3 項）
 
-2026-12-06 一批書目建檔（akashic-bootstrap）照 [web-access.md](web-access.md) 經 safari-browser v2.9.0 的頁內 fetch 量到的（#871）。**每一列只有寫的次數**。
+2026-12-06 一批書目建檔（akashic-bootstrap）量到的（#871）：當天、經 safari-browser v2.9.0 的頁內 fetch。**每一列只有寫的次數**。
 
 | 主機 | 請求或讀法 | 幾次 | 結果 |
 |---|---|---|---|
@@ -182,7 +182,7 @@ https://openlibrary.org/isbn/<ISBN-13>.json
 
 ### Crossref 沒有記錄時讀頁面：JMLR、JSTOR（2026-12-06，#871 第 4 項）
 
-2026-12-06 一批書目建檔（akashic-bootstrap）照 [web-access.md](web-access.md) 經 safari-browser v2.9.0 的 DOM 讀取量到的（#871）。**每一列只有寫的次數**。
+2026-12-06 一批書目建檔（akashic-bootstrap）量到的（#871）：當天、經 safari-browser v2.9.0 的 DOM 讀取。**每一列只有寫的次數**。
 
 | 主機 | 請求或讀法 | 幾次 | 結果 |
 |---|---|---|---|

@@ -115,4 +115,15 @@ final class BootstrapSiteRecords871Tests: XCTestCase {
             XCTAssertFalse(s.contains("profile"), "#871 的紀錄寫了 profile")
         }
     }
+
+    /// 三個小節的前言照 #871 原本的說法（當天、safari-browser v2.9.0 的頁內 fetch 或 DOM 讀取；issue 寫的 profile 照第 5 條不寫），
+    /// 不寫「照 web-access.md 量到的」：當時那份檔沒有 OpenLibrary 的端點，400 之後照中止條款應該停（PR #917 verify 第 1 輪第 6 列）。
+    func testThePreamblesUseTheIssuesWording() throws {
+        let doc = try text("plugin/skills/akashic-bootstrap/references/work-sources.md")
+        XCTAssertFalse(doc.contains("照 [web-access.md](web-access.md) 經 safari-browser"), "前言仍寫照 web-access.md 量到的")
+        let fetch = "量到的（#871）：當天、經 safari-browser v2.9.0 的頁內 fetch。"
+        let dom = "量到的（#871）：當天、經 safari-browser v2.9.0 的 DOM 讀取。"
+        XCTAssertEqual(doc.components(separatedBy: fetch).count - 1, 2, "頁內 fetch 的前言應該有兩處")
+        XCTAssertEqual(doc.components(separatedBy: dom).count - 1, 1, "DOM 讀取的前言應該有一處")
+    }
 }

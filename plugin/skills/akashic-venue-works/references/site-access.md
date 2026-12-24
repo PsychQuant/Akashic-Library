@@ -105,7 +105,7 @@ do JavaScript "…" in current tab of window id WID
    git remote）。
 4. 批次結束不關分頁，把自己開的分頁列給使用者（#769）。第一版累積了 79 個分頁在使用者的 Safari 裡，之後改成整批沒有觸發中止條款時以同一把
    鎖關分頁；#769 起不關：`close` 關的可能是使用者的分頁（safari-browser#348）。現行做法照 web-access.md〈其他〉的「用完的分頁」：回報時列出
-   每個分頁的 profile 與網址結尾的碼，請使用者自己關；觸發中止條款時也一樣列。
+   每個分頁的 profile、網址結尾的碼與主機，請使用者自己關；觸發中止條款時也一樣列。
 5. 取得途中出現懷疑是自動化的訊號（含 Incapsula 擋截頁）：整批停，見 web-access.md。
 
 ## 誠實邊界

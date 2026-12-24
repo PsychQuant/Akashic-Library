@@ -4,10 +4,10 @@
 
 binary 與契約版本不變，不需要重建 CLI。只改 `bin/akashic-mcp-wrapper.sh`（加上 repo 裡的測試）。
 
-- 下載到的 `akashic-mcp` 在放進 `~/bin` 之前，先比它的 SHA-256 與同一個 tag 公布的 `akashic-mcp.sha256`（`scripts/release-signed.sh` 第 4 步產出、第 6 步上傳的那個檔；digest 先試 `gh release download`，不行再 curl 公開的 release 網址）。讀不到 digest、digest 不是 64 位十六進位、算不出 SHA-256（PATH 上沒有 `shasum` 也沒有 `sha256sum`）或不符時都不裝：有現成的 binary 就沿用、版本檔不動、下次啟動重試（#630 的語意），沒有就以結束碼 1 停下；stderr 說出是哪一種。
+- 下載到的 `akashic-mcp` 在放進 `~/bin` 之前，先比它的 SHA-256 與同一個 tag 公布的 `akashic-mcp.sha256`（`scripts/release-signed.sh` 第 4 步產出、第 6 步上傳的那個檔；digest 先試 `gh release download`，不行再 curl 公開的 release 網址）。讀不到 digest、digest 不是 64 位十六進位、算不出 SHA-256（PATH 上沒有 `shasum` 也沒有 `sha256sum`，或有而執行失敗；`shasum` 算不出來時改試 `sha256sum`，訊息分得出是哪一種）或不符時都不裝：有現成的 binary 就沿用、版本檔不動、下次啟動重試（#630 的語意），沒有就以結束碼 1 停下；stderr 說出是哪一種。
 - 它擋的是傳輸途中的損壞、下載不完整、拿錯 asset；digest 與 binary 來自同一個 release 頁，擋不住能改那個 release 的人。#714 的第 2 項（`codesign --verify` 與 Team ID）這一次沒有做，#714 留著。
 
-這條 branch 從 `main` 的 0.13.26 分出，用 0.13.27；同時開著的 PR #910 到 #917 與 #790 那條 branch 也用 0.13.27，後併入的要改成下一個版號、重算版號表那一列的摘要。
+這條 branch 從 `main` 的 0.13.26 分出，用 0.13.27；同時開著的 PR #910 到 #917 之中除了 #914、#915（沒有動 plugin 殼的版號）以外的六個，以及 PR #918（#790 那條 branch），也用 0.13.27，後併入的要改成下一個版號、重算版號表那一列的摘要。
 
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 

@@ -66,7 +66,7 @@ if $NEED_DOWNLOAD; then
     fi
     # 完整性檢查（#714）：下載的檔的 SHA-256 要等於這個 tag 公布的 `akashic-mcp.sha256`（scripts/release-signed.sh 第 4 步寫的，
     # 內容是 64 位十六進位加換行）。digest 經 gh 或 curl 從同一個 release 取，放在另一個目錄（免得與 binary 同名相撞）。
-    # 讀不到 digest、digest 的格式不對、算不出 SHA-256（沒有 shasum 也沒有 sha256sum）、或不符，都當成下載失敗：沿用現有的
+    # 讀不到 digest、digest 的格式不對、算不出 SHA-256（沒有 shasum 也沒有 sha256sum，或有而執行失敗）、或不符，都當成下載失敗：沿用現有的
     # binary、版本檔不動、下次啟動重試（#630 的語意），stderr 說出是哪一個。
     # 它擋的是傳輸途中的損壞、下載不完整、拿錯 asset；digest 與 binary 來自同一個 release 頁，擋不住能改那個 release 的人。
     # 簽章與 Team ID 的核對（`codesign --verify`）是 #714 的第 2 項，這一次沒有做。
@@ -91,13 +91,21 @@ if $NEED_DOWNLOAD; then
             if [[ ! "${EXPECTED}" =~ ^[0-9a-f]{64}$ ]]; then
                 VERIFY_ERR="${TAG} 公布的 ${ASSET_NAME}.sha256 不是 64 位十六進位的 SHA-256"
             else
+                # 先試 shasum；不在 PATH 上、或執行了卻沒有印出 64 位十六進位時改試 sha256sum。兩支都算不出來時，訊息分得出
+                # 「PATH 上都沒有」與「有、但執行失敗」（PR #919 verify 第 1 列）。
+                SUM_TRIED=""
                 if command -v shasum >/dev/null 2>&1; then
+                    SUM_TRIED="shasum"
                     ACTUAL=$(shasum -a 256 "${TMP_DIR}/${ASSET_NAME}" 2>/dev/null | cut -d' ' -f1)
-                elif command -v sha256sum >/dev/null 2>&1; then
+                fi
+                if [[ ! "${ACTUAL}" =~ ^[0-9a-f]{64}$ ]] && command -v sha256sum >/dev/null 2>&1; then
+                    SUM_TRIED="${SUM_TRIED:+${SUM_TRIED}、}sha256sum"
                     ACTUAL=$(sha256sum "${TMP_DIR}/${ASSET_NAME}" 2>/dev/null | cut -d' ' -f1)
                 fi
-                if [[ ! "${ACTUAL}" =~ ^[0-9a-f]{64}$ ]]; then
+                if [[ ! "${ACTUAL}" =~ ^[0-9a-f]{64}$ ]] && [[ -z "${SUM_TRIED}" ]]; then
                     VERIFY_ERR="算不出下載檔的 SHA-256（PATH 上沒有 shasum 也沒有 sha256sum）"
+                elif [[ ! "${ACTUAL}" =~ ^[0-9a-f]{64}$ ]]; then
+                    VERIFY_ERR="算不出下載檔的 SHA-256（PATH 上的 ${SUM_TRIED} 執行失敗，或沒有印出 64 位十六進位）"
                 elif [[ "${ACTUAL}" != "${EXPECTED}" ]]; then
                     VERIFY_ERR="SHA-256 不符：下載的檔是 ${ACTUAL}，${TAG} 公布的是 ${EXPECTED}"
                 fi

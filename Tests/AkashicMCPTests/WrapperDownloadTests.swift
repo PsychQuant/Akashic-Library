@@ -287,6 +287,38 @@ final class WrapperDownloadTests: XCTestCase {
         XCTAssertTrue(bad.err.contains("SHA-256 不符"), bad.err)
     }
 
+    /// 假 stub 的 `printf '#!/bin/bash\necho NEW\n'` 那個檔的 SHA-256（`sha256sum` 實算）。下面兩支把 PATH 上的 `shasum` 換成會失敗的
+    /// 假程式，假 gh 自己用 shasum 算的 digest 也會跟著失敗，所以 digest 直接給這個值。
+    private static let newDigest = "5f377859189c91ffbee4779b2a9d1d8b1ee1d27d33b44dcd1d9e3d889ddb6423"
+
+    /// PATH 上的 `shasum` 在但執行失敗（PR #919 verify 第 1 列）：改試 `sha256sum`，算得出來就照常核對、安裝。這裡的 `sha256sum`
+    /// 是轉給真的 `sha256sum`（Linux）或 `shasum -a 256`（macOS 沒有 sha256sum）的假程式，所以兩個平台走的都是「shasum 失敗、
+    /// 改試 sha256sum」那一條。
+    func testAShasumThatFailsFallsBackToSha256sum() throws {
+        try writeExecutable("stubs/shasum", "#!/bin/bash\nexit 1\n")
+        try writeExecutable("stubs/sha256sum", """
+            #!/bin/bash
+            if [ -x /usr/bin/sha256sum ]; then exec /usr/bin/sha256sum "$@"; else exec /usr/bin/shasum -a 256 "$@"; fi
+            """)
+        let r = try runWrapperWithStderr(tagOK: true, digest: Self.newDigest)
+        XCTAssertEqual(r.result.out, "NEW", r.err)
+        XCTAssertEqual(r.result.version, "0.12.1", r.err)
+        XCTAssertFalse(r.err.contains("算不出"), r.err)
+    }
+
+    /// `shasum` 與 `sha256sum` 都在 PATH 上、都執行失敗：照樣不裝，但訊息說的是執行失敗，不是「PATH 上沒有」。
+    func testWhenBothDigestToolsFailTheMessageSaysTheyFailedNotThatTheyAreMissing() throws {
+        try writeExecutable("stubs/shasum", "#!/bin/bash\nexit 1\n")
+        try writeExecutable("stubs/sha256sum", "#!/bin/bash\nexit 1\n")
+        let r = try runWrapperWithStderr(tagOK: true, digest: Self.newDigest)
+        XCTAssertEqual(r.result.out, "OLD", r.err)
+        XCTAssertEqual(r.result.version, "0.12.0", r.err)
+        XCTAssertTrue(r.err.contains("算不出下載檔的 SHA-256") && r.err.contains("執行失敗"), r.err)
+        XCTAssertTrue(r.err.contains("shasum、sha256sum"), "要說出試過的兩支：\(r.err)")
+        XCTAssertFalse(r.err.contains("PATH 上沒有"), r.err)
+        XCTAssertFalse(r.err.contains("unbound variable"), r.err)
+    }
+
     /// tag 公布的 digest 是大寫十六進位：`shasum`／`sha256sum` 印小寫，比之前先轉成小寫，照樣算相符（#714）。
     func testAnUpperCaseDigestIsAccepted() throws {
         let r = try runWrapperWithStderr(tagOK: true, digest: "upper")

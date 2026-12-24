@@ -29,6 +29,8 @@
    `Sources/akashic/BuildVersion.swift`、建完還原，#775）、`plugin/hooks/check-cli.sh`（akashic-mcp plugin 的
    SessionStart hook，#775）。**它們只做串接**——檢查 binary、依序呼叫、下載、編排外部
    CLI。領域判斷一旦出現在裡面，就移進 Swift。
+   這一句列的檔與「恰為…個檔」的數字是 `akashic-guards shell-name-boundary` 的掃描清單（#778：這些檔的非註解行裡 `$名字` 不得緊接非 ASCII 字元）。
+   加減列名的檔時數字一起改，守衛比對兩者。
    **`plugin/hooks/check-cli.sh` 是這一句的具名例外**（使用者 2026-11-09 裁決，#775）：它含判斷——這次建置與原始碼的內容
    是否相同、兩者的祖先關係、基準上哪些 commit 動過內容不同的檔、比不出時改比檔案時間、契約數字的比較——但它判斷的對象就是 `akashic` binary 本身（不存在、過舊、卡住），
    判斷者不能住在被判斷的 binary 裡；那些也不是 store 的領域判斷。它的行為測試寫在 Swift test target

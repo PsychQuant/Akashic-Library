@@ -1,0 +1,126 @@
+// `shell-name-boundary`：例外 1 的殼層檔裡，`$名字` 後面不得緊接非 ASCII 字元（#778）。
+//
+// **為什麼有這支**：#775 實機跑 hook 的 bash（issue 沒有記版本）在 UTF-8 locale 下把緊接在變數名後面的全形標點（或任何非 ASCII 字元）
+// 當成名字的一部分，`echo "契約是 $HAVE，要求 …"` 裡的 `$HAVE，` 被讀成變數 `HAVE，`。不是每一個 bash 都這樣：2026-12-24 在 Linux 的
+// bash 5.2.21、`LC_ALL=C.UTF-8` 下 `X=1; echo "$X，"` 印 `1，`（`é`、`中` 也一樣，沒有被吃掉）。哪些版本會吃，這裡沒有量；`${名字}` 在兩種都對。
+// 會吃的 bash 上，沒有 `set -u` 時它靜默展開，印出半個字元；有 `set -u` 時整支腳本中止。
+// #775 的 SessionStart hook 第一版就是這樣：XCTest 給 hook 的環境沒有 `LANG`、bash 跑在 C locale，測試全綠；Claude Code 跑 hook 的環境是
+// `LANG=C.UTF-8`，實機第一次跑整排亂碼。#775 只修了那一支檔，這支守衛看全部例外 1 的檔。
+//
+// **掃哪些檔：清單取自 `swift-is-the-implementation-language` 例外 1 的那一句**（issue 的要求：同一個來源，不另寫一份）。
+// 讀法：例外 1 那一項裡「目前恰為…個檔：」到「**它們只做串接**」之間，以反引號包住、含 `/`、最後一段沒有副檔名或副檔名是 `.sh` 的路徑。
+// 那一句同時寫了檔數（「恰為六個檔」）：讀到的路徑數與它不同就紅，讀法漏讀或多讀、或規則加了一個檔而句子的數字沒改，都看得見。
+// 讀不到規則檔、找不到那一句、檔數寫法認不出、讀到零個路徑、或列名的檔讀不到，都是 rc=2（守衛的輸入不在），不是通過。
+//
+// **判準**：非註解行（去掉行首空白之後不以 `#` 開頭）裡，`$` 加一個 shell 名字（`[A-Za-z_][A-Za-z0-9_]*`）後面緊接一個非 ASCII 的
+// Unicode scalar。`$` 前面緊接奇數個反斜線（`\$X`、`\\\$X`）的是跳脫的錢號，不算；偶數個（`\\$X`：反斜線本身被跳脫）照算。
+// 一個命中一行訊息，指出檔名、行號、名字與那個字元，建議改成 `${名字}`；rc=1。
+//
+// **誠實邊界**：
+//   · 只看字面。單引號、引號包住的 heredoc 裡的 `$X，` 不會展開，這裡照樣算，方向是多報，改成 `${X}` 也不改變它們的意思。
+//   · 行尾註解（`cmd # 說明 $X，`）不剝，同樣是多報的方向。2026-12-24 在 #778 的分支上量：例外 1 的檔裡這種形狀 0 個。
+//   · `$1`、`$?`、`$@` 這類特殊參數不是名字，後面接什麼都不會被吃掉，不算。
+//   · 行首（去掉空白後）是 `#` 的行一律當註解跳過。沒加引號的 heredoc 或跨行的雙引號字串裡，以 `#` 開頭的那一行是會展開的內容，
+//     裡面的 `$X，` 這裡看不見，方向是漏報。
+//   · 只看例外 1 列名的檔。Swift 字串裡寫給 bash 跑的腳本（例如測試裡的 here-string）不在掃描範圍。
+//   · `scripts/` 底下的兩支不在任何 CI workflow 的 `paths` 裡：只改它們時 CI 不跑這支守衛（pre-push 照跑）。它們不在受保護集合，
+//     `trigger-coverage` 看不到這一對，這裡寫明，不靠那支守衛報。
+
+import Foundation
+
+/// 例外 1 的檔清單所在的規則檔。
+let shellNameBoundaryRulePath = ".claude/rules/swift-is-the-implementation-language.md"
+
+/// 中文的檔數（一到二十）。認不出時回 nil。
+func shellNameBoundaryChineseCount(_ s: String) -> Int? {
+    let digits: [Character: Int] = ["一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9]
+    if let n = Int(s) { return n }
+    if s.count == 1, let c = s.first { return c == "十" ? 10 : digits[c] }
+    if s.count == 2, s.first == "十", let d = digits[s.last!] { return 10 + d }
+    if s == "二十" { return 20 }
+    return nil
+}
+
+/// 從規則檔的文字讀出例外 1 的殼層檔清單與那一句寫的檔數。讀不出來時回說明（rc=2 的理由）。
+func shellNameBoundaryFiles(ruleText: String) -> Result<(files: [String], stated: Int), ShellNameBoundaryInputError> {
+    let lines = ruleText.components(separatedBy: "\n")
+    guard let start = lines.firstIndex(where: { $0.hasPrefix("1. **在 Swift binary 存在之前") }) else {
+        return .failure(.init(text: "\(shellNameBoundaryRulePath) 找不到例外 1 那一項（以 `1. **在 Swift binary 存在之前` 開頭的行）"))
+    }
+    let rest = lines[(start + 1)...]
+    let end = rest.firstIndex(where: { $0.hasPrefix("2. **") }) ?? lines.endIndex
+    let item = lines[start..<end].joined(separator: "\n")
+    guard let head = item.range(of: "目前恰為"), let stop = item.range(of: "**它們只做串接**"), head.upperBound <= stop.lowerBound else {
+        return .failure(.init(text: "\(shellNameBoundaryRulePath) 例外 1 那一項裡找不到「目前恰為…個檔：」到「**它們只做串接**」那一句"))
+    }
+    let sentence = String(item[head.upperBound..<stop.lowerBound])
+    guard let word = firstGroup(sentence, #"^(\S+?)個檔"#), let stated = shellNameBoundaryChineseCount(word) else {
+        return .failure(.init(text: "\(shellNameBoundaryRulePath) 例外 1 那一句的檔數寫法認不出（要「目前恰為<數>個檔」）"))
+    }
+    var files: [String] = []
+    for token in captures(sentence, "`([^`\\n]+)`") where token.contains("/") {
+        let last = (token as NSString).lastPathComponent
+        guard !last.contains(".") || last.hasSuffix(".sh") else { continue }
+        if !files.contains(token) { files.append(token) }
+    }
+    guard !files.isEmpty else {
+        return .failure(.init(text: "\(shellNameBoundaryRulePath) 例外 1 那一句裡一個殼層檔的路徑都讀不到，掃描零個檔不是通過"))
+    }
+    return .success((files, stated))
+}
+
+struct ShellNameBoundaryInputError: Error { let text: String }
+
+/// 一個檔裡的命中：（行號, 名字, 緊接的字元）。
+func shellNameBoundaryHits(_ text: String) -> [(line: Int, name: String, next: Unicode.Scalar)] {
+    var hits: [(line: Int, name: String, next: Unicode.Scalar)] = []
+    for (i, line) in text.components(separatedBy: "\n").enumerated() {
+        if line.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix("#") { continue }
+        let s = Array(line.unicodeScalars)
+        var k = 0
+        while k < s.count {
+            guard s[k] == "$", k + 1 < s.count, isShellNameStart(s[k + 1]) else { k += 1; continue }
+            var slashes = 0
+            while slashes < k, s[k - 1 - slashes] == "\\" { slashes += 1 }
+            guard slashes % 2 == 0 else { k += 1; continue }   // 奇數個：跳脫的錢號
+            var j = k + 1
+            while j < s.count, isShellNameStart(s[j]) || ("0"..."9").contains(s[j]) { j += 1 }
+            if j < s.count, s[j].value > 0x7F {
+                hits.append((i + 1, String(String.UnicodeScalarView(s[(k + 1)..<j])), s[j]))
+            }
+            k = j
+        }
+    }
+    return hits
+}
+
+private func isShellNameStart(_ u: Unicode.Scalar) -> Bool {
+    u == "_" || ("A"..."Z").contains(u) || ("a"..."z").contains(u)
+}
+
+func shellNameBoundary() -> Int32 {
+    guard let rule = readFile(shellNameBoundaryRulePath) else {
+        print("✗ 讀不到 \(shellNameBoundaryRulePath)，例外 1 的檔清單在那裡，守衛無法判定任何事")
+        return 2
+    }
+    let parsed: (files: [String], stated: Int)
+    switch shellNameBoundaryFiles(ruleText: rule) {
+    case .failure(let e): printShown("✗ \(e.text)"); return 2
+    case .success(let p): parsed = p
+    }
+    var v = Verdict()
+    _ = v.check(parsed.files.count == parsed.stated,
+                "\(shellNameBoundaryRulePath) 例外 1 那一句寫「恰為 \(parsed.stated) 個檔」，讀到的殼層檔路徑是 \(parsed.files.count) 個"
+                + "（\(parsed.files.joined(separator: "、"))），句子的數字與列名的檔對不上，或這裡的讀法漏讀、多讀")
+    for rel in parsed.files {
+        guard let text = readFile(rel) else {
+            printShown("✗ 讀不到 \(rel)（例外 1 列名的檔；不在或不是 UTF-8），守衛無法判定它，不當成乾淨")
+            return 2
+        }
+        for h in shellNameBoundaryHits(text) {
+            _ = v.check(false, "\(rel):\(h.line)：`$\(h.name)` 後面緊接非 ASCII 字元 `\(Character(h.next))`（U+\(String(format: "%04X", h.next.value))）"
+                        + "，有的 bash 在 UTF-8 locale 下把它讀成名字的一部分（#775 實機）；改成 `${\(h.name)}`")
+        }
+    }
+    return v.exitCode("例外 1 的 \(parsed.files.count) 個殼層檔裡，沒有 `$名字` 緊接非 ASCII 字元（#778）")
+}

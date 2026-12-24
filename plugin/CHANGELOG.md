@@ -6,8 +6,9 @@
 
 - `references/publishers.md` 新增三節：〈2026-12-02 的實測〉，arXiv 一篇（#852：`pdf-shown`，`save-pdf` 取得作者稿，`take` 結束碼 5）與 Taylor & Francis、SAGE、SIAM 各一篇（#845：三篇都沒有取到）；〈2026-12-04 的實測〉，Cambridge Core 上的 Psychometrika 一篇（#853 第 1 項：開放取用、`pdf-shown`、取得）；〈2026-12-05 的實測〉，Oxford Academic 一篇（#866：`html-page`，PDF 連結導航之後分頁仍在摘要頁，頁面上是取得權限與購買的選項）。規則表沒有改：OSF／PsyArXiv 那一列的「沒有量過」照 #852 維持原樣。
 - `SKILL.md`〈中止條款〉等人驗證的第一點與〈每站每天 10 次嘗試〉：「同一個 DOI 前綴當成同一個站」那兩句加註量到過的例外，Psychometrika 的 DOI（前綴 `10.1007`）經 `doi.org` 落在 `www.cambridge.org`（#853 第 1 項）。判法沒有改。
-- 測試：`Tests/AkashicCLITests/PublishersDatedObservationsTests.swift`（六支：三節各一、節的日期順序、publishers.md 沒有完整的 DOI、SKILL 兩處的例外註）。
-- 沒有做的：#845 SAGE 那一篇碰到的起點那一段（`html-page` 交接之後換到別的主機的分頁一律判「取不到」）要不要加判法，#845 交給維護者，這裡只在 publishers.md 記事實；#853 第 2 項（`pdf-shown` 之後鎖分頁那一段印 `dialog=unknown` 時要不要停）還沒有定，沒有動。
+- 測試：`Tests/AkashicCLITests/PublishersDatedObservationsTests.swift`（七支：三節各一、節的日期順序、publishers.md 沒有完整的 DOI、完整 DOI 的判法本身、SKILL 兩處的例外註）。
+- 沒有做的：#845 SAGE 那一篇碰到的起點那一段（`html-page` 交接之後，帶記號的分頁不在、同一個位置換成別的主機的分頁時判「取不到」）要不要加判法，#845 交給維護者，這裡只在 publishers.md 記事實；#853 第 2 項（`pdf-shown` 之後鎖分頁那一段印 `dialog=unknown` 時，照第 (5) 種字面要停，這條規則要不要改）還沒有定，沒有動，改之前照 SKILL 停；同前綴判法的反方向（不同前綴落在同一站）也交給維護者（#853）。
+- PR #910 verify 第 1 輪（2026-12-24）：第 1 列，publishers.md SAGE 那一段補上比主機的前提（帶記號的分頁不在），並照 #845 的原意寫「回報裡應該分得出來」；第 2 列，測試把例外註釘在那兩句所在的項目上，完整 DOI 的檢查也擋百分比編碼的 `10.1007%2F…`（多一支測試）；第 3 列，arXiv 那一列改成照第 (5) 種字面要停、改之前照 SKILL 停；第 4 列，SKILL〈中止條款〉的量測數移到 `www.cambridge.org` 之後；第 5 列，〈2026-12-04〉同前綴那一段補反方向、要不要改判法由維護者決定。第 6 列（#853 正文的完整 DOI）在 issue 上，不在 repo 裡。
 
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 

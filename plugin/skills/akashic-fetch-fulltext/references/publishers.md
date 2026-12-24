@@ -167,14 +167,14 @@
 
 | 站 | `fetch` 的結果 | 之後做了什麼、看到什麼 | 觀察 |
 |---|---|---|---|
-| arXiv（`arxiv.org`；條目是期刊版，arXiv 上的是它的作者稿；#852）| `--landing` 是使用者指定的 `https://arxiv.org/abs/<編號>`。結束碼 7 `pdf-shown`：`page:` 是摘要頁，`pdf:` 是同站的 `/pdf/<編號>`；起點那一段印 `by=mark`（記號在導航之後還在） | 鎖分頁那一段印 `dialog=unknown`，與 [safari-measurements.md](safari-measurements.md) 的 P2（視窗的作用中分頁顯示 PDF）一致；回報寫 `pdf-shown` 不經〈一層層按〉，所以沒有因此停下（照八種停止的第 (5) 種字面要不要停，是 #853 的第 2 項，還沒有定）。`save-pdf` 結束碼 0，33 頁、約 1.4 MB，`source` 是 `tab`。`take` 結束碼 5：`doi_state` 是 `absent`、`pages_ok` 是 false（33 頁對期刊版的 15 頁）、`title_score` 1.0 而 `title_match` 是 null、`flags` 是空的。作者稿上沒有期刊的 DOI 與卷期，SKILL 第 6 步〈Claude 讀首頁確認〉的第 2 條不成立；這一篇是使用者指定之後才連上的，note 寫明是 preprint | 1 篇，使用者指定之後連上 |
+| arXiv（`arxiv.org`；條目是期刊版，arXiv 上的是它的作者稿；#852）| `--landing` 是使用者指定的 `https://arxiv.org/abs/<編號>`。結束碼 7 `pdf-shown`：`page:` 是摘要頁，`pdf:` 是同站的 `/pdf/<編號>`；起點那一段印 `by=mark`（記號在導航之後還在） | 鎖分頁那一段印 `dialog=unknown`，與 [safari-measurements.md](safari-measurements.md) 的 P2（視窗的作用中分頁顯示 PDF）一致；回報寫 `pdf-shown` 不經〈一層層按〉，所以沒有因此停下。SKILL 八種停止的第 (5) 種字面涵蓋鎖分頁那一段，照字面是要停的；還沒有定的是這條規則要不要改（#853 的第 2 項），改之前照 SKILL 停。`save-pdf` 結束碼 0，33 頁、約 1.4 MB，`source` 是 `tab`。`take` 結束碼 5：`doi_state` 是 `absent`、`pages_ok` 是 false（33 頁對期刊版的 15 頁）、`title_score` 1.0 而 `title_match` 是 null、`flags` 是空的。作者稿上沒有期刊的 DOI 與卷期，SKILL 第 6 步〈Claude 讀首頁確認〉的第 2 條不成立；這一篇是使用者指定之後才連上的，note 寫明是 preprint | 1 篇，使用者指定之後連上 |
 | Taylor & Francis（`www.tandfonline.com`；*Multivariate Behavioral Research* 1968；#845）| 結束碼 3：落在 `/doi/abs/<DOI>`，沒有 PDF 連結；沒有記嘗試 | `snapshot -i` 與頁面文字：頁首寫「Access provided by <機構>」，文章區只有「Read this article」（`a.grant-access`，href 是同一頁的 `/doi/abs/…`）、引文下載與購物車，沒有這篇自己的 PDF 或下載元件。判「取不到（無權限）」，沒有按。機構身分被認出、這一篇卻沒有 PDF：回報推論是訂閱範圍不含這一卷，沒有對照 | 1 篇未取得 |
 | SAGE（`journals.sagepub.com`；*Educational and Psychological Measurement* 1968；#845）| 結束碼 7 `html-page`：`/doi/pdf/<DOI>` 通到 HTML 頁；記 1 次嘗試 | 之後跑起點那一段：帶記號的分頁不在，同一個位置的分頁在 `www.google.com/search`（不是 `/recaptcha/`），元件只有一個「重新載入網頁」的提交鈕。照起點那一段的規則（主機與交接時不同）判「取不到」。分不出是頁面自己轉走、還是那個分頁被動過；沒有讀那一頁的文字 | 1 篇未取得 |
 | SIAM（`epubs.siam.org`；*SIAM J. Matrix Anal. Appl.* 1996；#845）| 結束碼 7 `html-page`，交接網址是網站根目錄 `https://epubs.siam.org/`：`/doi/pdf/<DOI>` 被轉回首頁；記 1 次嘗試 | 頁首是「Register / Sign In」「Access via your Institution」，沒有機構名稱；`bot-signals` 沒有命中。判「取不到（無權限）」。OpenAlex 對這篇列出一個 green OA 位置（機構典藏庫，submittedVersion） | 1 篇未取得 |
 
 **arXiv 這一篇沒有量到的**：有多個版本的條目（`/pdf/<編號>` 給哪一版）、舊式編號（斜線前是學科類別的那一種）、同一天第二篇以後的表現。上面〈規則表〉OSF／PsyArXiv 那一列的「經 `fetch` 取這幾站沒有量過」不變：這一篇是 arXiv，那幾站仍然沒有量過。
 
-**SAGE 這一篇碰到起點那一段的一條規則**：`html-page` 交接之後，同一個位置換成別的主機的分頁時，起點那一段一律判「取不到」、不讀它。回報認為那是頁面自己的轉址（例如導到搜尋頁）時這個判法沒有錯；是使用者動了分頁時，回報裡分不出來。要不要加判法交給維護者（#845），這裡只記事實，流程沒有改。
+**SAGE 這一篇碰到起點那一段的一條規則**：`html-page` 交接之後，帶記號的分頁不在、而同一個位置換成別的主機的分頁時，起點那一段判「取不到」、不讀它（`by=position` 而主機不同；記號還在的分頁換了主機時印 `by=mark`，照常往下讀，見 SKILL 鎖分頁那一段的〈起點〉）。那是頁面自己的轉址（例如導到搜尋頁）時，這個判法沒有錯；是使用者動了分頁時，#845 認為回報裡應該分得出來，現在的程序分不出來。要不要加判法交給維護者（#845），這裡只記事實，流程沒有改。
 
 ## 2026-12-04 的實測（#853：Cambridge Core 上的 Psychometrika，開放取用一篇）
 
@@ -186,7 +186,7 @@
 
 **與〈2026-11-20 的實測〉Cambridge Core 那一列不同**：那一列的三篇（同一本期刊，DOI 也是 `10.1007/…`）頁面上是取得權限與購買的選項、`tab-unchanged`，沒有取得 PDF；這一篇是開放取用、`pdf-shown`、取得。兩天、不同篇；差別是不是只在開放取用，沒有對照。
 
-**這一篇碰到 SKILL 的一條經驗法則**：〈中止條款〉與〈每站每天 10 次嘗試〉把同一個 DOI 前綴當成同一個站。Psychometrika 的 `10.1007/s11336-…` 落在 `www.cambridge.org`，而同前綴的其他 Springer 期刊在 `link.springer.com`（#853）。SKILL 那兩處加註了這個例外，判法沒有改。
+**這一篇碰到 SKILL 的一條經驗法則**：〈中止條款〉與〈每站每天 10 次嘗試〉把同一個 DOI 前綴當成同一個站。Psychometrika 的 `10.1007/s11336-…` 落在 `www.cambridge.org`，而同前綴的其他 Springer 期刊在 `link.springer.com`（#853）。SKILL 那兩處加註了這個例外，判法沒有改。反方向也沒有處理：不同前綴的 DOI 落在同一個站時（例如 Cambridge 自己的 `10.1017` 也在 `www.cambridge.org`），那個站先要求驗證之後，這批裡還沒跑到的那一篇照前綴不延後，會再載入那個站一次；這在 `main` 就是這樣。要不要改判法由維護者決定（#853）。
 
 ## 2026-12-05 的實測（#866：Oxford Academic 沒有權限的一篇）
 

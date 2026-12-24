@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The akashic-mcp plugin runs a SessionStart check (`plugin/hooks/check-cli.sh`) that probes the `akashic` CLI for its version and fulltext contract. This capability records where that probe keeps its temporary files, how they are removed, and what the check says when it cannot create them.
+The akashic-mcp plugin runs a SessionStart check (`plugin/hooks/check-cli.sh`) that probes the `akashic` CLI for its version and fulltext contract. This capability records where that probe keeps its temporary files, how they are removed, what the check says when it cannot create them, and how a probe that times out is reported.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ The probe runs the CLI in its own process group together with an 8-second timer.
 ---
 ### Requirement: A check that cannot create its temporary directory SHALL say so and SHALL NOT report the CLI as failing
 
-When `mktemp -d` fails, or the probe cannot create its output file in the new directory, the probe SHALL remove anything it created and return 125 without running the CLI, and a CLI that itself exits 125 SHALL be reported as exit 1. When the version probe returns 125, the check SHALL print that the hook could not create its temporary directory or file and name `TMPDIR`, SHALL NOT print the ✓ line and SHALL NOT say that the CLI failed; it SHALL still print the line that the CLI is not on `PATH` when that is so, and then SHALL stop, so it prints no rebuild or install hint. When the contract probe returns 125, the check SHALL print a message that names `TMPDIR` and says the contract was not compared, and SHALL NOT ask for a rebuild because of the contract; the later comparison with the source code runs as before.
+When `mktemp -d` fails, or the probe cannot create its output file in the new directory, the probe SHALL remove anything it created and return 125 without running the CLI, and a CLI that itself exits 125 SHALL be reported as exit 1. When the version probe returns 125, the check SHALL print that the hook could not create its temporary directory or file and name `TMPDIR`, SHALL NOT print the ✓ line and SHALL NOT say that the CLI failed; it SHALL still print the line that the CLI is not on `PATH` when that is so, and then SHALL stop, so it prints no rebuild or install hint. When the contract probe returns 125, the check SHALL print a message that names `TMPDIR` and says the contract was not compared, and SHALL NOT ask for a rebuild because of the contract; the later comparison with the source code runs as before. In both messages `TMPDIR` SHALL be shown cut to its first 200 bytes, with every byte that is not printable ASCII, and every backslash, written as `\xHH`, and with a note when it was cut (#818).
 
 #### Scenario: TMPDIR points at a missing directory
 
@@ -100,10 +100,16 @@ When `mktemp -d` fails, or the probe cannot create its output file in the new di
 - **WHEN** the check runs
 - **THEN** its output SHALL mention `TMPDIR` and SHALL NOT contain `執行 --version 失敗`, `要先重建` or `install -m 755`, the CLI SHALL NOT have been run, and `TMPDIR` SHALL contain no entry whose name starts with `akashic-check-cli.`
 
+##### Example: The TMPDIR in the message is cut and shows only printable ASCII
+
+- **GIVEN** `TMPDIR` is longer than 200 bytes and contains a C1 control character (U+0085), a right-to-left override (U+202E) and a zero-width space (U+200B), once for a `TMPDIR` that does not exist and once for one that the CLI's `--version` moves away before the contract probe
+- **WHEN** the check runs
+- **THEN** the line that names `TMPDIR` SHALL contain none of those three characters as they are, SHALL contain `\xc2\x85`, SHALL say that only the first 200 bytes are shown, and SHALL be shorter than 600 bytes
+
 ---
 ### Requirement: The probe's timer SHALL NOT write its marker through an existing entry
 
-When the timer leaves the timeout marker, it SHALL create the marker with an operation that fails when anything already exists at the marker's path and that neither opens nor follows that entry. An existing entry of any kind — a regular file, a directory, a FIFO, a device, or a symbolic link, whether or not the link points to an existing entry — SHALL be left as it is, nothing it points to SHALL be opened or written, and the timer SHALL go on to stop the probe's process group.
+When the timer leaves the timeout marker, it SHALL create the marker with an operation that fails when anything already exists at the marker's path and that neither opens nor follows that entry. An existing entry of any kind — a regular file, a directory, a FIFO, a device, or a symbolic link, whether or not the link points to an existing entry — SHALL be left as it is, nothing it points to SHALL be opened or written, and the timer SHALL go on to stop the probe's process group. When the check decides whether a non-zero exit counts as a timeout, it SHALL treat the marker as present when any entry is at the marker's path, a dangling symbolic link included, which is the same test the timer's creation fails on. The marker's name SHALL NOT be longer than the output file's name, so a `TMPDIR` in which the output file could be created also holds the marker's path (#818).
 
 #### Scenario: Something already sits at the marker's path
 
@@ -121,3 +127,31 @@ When the timer leaves the timeout marker, it SHALL create the marker with an ope
 - **GIVEN** a CLI that creates a FIFO with no reader at the marker's path and then blocks, and the shell that runs the probe is stopped with SIGSTOP
 - **WHEN** the timer fires
 - **THEN** the timer SHALL stop the CLI within 40 seconds
+
+##### Example: A dangling symbolic link at the marker's path makes the timer's stop a timeout
+
+- **GIVEN** a CLI that places a symbolic link to a path that does not exist at the marker's path and then blocks, and the shell that runs the probe is stopped with SIGSTOP until the timer has stopped the CLI
+- **WHEN** the shell is let go and the check runs to the end
+- **THEN** its output SHALL contain `沒有回應` and SHALL NOT contain `結束碼 137`
+
+##### Example: A TMPDIR too long for a longer marker name still reports a timeout
+
+- **GIVEN** `TMPDIR` is an existing directory whose path is `PATH_MAX` − 32 bytes long (992 on macOS), so the probe's directory and its output file can be created but a 7-byte name in that directory cannot, a CLI that blocks, and the shell that runs the probe is stopped with SIGSTOP until the timer has stopped the CLI
+- **WHEN** the shell is let go and the check runs to the end
+- **THEN** its output SHALL contain `沒有回應` and SHALL NOT contain `結束碼 137`
+
+---
+### Requirement: A contract probe that times out SHALL NOT ask for a rebuild
+
+When the probe of `fulltext contract` returns 124, the check SHALL say that the CLI did not answer `fulltext contract` and that the contract was not compared, and SHALL NOT ask for a rebuild because of the contract, as it already does when the `--version` probe returns 124. A timeout of the probe does not show that the CLI is old (#818).
+
+#### Scenario: The contract probe times out
+
+- **WHEN** the CLI answers `--version` and does not answer `fulltext contract` within the probe's deadline
+- **THEN** the check SHALL NOT report the contract as unreadable and SHALL NOT ask for a rebuild because of it
+
+##### Example: A contract probe that times out does not ask for a rebuild
+
+- **GIVEN** a CLI whose `--version` prints the commit of `origin/main` and whose `fulltext contract` blocks for 30 seconds
+- **WHEN** the check runs
+- **THEN** its output SHALL contain the `✓` line, `沒有回應 fulltext contract` and `沒有比對契約`, and SHALL NOT contain `讀不到 akashic CLI 的 fulltext 契約`, `要先重建` or `install -m 755`

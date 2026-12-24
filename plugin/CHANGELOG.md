@@ -1,5 +1,7 @@
 # Changelog
 
+**0.13.27 是一次整合**（2026-12-25）：下面到 #714 為止的八節原本是八個 PR（#910 到 #913、#916 到 #919），各自從 0.13.26 升到 0.13.27；合成一個 PR 送出，版號只升一次，版號表各根只有一列。同一個 PR 也帶著 #914、#915（只改 repo 的守衛，不在 plugin 殼裡）。各節裡「還沒合併」「還沒發布」說的是那個 PR 自己的當時。
+
 ## 2026-12-02、12-04、12-05 的實測（#852、#866、#845、#853 第 1 項；2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
 
 照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的 `references/publishers.md` 與 `SKILL.md` 兩處註，加上版號、版號表與本檔；沒有改 `akashic` CLI，也沒有改流程怎麼判**。
@@ -68,15 +70,12 @@ binary 與契約版本不變（14），不需要重建 CLI。只改 `hooks/check
 - #818 的第 2、4、7 到第 12 項不在這一次。
 - PR #918 第 1 輪 verify：實測的暫存目錄在 TMPDIR 是相對路徑時先轉成絕對路徑（否則不理變數的 git 會被讀成「理」）；只設 `partialclonefilter` 的 checkout 也算 partial clone；「怎樣就會比」那一句照原因分，只有實測不理時才叫人換 git；hook 檔頭的等待上限與留下的暫存目錄、`shown_tmpdir` 的用處（三處）照實寫；repo 的 `swift-is-the-implementation-language` 規則（在 repo 裡，安裝的 plugin 讀不到）例外 1 的清單補上這個判斷。測試：`testTheTMPDIRInTheMessagesIsCutAndShowsOnlyPrintableASCII` 真的建出的目錄改成一段（四段在 macOS 上超過 PATH_MAX 1,024，那一支在 macOS 必紅），並斷言不到 1,024 位元組；契約逾時那一支的反面清單補上每種重建提示都有的兩段；新加只設 filter 與相對 TMPDIR 兩支。契約逾時與第 5、6 項的三支要等 hook 的計時器，每次全套測試多約 20 秒（#818 第 10 項在說這件事，這一次沒有處理）。
 
-這條 branch 從 `main` 的 0.13.26 分出，用 0.13.27；同時開著的 PR #910 到 #917 之中除了 #914、#915（沒有動 plugin 殼的版號）以外的六個，以及 PR #919，也都用 0.13.27，後併入的要改成下一個版號、重算版號表那一列的摘要。
 ## #714 — `akashic-mcp` wrapper 下載後先核對 SHA-256（2026-12-24）：plugin 殼 0.13.26 → 0.13.27
 
 binary 與契約版本不變，不需要重建 CLI。只改 `bin/akashic-mcp-wrapper.sh`（加上 repo 裡的測試）。
 
 - 下載到的 `akashic-mcp` 在放進 `~/bin` 之前，先比它的 SHA-256 與同一個 tag 公布的 `akashic-mcp.sha256`（`scripts/release-signed.sh` 第 4 步產出、第 6 步上傳的那個檔；digest 先試 `gh release download`，不行再 curl 公開的 release 網址）。讀不到 digest、digest 不是 64 位十六進位、算不出 SHA-256（PATH 上沒有 `shasum` 也沒有 `sha256sum`，或有而執行失敗；`shasum` 算不出來時改試 `sha256sum`，訊息分得出是哪一種）或不符時都不裝：有現成的 binary 就沿用、版本檔不動、下次啟動重試（#630 的語意），沒有就以結束碼 1 停下；stderr 說出是哪一種。
 - 它擋的是傳輸途中的損壞、下載不完整、拿錯 asset；digest 與 binary 來自同一個 release 頁，擋不住能改那個 release 的人。#714 的第 2 項（`codesign --verify` 與 Team ID）這一次沒有做，#714 留著。
-
-這條 branch 從 `main` 的 0.13.26 分出，用 0.13.27；同時開著的 PR #910 到 #917 之中除了 #914、#915（沒有動 plugin 殼的版號）以外的六個，以及 PR #918（#790 那條 branch），也用 0.13.27，後併入的要改成下一個版號、重算版號表那一列的摘要。
 
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 

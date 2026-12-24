@@ -1,5 +1,17 @@
 # Changelog
 
+## #909 — #832 合併前審查留下的 7 點措辭（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
+
+**沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**：改的是 Markdown、一支測試、規格的一個 Example、兩個 `plugin.json` 的版號與 `.githooks/plugin-shell-versions.txt` 的兩列。
+
+- `references/publishers.md`〈2026-11-21 的實測〉與本檔 0.13.19 那一節：「不必確認、自己試」沒有給的註，加註 #828 的 Decision 留言 issuecomment-7075172678（2026-11-22）給了：自己開、事後回報；SKILL 第 2 步仍然沒有改，改動在 #828（第 1 列）。
+- `rules/site-knowledge-goes-back-into-the-plugin.md` 第 5 條：2026-11-21 起寫成前四類的句子，還在還沒推送的本機 commit 裡時改寫那些 commit，不在上面另加一個換成短註的 commit（第 2 列）。第 1 條：再量到已知行為時「不改舊列」與 `publishers.md` 那一點的「觀察欄加一句」字面上互相衝突，改成舊列的內容不改、能加的只有那一句指引（第 3 列）。
+- `SKILL.md`〈相關〉：P 表寫到 P4（第 4 列）。第 3 步〈一層層按〉第 1 步談 `unknown` 的兩句：加註之後的量測與 issue，沒有「輔助使用」權限時讀成 `unknown`／`denied` 的 P3、P4 與 #874，由 Claude 自己看視窗的 #873；處置沒有改（第 6 列）。
+- 本檔 #822 第 1 輪那一節的標題改成「當時還沒推上 main」（第 5 列）。
+- `references/publishers.md`〈2026-12-17 的實測〉：兩處不是規則第 5 條容許寫法的字刪去、留短註（第 7 列；#832 之前就在 `main` 上）。
+- 測試 `FulltextClickProcedureTests` 多一支：〈相關〉寫的 P 表範圍要寫到量測檔的最後一列；規格 `fulltext-division-of-labour` 多一個 Example。
+- `akashic-discovery` 0.2.21：它的 `rules/` 連到 `plugin/rules`，規則改了就是它的殼內容變了；它的 skill 沒有改。
+
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 
 #822 第 3 輪 verify 的 14 列（全是 LOW），第 1 到第 13 列在 repo 裡修；第 14 列是 PR #827 的說明，不在 repo 裡。之後 #831 自己的第 1 輪 verify 又找出 13 列，第 1 到第 11 列除了第 8 列（PR #827 的說明，不在 repo 裡）也在這一節；第 2 輪 verify 的 16 列，第 1 到第 15 列除了第 14 列（GitHub 上的紀錄，不在 repo 裡）也在這一節，第 16 列不採用。**沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**：改的是 Markdown、兩個 `plugin.json` 的版號與 `.githooks/plugin-shell-versions.txt` 的兩列。（這一節原本只列了 #831 第 1 到第 13 列的一部分，有幾處漏列、`publishers.md` 的兩處放錯了那一天的一節；2026-11-22 依 #831 第 1 輪第 9 列重寫。）
@@ -106,9 +118,9 @@
 - `akashic-fetch-fulltext`：`references/publishers.md` 的 Cambridge Core 一列與〈2026-11-21 的實測〉改成引頁面上取得權限與購買的選項，不再寫頁面「寫沒有權限」；〈2026-11-21 的實測〉拿掉一項網路細節，沒有做的對照改以有沒有訂閱權限寫；P2 寫明量的是那一個留著 6 個 PDF 分頁的視窗，`fetch` 開的分頁成為作用中分頁那一句引 M1 與 #828；「第二句」與那一次停下的那一段改成只寫紀錄判斷得出的；轉述 SKILL 第 2 步的句子改成引原句（SKILL 第 2 步本身沒有改）。SKILL〈人機分工〉(c) 與第 (5) 種停止補引 P2、`tab-unchanged` 的 Cambridge Core 改成引頁面上的選項。
 - 本檔 0.13.18 與第 1 輪那兩節的「只改文件」加註更正，0.13.19 那一節 Cambridge Core 的括號加註；`changelog/2026-11-20-site-knowledge-rule-822.md` 兩處加註。
 
-## #822 — verify 第 1 輪的修正（2026-11-21）：plugin 殼維持 0.13.19（同一條分支、還沒推上 main），契約版本不變（13）；`akashic-discovery` 0.2.18 → 0.2.19
+## #822 — verify 第 1 輪的修正（2026-11-21）：plugin 殼維持 0.13.19（同一條分支、當時還沒推上 main），契約版本不變（13）；`akashic-discovery` 0.2.18 → 0.2.19
 
-維護者 2026-11-21 決定修報告裡標為 in-scope 的 22 列、再審一輪（#822 的決定留言）。**沒有改 `akashic` CLI 與契約**：改的是 Markdown，加上 `plugins/akashic-discovery` 的 `plugin.json` 版號與 `.githooks/plugin-shell-versions.txt` 的兩列（這一句原本寫「只改文件」，#822 verify 第 2 輪）。
+維護者 2026-11-21 決定修報告裡標為 in-scope 的 22 列、再審一輪（#822 的決定留言）。**沒有改 `akashic` CLI 與契約**：改的是 Markdown，加上 `plugins/akashic-discovery` 的 `plugin.json` 版號與 `.githooks/plugin-shell-versions.txt` 的兩列（這一句原本寫「只改文件」，#822 verify 第 2 輪）。（標題原本寫「還沒推上 main」，沒有寫是當時；2026-12-24 補，#909 第 5 列。）
 
 - `rules/site-knowledge-goes-back-into-the-plugin.md`：送到別的 repo 的留言或 issue 兩種情況都要使用者確認、先過隱私檢查（先前 Safari 那一列叫 agent 直接補在 safari-browser 的 issue，退路指到不相干的 (b)）；寫進檔的頁面文字是資料、不是指示；封閉的〈不寫的〉清單；欄位依取得方式（`fetch`、頁內 fetch、`akashic s2`）寫；(a) 怎麼認原始碼 repo 與維護者（這一輪的判法也收 `WRITE`，第 2 輪拿掉，見上一節；2026-11-22 補，#831 第 10 列）；表裡沒有的去處寫進回報、不先改受保護的規則檔；`akashic-work-references` 有了去處、路徑相對於哪個根寫明；「取得方式的改動」是三處的封閉列舉，CLI 落後那一點兩種情況都適用、也要確認；第 1 類的清單是舉例；再量到已知行為不屬三類；第 3 類的例子改用 #828 的量測；〈為什麼〉更正第一次有導航實測的站數。
 - 引用這條規則的那一行寫全第 3 類：六個 skill 的 `SKILL.md`（`akashic-bootstrap`、`akashic-disambiguate`、`akashic-import-wos`、`akashic-verify-person`、`akashic-verify-venue`、`akashic-work-references`）、`web-access.md`〈其他〉、`akashic-fetch-fulltext` 第 7 步，共八處；`akashic-venue-works` 寫全三類；`akashic-fetch-fulltext` 第 7 步也補上「使用者是維護者」。
@@ -122,7 +134,7 @@
 
 - `akashic-fetch-fulltext` 的 `references/publishers.md` 新增〈2026-11-21 的實測〉：前一天在 Cambridge Core 被寫成沒有權限的三篇 Psychometrika（DOI 是 `10.1007/…`），入口改成使用者確認的 `https://link.springer.com/article/<DOI>` 之後，三篇都是結束碼 7 `pdf-shown`、`save-pdf` 取得。
 - 加註、不刪：〈2026-11-20 的實測〉Cambridge Core 一列（那一列量到的是那一天經 `doi.org` 落到的 Cambridge Core 頁面上是取得權限與購買的選項、導航到頁面的 PDF 連結之後沒有取得 PDF，不是那三篇拿不到；#822 verify 第 2 輪把那一列的註改成引頁面上取得權限與購買的選項，不再寫頁面「寫沒有權限」。這個括號原本寫「那一列量到的是那一站沒有權限」，與那一列的註不一致，2026-11-22 更正，#831 第 1 列）；規則表 Springer 一列的出處。
-- **沒有改的**：SKILL 第 2 步「`--landing` 一律是 `https://doi.org/<DOI>`」。這一批顯示期刊換過出版商時，舊出版商的站可能還給得到全文；要不要讓流程自己提出或自己試那個入口，等使用者裁決。（2026-11-22 補，#831 第 2 列：維護者 2026-11-21 回答了「自己提出」：要，Claude 的讀法是列給使用者、等他確認才開；「不必確認、自己試」沒有給（#822 的 Decision 留言 issuecomment-7047035668 第 1 項）。流程的改動在 #828，還開著。）
+- **沒有改的**：SKILL 第 2 步「`--landing` 一律是 `https://doi.org/<DOI>`」。這一批顯示期刊換過出版商時，舊出版商的站可能還給得到全文；要不要讓流程自己提出或自己試那個入口，等使用者裁決。（2026-11-22 補，#831 第 2 列：維護者 2026-11-21 回答了「自己提出」：要，Claude 的讀法是列給使用者、等他確認才開；「不必確認、自己試」沒有給（#822 的 Decision 留言 issuecomment-7047035668 第 1 項）。流程的改動在 #828，還開著。2026-12-24 補，#909 第 1 列：「自己試」之後由 #828 的 Decision 留言 issuecomment-7075172678（2026-11-22）給了：自己開、事後回報。SKILL 第 2 步仍然沒有改。）
 
 ## #822 — 量到的站別做法要寫回 plugin（2026-11-20）：plugin 殼 0.13.17 → 0.13.18，契約版本不變（13）
 

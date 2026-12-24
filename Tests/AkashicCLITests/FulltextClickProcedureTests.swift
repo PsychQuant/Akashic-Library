@@ -293,6 +293,22 @@ final class FulltextClickProcedureTests: XCTestCase {
         for n in cited { XCTAssertNotNil(SkillText.line(in: file, startingWith: "| \(n) |"), "SKILL 引了 \(n)，量測表沒有這一列") }
     }
 
+    // spec-example: fulltext-division-of-labour / The related line names the whole P table
+    /// #909 第 4 列：〈相關〉寫 P 表的範圍時，寫到量測檔裡最後一列（P3、P4 加進去之後那一行還寫 P1、P2）。
+    func testTheRelatedLineNamesTheWholePTable() throws {
+        let file = try String(contentsOf: try repoRoot().appendingPathComponent("plugin/skills/akashic-fetch-fulltext/references/safari-measurements.md"),
+                              encoding: .utf8)
+        let rows = file.split(separator: "\n").compactMap { line -> Int? in
+            guard let m = line.firstMatch(of: #/^\| P([0-9]+) \|/#) else { return nil }
+            return Int(m.output.1)
+        }
+        let last = try XCTUnwrap(rows.max(), "量測檔沒有 P 表的列")
+        XCTAssertEqual(rows, Array(1...last), "P 表的編號不連續")
+        let related = try XCTUnwrap(SkillText.line(in: try section("## 相關"), containing: "references/safari-measurements.md"), "〈相關〉沒有量測檔那一行")
+        let range = last == 1 ? "P 表 P1" : last == 2 ? "P 表 P1、P2" : "P 表 P1–P\(last)"
+        XCTAssertTrue(related.contains(range), "〈相關〉沒有寫到 P 表的最後一列（應有 \(range)）")
+    }
+
     // spec-example: fulltext-division-of-labour / An access offer is not class (b)
     func testAnAccessOfferIsNotClassB() throws {
         let classB = try XCTUnwrap(SkillText.line(in: try section("## 人機分工"), startingWith: "| (b) |"), "〈人機分工〉沒有 (b)")

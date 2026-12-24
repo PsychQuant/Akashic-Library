@@ -111,6 +111,8 @@ done
 # #778：例外 1 的殼層檔（清單取自 swift-is-the-implementation-language 那一句）裡 `$名字` 不得緊接非 ASCII 字元，及其負對照。
 .build/debug/akashic-guards shell-name-boundary
 .build/debug/akashic-guards shell-name-boundary-mutations
+# #767 A：守衛印出取自樹的字（檔名、路徑、表列、宣告）時經過逸出——六支各種一個帶 ESC／BEL 的名字或內容，看輸出。
+.build/debug/akashic-guards output-escape-mutations
 # 那張四列判準表的現查（#407 R26b）——表自己的四個宣稱也是可否證的。
 # 語法相容性要**最先**跑（#394 verify R9）：它便宜（秒級）,而它防的失效會讓
 # `guard-python-compat.py` 已退場（#433 Step 5）：它的存在理由是「Python 守衛要能在

@@ -19,7 +19,7 @@
 // `self`（這個行程的子命令名）。各事件多出的欄位：
 //
 //   start    ——（無）
-//   declare  —— `for`：守衛名的陣列
+//   declare  —— `for`：守衛名的陣列；`kind`（可選，只有一個值 `output-only`：只驗那幾支守衛印出的字，不算它們的負控，#767 verify 第 1 項）
 //   invoke   —— `target`（被執行的子命令）、`exe`（實際執行的 binary，解析過 symlink）、`argv`、`case`（標籤）、
 //               `expect`（`red`／`green`／`output`／`none`）、`rc`、`met`（預期是否成立——由本檔比對，不是 harness 說的）
 //   end      —— `rc`
@@ -149,7 +149,7 @@ enum GuardRunLog {
     }
 
     private static func fail(_ path: String, _ why: String) -> Never {
-        FileHandle.standardError.write(Data("✗ 寫不進負控的執行紀錄 \(path)：\(why)——紀錄少一行會被讀成「沒有跑」，所以停在這裡\n".utf8))
+        writeStderrShown("✗ 寫不進負控的執行紀錄 \(path)：\(why)——紀錄少一行會被讀成「沒有跑」，所以停在這裡\n")
         exit(74)
     }
 }
@@ -173,6 +173,18 @@ func finishGuard(_ rc: Int32) -> Never {
 func declareNegativeControl(for guards: [String]) {
     GuardRunLog.append(["event": "declare", "for": guards])
 }
+
+/// harness 在執行時宣告它**只驗**哪幾支守衛的輸出（例如印出的字有沒有逸出），**不是**它們的負控（#767 verify 第 1 項）。
+///
+/// 這種 harness 也讓守衛變紅（紅了才會印出要看的那一段），但它驗的不是守衛抓不抓得到問題。用 `declareNegativeControl` 宣告的話，
+/// 那幾支守衛原本的 harness 被拿掉時 `migrated-guard-control` 不再報缺負控。以這個宣告，`migrated-guard-control` 不把它算成那幾支的負控，
+/// 只把它自己記成「替別的守衛作證過的 harness」（不必再有負控的負控）。
+func declareOutputCheck(for guards: [String]) {
+    GuardRunLog.append(["event": "declare", "for": guards, "kind": runLogOutputOnlyKind])
+}
+
+/// `declare` 的 `kind` 唯一的值（見 `declareOutputCheck`）。
+let runLogOutputOnlyKind = "output-only"
 
 /// **harness 執行守衛的唯一入口**（#707）：跑子行程、等它結束，若它是 `akashic-guards <子命令>` 就寫一筆 `invoke`。
 ///

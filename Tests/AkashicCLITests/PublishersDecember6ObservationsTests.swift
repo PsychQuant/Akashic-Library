@@ -5,6 +5,8 @@ import Foundation
 /// 這些是模型照著讀的紀錄，這裡只釘住可以機械檢查的事：節在、依日期排、每一站一列而且帶篇數與結果、SAGE 兩篇的差別那一段在；
 /// 這一節沒有完整的 DOI、沒有 profile 的名稱（`site-knowledge-goes-back-into-the-plugin` 第 5 條〈不寫的〉）；
 /// issue 裡要維護者決定的四點留在 #872，這一節寫明 SKILL 沒有改。
+/// PR #916 verify 第 1 輪第 1 到 6 列之後另外釘住：偏離停止規則的兩處寫明碰到哪一條、節首只說「其他讀數」在 #828、
+/// 規則表 ScienceDirect 那一句加註日期、再量到的四站寫明與哪一列相同、#872 第 2、4 點的事實、每一列 `take` 的結束碼、沒有具體的文章路徑。
 final class PublishersDecember6ObservationsTests: XCTestCase {
     private func file(_ relative: String) throws -> String {
         var dir = URL(fileURLWithPath: #filePath)
@@ -85,7 +87,101 @@ final class PublishersDecember6ObservationsTests: XCTestCase {
             return r.upperBound < s.endIndex && s[r.upperBound] == "…" ? nil : String(s[r])
         }
         XCTAssertEqual(found, [], "〈2026-12-06 的實測〉有完整的 DOI：\(found)")
-        XCTAssertFalse(s.contains("profile"), "〈2026-12-06 的實測〉寫了 profile")
+        for word in ["profile", "設定檔", "個人"] {
+            XCTAssertNil(s.range(of: word, options: .caseInsensitive), "〈2026-12-06 的實測〉寫了 \(word)")
+        }
+    }
+
+    /// 第 5 條〈不寫的〉：文章網址只寫路徑範本。Statistica Sinica 的路徑由一篇的網址寫成範本，卷、期、篇不寫成數字。
+    func testTheSectionHoldsNoConcreteArticlePath() throws {
+        let s = try section()
+        let pattern = try NSRegularExpression(pattern: "J[0-9]+N[0-9]|A[0-9]+n[0-9]|(vol|num|art)=[0-9]")
+        let found = pattern.matches(in: s, range: NSRange(s.startIndex..., in: s)).compactMap { Range($0.range, in: s).map { String(s[$0]) } }
+        XCTAssertEqual(found, [], "〈2026-12-06 的實測〉有具體的文章路徑：\(found)")
+    }
+
+    /// 每一列第三欄（之後做了什麼）的 `take` 結束碼照 issue：寫反了（0 與 5 對調）要抓得到。
+    func testTheTakeResultIsPinnedPerRow() throws {
+        let s = try section()
+        let expected: [(String, [String], [String])] = [
+            ("| Taylor & Francis（`www.tandfonline.com`", ["`take` 仍判頁數吻合，結束碼 0"], ["結束碼 5"]),
+            ("| Project Euclid（`projecteuclid.org`", ["`take` 結束碼 0（首頁的 DOI 與頁數）"], ["`take` 結束碼 5"]),
+            ("| SpringerLink 的期刊（`link.springer.com`", ["兩篇 `take` 結束碼 0（XMP DOI）", "1987 年的一篇是掃描檔，`take` 結束碼 5"], []),
+            ("| SpringerLink 的書（`link.springer.com`", ["`take` 結束碼 5：`title_match` 是 null"], ["`take` 結束碼 0"]),
+            ("| Oxford Academic（`academic.oup.com`", ["2023 年那篇 `take` 結束碼 0", "2007、2016 年兩篇結束碼 5"], []),
+            ("| ScienceDirect（`www.sciencedirect.com`", ["`take` 結束碼 0（XMP DOI）"], ["`take` 結束碼 5"]),
+            ("| Statistica Sinica（`www3.stat.sinica.edu.tw`", ["`take` 結束碼 5"], ["`take` 結束碼 0"]),
+            ("| SAGE（`journals.sagepub.com`", ["兩篇的 `take` 都是結束碼 0"], ["`take` 都是結束碼 5"]),
+        ]
+        for (prefix, present, absent) in expected {
+            let row = try XCTUnwrap(SkillText.line(in: s, startingWith: prefix), "沒有 \(prefix)")
+            let cells = row.components(separatedBy: "|")  // ["", 站, fetch 的結果, 之後, 觀察, ""]
+            let after = cells.count > 3 ? cells[3] : ""
+            for needle in present { XCTAssertTrue(after.contains(needle), "\(prefix) 第三欄缺：\(needle)") }
+            for needle in absent { XCTAssertFalse(after.contains(needle), "\(prefix) 第三欄不該有：\(needle)") }
+        }
+    }
+
+    /// plugin 規則第 3 條：量到的事實碰到處置規則時指出是哪一條。這一批有兩處沒有照停止規則停下，寫明是哪一條、為什麼沒有停。
+    func testDeviationsFromStopRulesAreNamed() throws {
+        let s = try section()
+        let row = try XCTUnwrap(SkillText.line(in: s, startingWith: "| Statistica Sinica（`www3.stat.sinica.edu.tw`"))
+        for needle in ["落點表第 5 種", "應停下整批", "沒有停", "#828"] {
+            XCTAssertTrue(row.contains(needle), "Statistica Sinica 那一列缺：\(needle)")
+        }
+        let p = try XCTUnwrap(SkillText.paragraph(in: s, startingWith: "**SAGE 兩篇按「Download PDF」之後。**"))
+        for needle in ["`rc=142`", "〈人機分工〉停下整批的第 (5) 種", "沒有停下", "#872 第 3 點"] {
+            XCTAssertTrue(p.contains(needle), "SAGE 那一段缺：\(needle)")
+        }
+    }
+
+    /// 節首寫了兩筆對話框讀數，所以只說「其他讀數」在 #828，不說這一節不寫。
+    func testTheHeadSaysOnlyOtherReadingsAreIn828() throws {
+        let s = try section()
+        XCTAssertTrue(s.contains("對話框探測的其他讀數記在 #828"), "節首沒有寫「其他讀數記在 #828」")
+        XCTAssertFalse(s.contains("這一節不寫"), "節首仍寫「這一節不寫」")
+    }
+
+    /// 規則表 ScienceDirect 那一列的粗體舊句加註 2026-12-06 的兩篇，不刪。
+    func testScienceDirectRuleRowDatesItsOldClaim() throws {
+        let table = SkillText.section(try publishers(), "## 規則表")
+        let row = try XCTUnwrap(SkillText.line(in: table, startingWith: "| ScienceDirect（sciencedirect.com）"))
+        XCTAssertTrue(row.contains("**這一站目前沒有自動走得完的路**（2026-12-06 補：那一天兩篇走完了"), "ScienceDirect 那一句沒有加註 2026-12-06")
+    }
+
+    /// 第 1 條：再量到已知行為的四站，寫明與哪一天的哪一列相同，而且那一列真的在。
+    func testRemeasuredRowsNameTheEarlierRow() throws {
+        let text = try publishers()
+        let s = try section()
+        let refs: [(String, [(String, String)])] = [
+            ("| Taylor & Francis（`www.tandfonline.com`", [("2026-11-20 的實測", "| Taylor & Francis")]),
+            ("| Project Euclid（`projecteuclid.org`", [("2026-11-10、2026-11-19 的實測", "| Project Euclid")]),
+            ("| SpringerLink 的期刊（`link.springer.com`", [("2026-11-21 的實測", "| SpringerLink")]),
+            ("| Oxford Academic（`academic.oup.com`", [("2026-11-10、2026-11-19 的實測", "| Oxford Academic"), ("2026-11-20 的實測", "| Oxford Academic")]),
+        ]
+        for (prefix, targets) in refs {
+            let row = try XCTUnwrap(SkillText.line(in: s, startingWith: prefix), "沒有 \(prefix)")
+            XCTAssertTrue(row.contains("同一個樣子"), "\(prefix) 沒有寫與哪一列相同")
+            for (heading, site) in targets {
+                let siteName = site.dropFirst(2)
+                XCTAssertTrue(row.contains("〈\(heading)〉") && row.contains("\(siteName) 那"), "\(prefix) 沒有指到〈\(heading)〉\(siteName)")
+                let other = SkillText.section(text, "## \(heading)")
+                XCTAssertNotNil(SkillText.line(in: other, startingWith: site), "〈\(heading)〉沒有以 \(site) 開頭的一列")
+            }
+        }
+    }
+
+    /// #872 第 2、4 點的事實寫回這一節（SKILL 怎麼改由維護者決定）。
+    func testPointsTwoAndFourAreWrittenBackAsFacts() throws {
+        let s = try section()
+        let start = try XCTUnwrap(SkillText.line(in: s, startingWith: "- **回頭按先前跳過的一篇時找下載檔**"), "沒有第 2 點的事實")
+        for needle in ["`.start`", "落點表第 4 種", "`.handover`", "重新 `touch`"] {
+            XCTAssertTrue(start.contains(needle), "第 2 點缺：\(needle)")
+        }
+        let oa = try XCTUnwrap(SkillText.line(in: s, startingWith: "- **第 2 步的 OpenAlex 一次查多個 DOI**"), "沒有第 4 點的事實")
+        for needle in ["`/works?filter=doi:<a>|<b>|…", "`%7C`", "`web-read url`", "回來 16 筆", "`works/doi:<DOI>`"] {
+            XCTAssertTrue(oa.contains(needle), "第 4 點缺：\(needle)")
+        }
     }
 
     /// 第 1 條：再量到的站，規則表那一站的列在觀察欄加一句指到那一節。

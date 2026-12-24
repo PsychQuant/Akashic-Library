@@ -5,8 +5,11 @@
 //
 // **格子**（全部在暫存副本裡跑：副本只放規則檔與例外 1 列名的檔）：
 //   1. **原樣副本**必須綠。
-//   2. **每一個列名的檔各注入一行 `echo "x $X，y"`**：每一格都必須紅，而且**恰好一條**違規、指名注入的檔與行號、名字 `X`。
-//      逐檔注入證明每一個列名的檔都真的被掃到（只掃第一個檔、或清單讀短了，其餘格子會綠）。
+//   2. **每一個列名的檔各注入一行 `echo "x $HAVE_1，y"`**：每一格都必須紅，而且**恰好一條**違規、指名注入的檔與行號、名字 `HAVE_1`。
+//      逐檔注入證明每一個列名的檔都真的被掃到（只掃第一個檔、或清單讀短了，其餘格子會綠）。名字刻意多字母、帶 `_` 與數字
+//      （#775 真正出事的是 `$HAVE，`）：守衛被改壞成「名字只吃一個字母」時，單字母的 `$X，` 照樣紅，看不出來（#914 verify 第 2 項）。
+//   2b. **同一行裡前面有 `#` 與另一個 `$名字`**：`echo "見 #775：$A 與 $X，y"` 必須紅、指名 `X`。守衛被改壞成「行裡有 `#` 就整行跳過」
+//      或「每行只看第一個 `$名字`」時，第 2 格照樣紅，只有這一格會綠（#914 verify 第 3 項）。
 //   3. **不該開火的四種**（各注入第一個列名的檔）：註解行 `# $X，`、`${X}，`、`$X,`（ASCII 逗號）、`\$X，`，都必須綠。
 //   4. **非 ASCII 但不是標點**：`$X中` 必須紅（判準是「非 ASCII」，不是「全形標點」的清單）。
 //      **界線上的兩個字元**：`$Xé`（U+00E9）、`$X` 接 U+0080（第一個非 ASCII 的 scalar）都必須紅。只有 `，`、`中` 時，
@@ -16,8 +19,9 @@
 //   6. **列名的檔不在**：副本裡刪掉第一個列名的檔，rc 必須是 2（輸入不在），不是 0。
 //
 // **清單取自守衛的讀法**（`shellNameBoundaryFiles`）：issue 要求清單只有一個來源。讀法本身對不對由第 1 格（讀出的數等於句子的數，
-// 否則基準就紅）與第 5 格驗。路徑一律從規則檔讀出來，這裡不寫任何一個殼層檔的字面路徑（那些檔不在受保護集合，
-// `trigger-coverage` 會把字面路徑當成這支 harness 讀了一個沒受保護的檔）。
+// 否則基準就紅）與第 5 格驗。路徑一律從規則檔讀出來，這裡不寫任何一個殼層檔的字面路徑（六個檔裡只有 `.githooks/run-guards.sh`
+// 在受保護集合，其餘五個不在，`trigger-coverage` 會把字面路徑當成這支 harness 讀了一個沒受保護的檔）。
+// 印出的字（路徑取自規則檔、守衛的輸出取自副本）一律經 `printShown` 逸出（#914 verify 第 8 項）。
 //
 // **工作樹**：只讀不寫；最後把規則檔與列名的檔逐位元比對一次。
 
@@ -27,16 +31,18 @@ private struct BoundaryCell {
     let label: String
     let line: String
     let expectRed: Bool
+    /// 紅格要指名的名字（不含 `$`）
+    var name: String = "X"
 }
 
 func shellNameBoundaryMutations() -> Int32 {
     let fm = FileManager.default
     let BIN = "\(repoRoot)/.build/debug/akashic-guards"
     guard fm.isExecutableFile(atPath: BIN) else {
-        print("✗ \(BIN) 不存在，先 swift build --product akashic-guards"); return 2
+        printShown("✗ \(BIN) 不存在，先 swift build --product akashic-guards"); return 2
     }
     guard let rule = readFile(shellNameBoundaryRulePath) else {
-        print("✗ 讀不到 \(shellNameBoundaryRulePath)"); return 2
+        printShown("✗ 讀不到 \(shellNameBoundaryRulePath)"); return 2
     }
     let files: [String]
     switch shellNameBoundaryFiles(ruleText: rule) {
@@ -85,18 +91,19 @@ func shellNameBoundaryMutations() -> Int32 {
     // ── 1. 原樣副本 ──────────────────────────────────────────────────────
     total += 1
     if let (rc, out) = withCopy("原樣副本", .green, { _ in true }) {
-        if rc == 0 { print("✓ 原樣副本 → rc=0（列名 \(files.count) 個檔）"); passed += 1 }
-        else { print("✗ 原樣副本 → rc=\(rc) ← 基準就是紅的，下面每一格都證明不了什麼：\(head(out))") }
+        if rc == 0 { printShown("✓ 原樣副本 → rc=0（列名 \(files.count) 個檔）"); passed += 1 }
+        else { printShown("✗ 原樣副本 → rc=\(rc) ← 基準就是紅的，下面每一格都證明不了什麼：\(head(out))") }
     } else {
-        print("✗ 原樣副本 → 複製不起來，這一格無效")
+        printShown("✗ 原樣副本 → 複製不起來，這一格無效")
     }
 
     // ── 2、3、4. 注入 ──────────────────────────────────────────────────────
     var cells: [(rel: String, cell: BoundaryCell)] = files.map {
-        ($0, BoundaryCell(label: "`$X，` 注入 \($0)", line: "echo \"x $X，y\"", expectRed: true))
+        ($0, BoundaryCell(label: "`$HAVE_1，` 注入 \($0)", line: "echo \"x $HAVE_1，y\"", expectRed: true, name: "HAVE_1"))
     }
     let first = files[0]
     cells += [
+        (first, BoundaryCell(label: "同一行前面有 `#` 與 `$A`", line: "echo \"見 #775：$A 與 $X，y\"", expectRed: true)),
         (first, BoundaryCell(label: "註解行的 `# $X，`", line: "  # 說明 $X，不展開", expectRed: false)),
         (first, BoundaryCell(label: "`${X}，`", line: "echo \"x ${X}，y\"", expectRed: false)),
         (first, BoundaryCell(label: "`$X,`（ASCII 逗號）", line: "echo \"x $X,y\"", expectRed: false)),
@@ -112,22 +119,22 @@ func shellNameBoundaryMutations() -> Int32 {
         guard let (rc, out) = withCopy(c.label, c.expectRed ? .red : .green, { root in
             lineNo = append(root, rel, c.line); return lineNo != nil
         }), let n = lineNo else {
-            print("✗ \(c.label) → 注入套不上，這一格無效"); continue
+            printShown("✗ \(c.label) → 注入套不上，這一格無效"); continue
         }
         let v = violations(out)
         if !c.expectRed {
-            if rc == 0 { print("✓ \(c.label)（\(rel):\(n)）→ rc=0，不開火"); passed += 1 }
-            else { print("✗ \(c.label)（\(rel):\(n)）→ rc=\(rc) ← 不該開火：\(head(out))") }
+            if rc == 0 { printShown("✓ \(c.label)（\(rel):\(n)）→ rc=0，不開火"); passed += 1 }
+            else { printShown("✗ \(c.label)（\(rel):\(n)）→ rc=\(rc) ← 不該開火：\(head(out))") }
             continue
         }
         let loc = NSRegularExpression.escapedPattern(for: "\(rel):\(n)") + "(?![0-9])"
-        let named = v.filter { !matches($0, loc).isEmpty && $0.contains("`$X`") && $0.contains("${X}") }
+        let named = v.filter { !matches($0, loc).isEmpty && $0.contains("`$\(c.name)`") && $0.contains("${\(c.name)}") }
         if rc == 1 && v.count == 1 && named.count == 1 {
-            print("✓ \(c.label):\(n) → rc=1，唯一一條違規指名了檔案、行號與名字"); passed += 1
+            printShown("✓ \(c.label):\(n) → rc=1，唯一一條違規指名了檔案、行號與名字"); passed += 1
         } else if rc == 0 {
-            print("✗ \(c.label):\(n) → 守衛是綠的 ← 它看不見這一行")
+            printShown("✗ \(c.label):\(n) → 守衛是綠的 ← 它看不見這一行")
         } else {
-            print("✗ \(c.label):\(n) → rc=\(rc)，違規 \(v.count) 條、指名的 \(named.count) 條：\(pyRepr(Array(v.prefix(2))))")
+            printShown("✗ \(c.label):\(n) → rc=\(rc)，違規 \(v.count) 條、指名的 \(named.count) 條：\(pyRepr(Array(v.prefix(2))))")
         }
     }
 
@@ -140,12 +147,12 @@ func shellNameBoundaryMutations() -> Int32 {
     }) {
         let v = violations(out)
         if rc == 1, v.count == 1, v[0].contains("殼層檔路徑是 \(files.count - 1) 個") {
-            print("✓ 規則檔的那一句拿掉 \(first) → rc=1，訊息說檔數對不上"); passed += 1
+            printShown("✓ 規則檔的那一句拿掉 \(first) → rc=1，訊息說檔數對不上"); passed += 1
         } else {
-            print("✗ 規則檔的那一句拿掉 \(first) → rc=\(rc)，違規 \(v.count) 條：\(head(out))")
+            printShown("✗ 規則檔的那一句拿掉 \(first) → rc=\(rc)，違規 \(v.count) 條：\(head(out))")
         }
     } else {
-        print("✗ 規則檔的那一句拿掉 \(first) → 套不上，這一格無效")
+        printShown("✗ 規則檔的那一句拿掉 \(first) → 套不上，這一格無效")
     }
 
     // ── 6. 列名的檔不在 ────────────────────────────────────────────────────
@@ -153,17 +160,17 @@ func shellNameBoundaryMutations() -> Int32 {
     if let (rc, out) = withCopy("列名的檔不在", .red, { root in
         (try? fm.removeItem(atPath: root + "/" + first)) != nil
     }) {
-        if rc == 2, out.contains("讀不到 \(first)") { print("✓ 副本裡刪掉 \(first) → rc=2，訊息指名它"); passed += 1 }
-        else { print("✗ 副本裡刪掉 \(first) → rc=\(rc) ← 應是 2（輸入不在）：\(head(out))") }
+        if rc == 2, out.contains("讀不到 \(first)") { printShown("✓ 副本裡刪掉 \(first) → rc=2，訊息指名它"); passed += 1 }
+        else { printShown("✗ 副本裡刪掉 \(first) → rc=\(rc) ← 應是 2（輸入不在）：\(head(out))") }
     } else {
-        print("✗ 副本裡刪掉 \(first) → 刪不掉，這一格無效")
+        printShown("✗ 副本裡刪掉 \(first) → 刪不掉，這一格無效")
     }
 
     // ── 工作樹沒有被寫入 ───────────────────────────────────────────────────
     let untouched = before == snapshot()
-    print(untouched ? "✓ 工作樹沒有被寫入：規則檔與 \(files.count) 個列名的檔前後逐位元相同"
+    printShown(untouched ? "✓ 工作樹沒有被寫入：規則檔與 \(files.count) 個列名的檔前後逐位元相同"
                     : "✗ 工作樹被改了（規則檔或列名的檔）")
 
-    print("\n══ \(passed)/\(total) 格符合預期：原樣副本 1、逐檔注入 \(files.count)、不該開火 4、非 ASCII 文字與界線 3、偶數個反斜線 1、清單對不上 1、檔不在 1 ══")
+    printShown("\n══ \(passed)/\(total) 格符合預期：原樣副本 1、逐檔注入 \(files.count)、同一行前有 `#` 與另一個名字 1、不該開火 4、非 ASCII 文字與界線 3、偶數個反斜線 1、清單對不上 1、檔不在 1 ══")
     return passed == total && untouched ? 0 : 1
 }

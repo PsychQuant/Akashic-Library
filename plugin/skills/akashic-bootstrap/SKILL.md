@@ -205,6 +205,11 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
 
 **動手前先確認 store 有退路**（`git status` 乾淨，或先 commit）。批次寫入沒有內建的復原。
 
+**建完 person 之後指定對外名字（`authorized`）**（#762）。`akashic add-person <key> --name … --name …`（MCP `akashic_add_person`）把給的名字全部放進 `names.variant`、不設 `authorized`；`akashic bootstrap-people --apply` 建的也一樣。這是有意的：#227 起建檔不替人指定對外名字，指定是判斷，要附理由、每個名字留一筆「指定：理由」的記錄（#564）。所以建完、還沒指定之前，`akashic doctor` 會把它列在 `no authorized name`。對外名字選哪一個是「挑出來的」（步驟 4）：和新建的 person 一起列進乾跑報告，使用者同意後才寫。指定有兩條路：
+
+- **只指定這次建的人**：`akashic update-person --key <key> --fields '{"names":{"authorized":["<對外名字>"],"variant":[<其餘名字>]}}' --judgement '<理由>'`（MCP `akashic_update_person` 的 `fields.names` 與 `judgement`）。`names` 是整份替換：`variant` 要列出其餘每一個名字，漏掉的就被拿掉。先帶 `--dry-run` 看會改什麼。
+- **`akashic authorize-names`**：不帶 `--apply` 是乾跑，確認之後 `akashic authorize-names --library <store> --apply --judgement '<理由>'`（`--apply` 沒有以 `--library`（或 `--yes`）指名 store 時拒絕執行）。它掃**整個 store**：乾跑只印各類的計數與仍有歧義的 key，不逐人列出要指定哪個名字；`--apply` 寫入所有能採用或提名的 person，不只這次建的，整批共用一句理由。所以只有兩種情況用它：這次建的人恰好就是 store 裡全部還沒指定的人（乾跑印的 `person 總數` 減 `已指定（不動）` 等於這次建的人數；或 `akashic doctor` 的 `no authorized name: N person` 的 N 等於這次建的人數），或使用者同意整批。
+
 ## 紀律
 
 **寧可分割，絕不合併。** 名字變體建成兩筆記錄是可逆的（事後加 alias 即可）；錯誤合併把兩個人的著作永久混在一起且無法還原。實測 745 筆新建裡只出現 1 次分割，代價很低。

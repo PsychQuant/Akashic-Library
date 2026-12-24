@@ -4,15 +4,16 @@
 
 binary 與契約版本不變（14），不需要重建 CLI。只改 `hooks/check-cli.sh`（加上 repo 裡的測試、規格與 README 的一句）。
 
-- #790：原始碼目錄是 partial clone（`extensions.partialClone`，或某個 `remote.<名字>.promisor` 是 true）時，先在 hook 自己的私有暫存目錄裡實測 PATH 上的 git 理不理 `GIT_NO_LAZY_FETCH`：建一個 promisor 遠端是本機 bare repo、`uploadpack` 換成只留標記的命令的空 repo，帶著這個變數讀一個不存在的物件，看標記有沒有出現（不連網，約 4 秒上限）。不理、或測不出來時不讀歷史、說出原因，不比落後也不比檔案時間。不看版號：這個變數與 `--no-lazy-fetch` 都是 v2.45.0 才有，但修補 CVE-2024-32465 的安全更新版（v2.39.4、v2.39.5、v2.43.4、v2.44.1 等）認得這個變數而沒有那個選項，以選項判斷會把它們也擋掉。一般的 clone 不做這個測試，也不受影響。
+- #790：原始碼目錄是 partial clone（`extensions.partialClone`，或某個 `remote.<名字>.promisor` 是 true，或設了某個 `remote.<名字>.partialclonefilter`）時，先在 hook 自己的私有暫存目錄裡實測 PATH 上的 git 理不理 `GIT_NO_LAZY_FETCH`：建一個 promisor 遠端是本機 bare repo、`uploadpack` 換成只留標記的命令的空 repo，帶著這個變數讀一個不存在的物件，看標記有沒有出現（不連網，約 4 秒上限）。不理、或測不出來時不讀歷史、說出原因，不比落後也不比檔案時間。不看版號：這個變數與 `--no-lazy-fetch` 都是 v2.45.0 才有，但修補 CVE-2024-32465 的安全更新版（v2.39.4、v2.39.5、v2.43.4、v2.44.1 等）認得這個變數而沒有那個選項，以選項判斷會把它們也擋掉。一般的 clone 不做這個測試，也不受影響。
 - #792：CLI 以 `#!` 開頭（包裝腳本）而需要重建時，不印 `install` 的目的路徑，改說它是一支腳本、新的 binary 要裝到腳本呼叫的位置。
 - #818 第 1 項：契約探測逾時（124）時說沒有回應 `fulltext contract`、沒有比對契約，不再說「讀不到契約」、不要求重建。
 - #818 第 3 項：兩則「建不出暫存目錄」訊息裡的 `TMPDIR` 只印前 200 位元組，可印的 ASCII 以外（與反斜線）一律寫成 `\xHH`。`HOME` 與 `AKASHIC_SOURCE_DIR` 沒有改。
 - #818 第 5 項：逾時標記改名 `tmo`（原名 `timeout`），不比輸出檔 `out` 長：`out` 建得出來，標記就建得出來。
 - #818 第 6 項：判斷標記在不在時，dangling symlink 也算（與計時器的 `mkdir` 同一個定義），計時器收掉 CLI 的那一次報成逾時，不是結束碼 137。
 - #818 的第 2、4、7 到第 12 項不在這一次。
+- PR #918 第 1 輪 verify：實測的暫存目錄在 TMPDIR 是相對路徑時先轉成絕對路徑（否則不理變數的 git 會被讀成「理」）；只設 `partialclonefilter` 的 checkout 也算 partial clone；「怎樣就會比」那一句照原因分，只有實測不理時才叫人換 git；hook 檔頭的等待上限與留下的暫存目錄、`shown_tmpdir` 的用處（三處）照實寫；repo 的 `swift-is-the-implementation-language` 規則（在 repo 裡，安裝的 plugin 讀不到）例外 1 的清單補上這個判斷。測試：`testTheTMPDIRInTheMessagesIsCutAndShowsOnlyPrintableASCII` 真的建出的目錄改成一段（四段在 macOS 上超過 PATH_MAX 1,024，那一支在 macOS 必紅），並斷言不到 1,024 位元組；契約逾時那一支的反面清單補上每種重建提示都有的兩段；新加只設 filter 與相對 TMPDIR 兩支。契約逾時與第 5、6 項的三支要等 hook 的計時器，每次全套測試多約 20 秒（#818 第 10 項在說這件事，這一次沒有處理）。
 
-這條 branch 從 `main` 的 0.13.26 分出，用 0.13.27；同時開著的 PR #910 到 #917 也都用 0.13.27，後併入的要改成下一個版號、重算版號表那一列的摘要。
+這條 branch 從 `main` 的 0.13.26 分出，用 0.13.27；同時開著的 PR #910 到 #917 之中除了 #914、#915（沒有動 plugin 殼的版號）以外的六個，以及 PR #919，也都用 0.13.27，後併入的要改成下一個版號、重算版號表那一列的摘要。
 
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 

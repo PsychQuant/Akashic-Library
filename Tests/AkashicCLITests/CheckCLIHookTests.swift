@@ -1367,6 +1367,46 @@ final class CheckCLIHookTests: XCTestCase {
         XCTAssertFalse(r.out.contains(behind), r.out)
     }
 
+    /// 只設 `remote.<名字>.partialclonefilter`（沒有 promisor、沒有 extension）的 checkout：git 也把那個遠端當成 promisor、
+    /// 缺物件時去抓，hook 要把它當成 partial clone（#790 verify 第 2 列）。自證前提：設定真的只剩 filter，模擬的舊 git 也真的會去抓。
+    func testAPartialCloneMarkedOnlyByTheFilterIsAlsoNotRead() throws {
+        let clone = try partialClone("partial"), pre = try partialClone("partial-pre")
+        for c in [clone, pre] { try git("-C", c.path, "config", "--unset", "remote.origin.promisor") }
+        XCTAssertThrowsError(try git("-C", clone.path, "config", "--get", "remote.origin.promisor"), "promisor 還在，量不到")
+        XCTAssertThrowsError(try git("-C", clone.path, "config", "--get", "extensions.partialClone"), "extension 在，量不到")
+        XCTAssertFalse(try git("-C", clone.path, "config", "--get", "remote.origin.partialclonefilter").isEmpty, "沒有 filter，量不到")
+        try writeOldGitStub()
+        let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
+        XCTAssertFalse(objectPresent(clone, treeA), "partial clone 一開始就有 A 的 tree，量不到")
+        try readWithStubGit(pre, treeA)
+        XCTAssertTrue(objectPresent(pre, treeA), "模擬的舊 git 沒有從只設 filter 的 checkout 去抓，量不到")
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)"], sourceDir: clone.path)
+        assertQuietSuccess(r)
+        XCTAssertFalse(objectPresent(clone, treeA), "hook 讓 git 為了缺的 tree 去抓（lazy fetch）：\(r.out)")
+        XCTAssertTrue(r.out.contains("partial clone"), r.out)
+        XCTAssertFalse(r.out.contains(behind), r.out)
+    }
+
+    /// TMPDIR 是相對路徑（#790 verify 第 1 列）：實測的暫存目錄要先轉成絕對路徑，否則遠端的 URL 與標記都會相對於別的工作目錄
+    /// 解析，git 去抓了也看不到標記，被讀成「理」。與上面絕對路徑的那一支是同一個情形（模擬的舊 git），只差 TMPDIR 的寫法。
+    func testARelativeTMPDIRDoesNotMakeAGitThatIgnoresTheVariableLookLikeItHonoursIt() throws {
+        let clone = try partialClone("partial"), pre = try partialClone("partial-pre")
+        try writeOldGitStub()
+        let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
+        XCTAssertFalse(objectPresent(clone, treeA), "partial clone 一開始就有 A 的 tree，量不到")
+        try readWithStubGit(pre, treeA)
+        XCTAssertTrue(objectPresent(pre, treeA), "模擬的舊 git 沒有去抓缺的 tree，量不到")
+        let rel = "rel-tmp"
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(rel), withIntermediateDirectories: true)
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)", "TMPDIR": rel],
+                            sourceDir: clone.path, cwd: root)
+        assertQuietSuccess(r)
+        XCTAssertFalse(objectPresent(clone, treeA), "hook 讓 git 為了缺的 tree 去抓（lazy fetch）：\(r.out)")
+        XCTAssertTrue(r.out.contains("partial clone") && r.out.contains("不理 GIT_NO_LAZY_FETCH"), r.out)
+        XCTAssertFalse(r.out.contains(behind), r.out)
+        XCTAssertEqual(lazyFetchCheckLeftovers(in: root.appendingPathComponent(rel)), [], "實測用的暫存目錄要收掉")
+    }
+
     /// 實測本身做不出來（這裡讓 git 的 `init` 失敗）時當成不理那個變數：不讀歷史，說的是測不出來，不是 git 不理（#790）。
     func testAGitThatCannotBuildTheTestRepoIsTreatedAsIgnoringTheVariable() throws {
         let clone = try partialClone("partial")
@@ -1381,6 +1421,9 @@ final class CheckCLIHookTests: XCTestCase {
         assertQuietSuccess(r)
         XCTAssertTrue(r.out.contains("partial clone") && r.out.contains("無法確認"), r.out)
         XCTAssertFalse(r.out.contains("不理 GIT_NO_LAZY_FETCH（實測"), r.out)
+        // 換成有修補的 git 只對「實測不理」那一種有用：測不出來時不該叫人換 git
+        XCTAssertFalse(r.out.contains("CVE-2024-32465"), "測不出來時換 git 不一定有用：\(r.out)")
+        XCTAssertTrue(r.out.contains("用一般的 clone"), r.out)
         XCTAssertTrue(r.out.contains("沒有拿 CLI 跟原始碼比新舊"), r.out)
         XCTAssertFalse(objectPresent(clone, treeA), r.out)
     }
@@ -1414,6 +1457,8 @@ final class CheckCLIHookTests: XCTestCase {
     // MARK: - #818
 
     /// 契約探測逾時（第 1 項）：比照 `--version` 的 124，說沒有比對契約，不要求重建。
+    /// 這一支與下面第 5、6 項的兩支要等 hook 的計時器（約 4 秒、約 9 秒、約 9 秒），合起來每次全套測試多約 20 秒；
+    /// 這類測試拖長全套時間是 #818 第 10 項在說的事，這一次沒有處理。
     // spec-example: session-start-cli-check / A contract probe that times out does not ask for a rebuild
     func testAContractProbeThatTimesOutDoesNotAskForARebuild() throws {
         try writeExecutable("stubs/bin/akashic", """
@@ -1428,7 +1473,9 @@ final class CheckCLIHookTests: XCTestCase {
         assertQuietSuccess(r)
         XCTAssertTrue(r.out.contains("✓ akashic CLI"), r.out)
         XCTAssertTrue(r.out.contains("沒有回應 fulltext contract") && r.out.contains("沒有比對契約"), r.out)
-        for bad in ["讀不到 akashic CLI 的 fulltext 契約", "要先重建", "install -m 755"] {
+        // 假 CLI 以 `#!` 開頭，#792 讓這種 CLI 不印 install 那一行，所以只看 `install -m 755` 抓不到「仍然要求重建」：
+        // 另外看每一種重建提示都有的兩段（print_install_hint 的第一行與 stamp-version.sh 那一行）
+        for bad in ["讀不到 akashic CLI 的 fulltext 契約", "要先重建", "install -m 755", "要不要重建由使用者決定", "stamp-version.sh"] {
             XCTAssertFalse(r.out.contains(bad), "不該出現「\(bad)」：\(r.out)")
         }
     }
@@ -1444,7 +1491,11 @@ final class CheckCLIHookTests: XCTestCase {
         let missing = root.appendingPathComponent("no/\(c1)a\(rlo)b\(zw)c/\(long)").path
         let r1 = try runHook(["FAKE_VERSION": try short("D"), "FAKE_CONTRACT": "\(Self.required)", "TMPDIR": missing])
         assertQuietSuccess(r1)
-        let tmp = root.appendingPathComponent("t-\(c1)\(rlo)/\(long)")
+        // 真的要建出來的這一個只用一段（root 之後約 250 位元組）：四段的 `long` 約 1,000 位元組，加上 macOS 的 TMPDIR
+        //（/var/folders/…/T/）與 root 就超過 macOS 的 PATH_MAX（1,024），createDirectory 會回「檔名過長」。超過 200 位元組
+        // 就夠測截斷；上面不存在的那一個不建，照舊用 `long`。
+        let tmp = root.appendingPathComponent("t-\(c1)\(rlo)/\(seg)")
+        XCTAssertLessThan(tmp.path.utf8.count, 1024, "要建的目錄超過 macOS 的 PATH_MAX：\(tmp.path.utf8.count) 位元組")
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         try writeExecutable("stubs/bin/akashic", """
             #!/bin/bash

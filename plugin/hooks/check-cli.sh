@@ -39,14 +39,16 @@
 #
 # 每個 session 開始時都會跑（plugin 是全域的），輸出進的是模型的 context，所以：
 #   · 不連網、不自動安裝、不覆蓋現有的 binary；提示寫明要不要重建由使用者決定。
-#   · 兩次探測各有約 4 秒上限，`--version` 逾時就不再探契約；整支 hook 在 hooks.json 另有上限。被那個上限砍掉時，
+#   · 兩次探測各有約 4 秒上限，`--version` 逾時就不再探契約；原始碼目錄是 partial clone 時另有一次確認 git 的實測（見
+#     lazy_fetch_check，同樣約 4 秒上限），所以最壞是三段等待相加；整支 hook 在 hooks.json 另有上限。被那個上限砍掉時，
 #     已經寫出的行留著、後面的判定沒有印：砍在 `--version` 探測期間時一行都沒有，砍在之後時只剩 ✓ 那一行，看起來與
 #     最新相同。探測的暫存檔都在 `mktemp -d` 建的私有目錄裡，探測結束時先停探測的 process group、再整個刪掉。SIGKILL
 #     送給 hook 的整個 process group 時 EXIT trap 不會跑，收尾的是組內的計時器：第 8 秒時跑探測的子 shell 已經不在，就刪掉
 #     整個目錄（#791）。目錄仍可能留在 TMPDIR，已知的情形有：子 shell 在停組之後、刪目錄之前被砍；在 `mktemp -d` 之後、
 #     計時器起來之前被砍；在計時器檢查之後才死；它的 PID 被重用；計時器自己被砍；刪目錄時計時器正好建出標記；
 #     TMPDIR 變成不可寫。留下的只會是那個
-#     私有目錄，裡面最多是輸出檔與標記檔。Claude Code 怎麼處理被砍的 hook 已經寫出的輸出，沒有驗證（verify r3、r4 實測）。
+#     私有目錄，裡面最多是輸出檔與標記檔。確認 git 的實測另有一個私有目錄（`akashic-check-git.*`），由那個子 shell 的
+#     EXIT trap 刪掉；它沒有計時器，SIGKILL 落在實測期間時，那個目錄與裡面的兩個測試 repo 會留在 TMPDIR。Claude Code 怎麼處理被砍的 hook 已經寫出的輸出，沒有驗證（verify r3、r4 實測）。
 #   · 任何失敗都 exit 0、不寫 stderr。
 #   · 不吃繼承的環境：`bash -p`（不讀 `BASH_ENV`、不匯入環境裡的函式、不吃 `SHELLOPTS`），清掉所有 `GIT_*`（`GIT_DIR` 會把
 #     git 帶到別的 repo），`PATH` 只看以絕對路徑寫的項目，內部用的工具只從 /usr/bin、/bin 找。PATH 上以絕對路徑寫的
@@ -59,7 +61,8 @@
 #     「這類設定都讀不到」的保證。
 #   · 不連網：hook 自己不 fetch。partial clone 讀歷史時缺物件，git 會自己去抓；擋它的是 `GIT_NO_LAZY_FETCH`。這個變數
 #     v2.45.0 起才有，修補 CVE-2024-32465 的安全更新版（v2.39.4、v2.39.5、v2.43.4、v2.44.1 等）也認得，更舊的 git 不認得。
-#     所以原始碼目錄是 partial clone（`extensions.partialClone`，或某個 `remote.<名字>.promisor` 是 true）時，hook 先在
+#     所以原始碼目錄是 partial clone（`extensions.partialClone`，或某個 `remote.<名字>.promisor` 是 true，或設了某個
+#     `remote.<名字>.partialclonefilter`；git 把後兩種的遠端都當成 promisor）時，hook 先在
 #     自己的暫存目錄裡實測 PATH 上的 git 理不理這個變數（見 lazy_fetch_check，不連網）；不理或測不出來時不讀歷史、
 #     說出原因（#790）。一般的（完整的）clone 不做這個測試，也不受影響。
 #   · 不印 commit subject：那是別人寫的字（squash 時就是 PR 標題），只印 hash 與日期。
@@ -242,6 +245,9 @@ lazy_fetch_check() {
     trap lazy_fetch_cleanup EXIT
     trap 'exit 1' INT TERM HUP
     LF_DIR=$(mktemp -d "${TMPDIR:-/tmp}/akashic-check-git.XXXXXX" 2>/dev/null) || { LF_DIR=""; echo mktemp; return 0; }
+    # TMPDIR 是相對路徑時 mktemp 回相對路徑：遠端的 URL 會相對於測試 repo 解析、標記會寫到 upload-pack 的工作目錄，git 去抓了
+    # 也看不到標記，被讀成「理」。所以先轉成絕對路徑（PWD 是 hook 的工作目錄，mktemp 就是相對於它建的）。
+    [[ "${LF_DIR}" == /* ]] || LF_DIR="${PWD%/}/${LF_DIR}"
     set -m
     lazy_fetch_try &
     LF_PID=$!
@@ -266,7 +272,8 @@ lazy_fetch_check() {
 # 印出來的路徑只留可印字元
 clean() { printf '%s' "$1" | tr -d '\000-\037\177'; }
 
-# 印進訊息的 TMPDIR（只用在建不出暫存目錄的兩則訊息，那正是 TMPDIR 可能很長的時候）：只印前 200 位元組，可印的 ASCII
+# 印進訊息的 TMPDIR（只用在建不出暫存目錄的三處：兩次探測各一則 125 的訊息，以及確認 git 的實測建不出暫存目錄時那一句；
+# 那正是 TMPDIR 可能很長的時候）：只印前 200 位元組，可印的 ASCII
 # 原樣（反斜線除外，免得與 \xHH 混淆）、其餘每個位元組寫成 \xHH，所以 C1 控制字元、雙向覆寫、零寬字元之類都不會原樣進 context（#818 第 3 項）。
 # 以允許清單寫，不列舉要濾掉的字元：Unicode 的格式字元不只那幾個。中文路徑因此也印成 \xHH：這則訊息是給人除錯的，
 # 看得出位元組比看得懂字要緊。HOME 與 AKASHIC_SOURCE_DIR 照舊只經 clean（沒有改）。
@@ -542,21 +549,28 @@ case "${SOURCE_STATE}" in
 esac
 
 # partial clone 而 PATH 上的 git 不理 GIT_NO_LAZY_FETCH：讀歷史時缺物件，git 會去抓（連網），所以不讀（#790）。
-# partial clone 只看設定，不碰物件；`--type=bool` 把 yes／on／1 都正規化成 true。git 理不理那個變數由 lazy_fetch_check 實測。
+# partial clone 只看設定，不碰物件；`--type=bool` 把 yes／on／1 都正規化成 true。只設 `remote.<名字>.partialclonefilter`
+# 的 checkout，git 也把那個遠端當成 promisor、缺物件時去抓（`clone --filter` 平常兩個都寫，少見）。git 理不理那個變數由 lazy_fetch_check 實測。
 NO_HISTORY=""
 if [[ -n "${SOURCE_TOP}" ]] \
    && { [[ -n "$(sgit config --get extensions.partialClone)" ]] \
-        || sgit config --type=bool --get-regexp '^remote\..*\.promisor$' | grep -q ' true$'; }; then
+        || sgit config --type=bool --get-regexp '^remote\..*\.promisor$' | grep -q ' true$' \
+        || [[ -n "$(sgit config --get-regexp '^remote\..*\.partialclonefilter$')" ]]; }; then
     LAZY=$(lazy_fetch_check 2>/dev/null)
+    # 結尾的「怎樣就會比」照原因分：換 git 只對實測不理的那一種有用；逾時、建不出暫存目錄或測試 repo 時，換 git 不一定有用
     case "${LAZY}" in
         honours) ;;
-        ignores) LAZY_WHY="而 PATH 上的 git 不理 GIT_NO_LAZY_FETCH（實測：帶著它讀缺的物件時，git 去找了遠端）" ;;
-        timeout) LAZY_WHY="而確認 PATH 上的 git 理不理 GIT_NO_LAZY_FETCH 的測試在約 4 秒內沒有結束" ;;
-        mktemp)  LAZY_WHY="而 hook 建不出確認 git 用的暫存目錄（TMPDIR=$(shown_tmpdir "${TMPDIR:-/tmp}")），無法確認 PATH 上的 git 理不理 GIT_NO_LAZY_FETCH" ;;
-        *)       LAZY_WHY="而 hook 建不出確認 git 用的測試 repo，無法確認 PATH 上的 git 理不理 GIT_NO_LAZY_FETCH" ;;
+        ignores) LAZY_WHY="而 PATH 上的 git 不理 GIT_NO_LAZY_FETCH（實測：帶著它讀缺的物件時，git 去找了遠端）"
+                 LAZY_FIX="換成有 CVE-2024-32465 修補的 git（2.45 以上，或 2.39.4、2.43.4、2.44.1 這類安全更新版），或用一般的 clone，就會比。" ;;
+        timeout) LAZY_WHY="而確認 PATH 上的 git 理不理 GIT_NO_LAZY_FETCH 的測試在約 4 秒內沒有結束"
+                 LAZY_FIX="下一個 session 開始時會再測一次；用一般的 clone 則不必測，就會比。" ;;
+        mktemp)  LAZY_WHY="而 hook 建不出確認 git 用的暫存目錄（TMPDIR=$(shown_tmpdir "${TMPDIR:-/tmp}")），無法確認 PATH 上的 git 理不理 GIT_NO_LAZY_FETCH"
+                 LAZY_FIX="TMPDIR 建得出目錄之後，下一個 session 會再測；用一般的 clone 則不必測，就會比。" ;;
+        *)       LAZY_WHY="而 hook 建不出確認 git 用的測試 repo，無法確認 PATH 上的 git 理不理 GIT_NO_LAZY_FETCH"
+                 LAZY_FIX="用一般的 clone 則不必測，就會比。" ;;
     esac
     if [[ "${LAZY}" != honours ]]; then
-        echo "ℹ️  $(clean "${SOURCE_TOP}") 是 partial clone，${LAZY_WHY}：讀歷史時可能為了缺的物件連網去抓，所以沒有拿 CLI 跟原始碼比新舊。換成有 CVE-2024-32465 修補的 git（2.45 以上，或 2.39.4、2.43.4、2.44.1 這類安全更新版），或用一般的 clone，就會比。"
+        echo "ℹ️  $(clean "${SOURCE_TOP}") 是 partial clone，${LAZY_WHY}：讀歷史時可能為了缺的物件連網去抓，所以沒有拿 CLI 跟原始碼比新舊。${LAZY_FIX}"
         NO_HISTORY=1
     fi
 fi

@@ -102,7 +102,7 @@ When `mktemp -d` fails, or the probe cannot create its output file in the new di
 
 ##### Example: The TMPDIR in the message is cut and shows only printable ASCII
 
-- **GIVEN** `TMPDIR` is longer than 200 bytes and contains a C1 control character (U+0085), a right-to-left override (U+202E) and a zero-width space (U+200B), once for a `TMPDIR` that does not exist and once for one that the CLI's `--version` moves away before the contract probe
+- **GIVEN** `TMPDIR` is longer than 200 bytes (the one that exists is shorter than 1,024 bytes, the `PATH_MAX` of macOS) and contains a C1 control character (U+0085), a right-to-left override (U+202E) and a zero-width space (U+200B), once for a `TMPDIR` that does not exist and once for one that the CLI's `--version` moves away before the contract probe
 - **WHEN** the check runs
 - **THEN** the line that names `TMPDIR` SHALL contain none of those three characters as they are, SHALL contain `\xc2\x85`, SHALL say that only the first 200 bytes are shown, and SHALL be shorter than 600 bytes
 
@@ -154,4 +154,4 @@ When the probe of `fulltext contract` returns 124, the check SHALL say that the 
 
 - **GIVEN** a CLI whose `--version` prints the commit of `origin/main` and whose `fulltext contract` blocks for 30 seconds
 - **WHEN** the check runs
-- **THEN** its output SHALL contain the `✓` line, `沒有回應 fulltext contract` and `沒有比對契約`, and SHALL NOT contain `讀不到 akashic CLI 的 fulltext 契約`, `要先重建` or `install -m 755`
+- **THEN** its output SHALL contain the `✓` line, `沒有回應 fulltext contract` and `沒有比對契約`, and SHALL NOT contain `讀不到 akashic CLI 的 fulltext 契約`, `要先重建`, `install -m 755`, `要不要重建由使用者決定` or `stamp-version.sh`

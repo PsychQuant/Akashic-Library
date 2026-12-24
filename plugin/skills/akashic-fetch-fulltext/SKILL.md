@@ -173,10 +173,10 @@ akashic fulltext fetch --window <N> [--expect-profile "<使用者自己的 profi
   D='<暫存目錄>'; K='<citekey>'; W=<W>; T=<T>; M='<記號>'   # W、M 照抄 own-tab: 一行（只有數字與 akashic- 加十六進位；沒有 mark 時 M=''），T 照抄 handover: 一行的 tab
   [ -e "$D/$K.profile" ] || { echo "先以 Write 工具寫 $K.profile（fetch 印 (none read) 就留空檔）" >&2; exit 6; }
   P=$(cat "$D/$K.profile"); PF=(); [ -z "$P" ] || PF=(--profile "$P")
-  printf '%s\n' "$W" > "$D/$K.w"; printf '%s\n' "$M" > "$D/$K.mark"; rm -f "$D/$K.clicked" "$D/$K.handover" "$D/$K.href" "$D/$K.clickhref" "$D/$K.pending"
+  printf '%s\n' "$W" > "$D/$K.w"; printf '%s\n' "$M" > "$D/$K.mark"; rm -f "${D:?}/${K:?}.clicked" "${D:?}/${K:?}.handover" "${D:?}/${K:?}.href" "${D:?}/${K:?}.clickhref" "${D:?}/${K:?}.pending"
   perl -e 'alarm shift; exec @ARGV' 20 safari-browser documents --json "${PF[@]}" > "$D/$K.raw.json"; rc=$?
-  [ "$rc" -eq 0 ] || { rm -f "$D/$K.raw.json"; echo "documents rc=$rc（142＝20 秒內沒有回答）" >&2; exit 5; }
-  jq '[.[].window_id] | unique' "$D/$K.raw.json" > "$D/$K.wins" && jq --argjson w "$W" '[.[] | select(.window_id == $w)] | sort_by(.tab_in_window)' "$D/$K.raw.json" > "$D/$K.docs.json"; rc=$?; rm -f "$D/$K.raw.json"
+  [ "$rc" -eq 0 ] || { rm -f "${D:?}/${K:?}.raw.json"; echo "documents rc=$rc（142＝20 秒內沒有回答）" >&2; exit 5; }
+  jq '[.[].window_id] | unique' "$D/$K.raw.json" > "$D/$K.wins" && jq --argjson w "$W" '[.[] | select(.window_id == $w)] | sort_by(.tab_in_window)' "$D/$K.raw.json" > "$D/$K.docs.json"; rc=$?; rm -f "${D:?}/${K:?}.raw.json"
   [ "$rc" -eq 0 ] || { echo "documents 的輸出讀不懂" >&2; exit 5; }
   jq -e '[.[].tab_in_window] == [range(1; length + 1)]' "$D/$K.docs.json" > /dev/null || { echo "分頁清單不可信：同一個位置兩列，或位置不連續" >&2; exit 7; }
   jq -r --arg m "$M" --argjson t "$T" '
@@ -199,8 +199,8 @@ akashic fulltext fetch --window <N> [--expect-profile "<使用者自己的 profi
   case "$W" in ''|*[!0-9]*) W='' ;; esac
   [ -n "$W" ] && [ -e "$D/$K.mark" ] && [ -e "$D/$K.url" ] || { echo "基準檔不在或讀不懂" >&2; exit 6; }
   perl -e 'alarm shift; exec @ARGV' 20 safari-browser documents --json "${PF[@]}" > "$D/$K.raw.json"; rc=$?
-  [ "$rc" -eq 0 ] || { rm -f "$D/$K.raw.json"; echo "documents rc=$rc（142＝20 秒內沒有回答）" >&2; exit 5; }
-  jq '[.[].window_id] | unique' "$D/$K.raw.json" > "$D/$K.wins" && jq --argjson w "$W" '[.[] | select(.window_id == $w)] | sort_by(.tab_in_window)' "$D/$K.raw.json" > "$D/$K.docs.json"; rc=$?; rm -f "$D/$K.raw.json"
+  [ "$rc" -eq 0 ] || { rm -f "${D:?}/${K:?}.raw.json"; echo "documents rc=$rc（142＝20 秒內沒有回答）" >&2; exit 5; }
+  jq '[.[].window_id] | unique' "$D/$K.raw.json" > "$D/$K.wins" && jq --argjson w "$W" '[.[] | select(.window_id == $w)] | sort_by(.tab_in_window)' "$D/$K.raw.json" > "$D/$K.docs.json"; rc=$?; rm -f "${D:?}/${K:?}.raw.json"
   [ "$rc" -eq 0 ] || { echo "documents 的輸出讀不懂" >&2; exit 5; }
   jq -e '[.[].tab_in_window] == [range(1; length + 1)]' "$D/$K.docs.json" > /dev/null || { echo "分頁清單不可信：同一個位置兩列，或位置不連續" >&2; exit 7; }
   t=$(jq -r --rawfile m "$D/$K.mark" --rawfile u "$D/$K.url" '
@@ -282,7 +282,7 @@ akashic fulltext fetch --window <N> [--expect-profile "<使用者自己的 profi
    ```bash
    # 〈按〉：接在鎖分頁那一段後面（取代它最後一行），後面緊接〈落點〉那一段
    jq -e --argjson t "$t" '.[] | select(.tab_in_window == $t) | (.blocking_dialog.state // "unknown") == "clear"' "$D/$K.docs.json" > /dev/null || { echo "按之前對話框的狀態不是 clear：不按" >&2; exit 12; }
-   cp "$D/$K.docs.json" "$D/$K.before.json"; cp "$D/$K.wins" "$D/$K.wins.before"; touch "$D/$K.clicked"; rm -f "$D/$K.pending"
+   cp "$D/$K.docs.json" "$D/$K.before.json"; cp "$D/$K.wins" "$D/$K.wins.before"; touch "$D/$K.clicked"; rm -f "${D:?}/${K:?}.pending"
    mv -f "$D/$K.href" "$D/$K.clickhref" 2> /dev/null || : > "$D/$K.clickhref"   # 這一下用掉第 1 步讀的 href；沒有讀到就是空的
    perl -e 'alarm shift; exec @ARGV' 20 safari-browser click '@<ref>' "${PF[@]}" --window-id "$W" --tab-in-window "$t" > "$D/$K.click.out" 2>&1; echo "click rc=$?（142＝20 秒內沒有回來）"; head -1 "$D/$K.click.out" | cut -c1-200
    LOOK=click
@@ -305,8 +305,8 @@ for try in 1 2; do
   perl -e 'alarm shift; exec @ARGV' 20 safari-browser documents --json "${PF[@]}" > "$D/$K.raw.json"; rc=$?
   [ "$rc" -ne 0 ] && [ "$try" = 1 ] && [ "${LOOK:-}" = click ] || break   # 按了之後的第一次讀取失敗就再讀一次（M7）
 done
-[ "$rc" -eq 0 ] || { rm -f "$D/$K.raw.json"; echo "documents rc=$rc（142＝20 秒內沒有回答）" >&2; exit 5; }
-jq '[.[].window_id] | unique' "$D/$K.raw.json" > "$D/$K.wins.after" && jq --argjson w "$W" '[.[] | select(.window_id == $w)] | sort_by(.tab_in_window)' "$D/$K.raw.json" > "$D/$K.after.json"; rc=$?; rm -f "$D/$K.raw.json"
+[ "$rc" -eq 0 ] || { rm -f "${D:?}/${K:?}.raw.json"; echo "documents rc=$rc（142＝20 秒內沒有回答）" >&2; exit 5; }
+jq '[.[].window_id] | unique' "$D/$K.raw.json" > "$D/$K.wins.after" && jq --argjson w "$W" '[.[] | select(.window_id == $w)] | sort_by(.tab_in_window)' "$D/$K.raw.json" > "$D/$K.after.json"; rc=$?; rm -f "${D:?}/${K:?}.raw.json"
 [ "$rc" -eq 0 ] || { echo "documents 的輸出讀不懂" >&2; exit 5; }
 jq --slurpfile b "$D/$K.before.json" --slurpfile wb "$D/$K.wins.before" --slurpfile wa "$D/$K.wins.after" --rawfile m "$D/$K.mark" --argjson p "$p" --arg look "${LOOK:-}" --arg pend "$(cat "$D/$K.pending" 2>/dev/null)" '
   def host: ((capture("^(?<s>[A-Za-z][A-Za-z0-9+.-]*):") // {s: ""}).s) as $sch | (if test("^[A-Za-z][A-Za-z0-9+.-]*://") then sub("^[A-Za-z][A-Za-z0-9+.-]*://"; "") | sub("[/?#].*$"; "") | sub("^.*@"; "") else "" end) as $h | if $h == "" then "(" + $sch + ")" else $h end;
@@ -372,7 +372,7 @@ esac
 D='<暫存目錄>'; K='<citekey>'; n=<new-tab 印的位置>   # 只有數字
 [ -s "$D/$K.after.json" ] && [ -s "$D/$K.wins.after" ] && jq -e --argjson n "$n" '[.[] | select(.tab_in_window == $n and .url != "")] | length == 1' "$D/$K.after.json" > /dev/null || { echo "基準檔不在或讀不懂" >&2; exit 6; }
 jq -r --argjson n "$n" '.[] | select(.tab_in_window == $n) | .url' "$D/$K.after.json" > "$D/$K.url"
-printf '%s\n' "$n" > "$D/$K.pos"; : > "$D/$K.mark"; rm -f "$D/$K.pending"; cp "$D/$K.after.json" "$D/$K.before.json"; cp "$D/$K.wins.after" "$D/$K.wins.before"
+printf '%s\n' "$n" > "$D/$K.pos"; : > "$D/$K.mark"; rm -f "${D:?}/${K:?}.pending"; cp "$D/$K.after.json" "$D/$K.before.json"; cp "$D/$K.wins.after" "$D/$K.wins.before"
 ```
 
 **交出去之後再接**（第 8 種的 (a)、第 6 種文章站上的 (b)、第 7 種的 (d)：使用者在那個分頁做完他那個動作之後；第 3 輪 verify 第 14 列，第 4 輪第 4、9、11 列）。這幾篇在批次當中只是記下來（`.url`、`.pos`、`.mark` 由落點或鎖分頁那一段留著），**基準到真的要交那一篇的前一刻才取**，一次一篇：
@@ -387,8 +387,8 @@ W=$(cat "$D/$K.w" 2>/dev/null); p=$(cat "$D/$K.pos" 2>/dev/null); P=$(cat "$D/$K
 case "$W" in ''|*[!0-9]*) W='' ;; esac; case "$p" in ''|*[!0-9]*) p='' ;; esac
 [ -n "$W" ] && [ -n "$p" ] && [ -s "$D/$K.held.json" ] && [ -e "$D/$K.mark" ] || { echo "基準檔不在或讀不懂" >&2; exit 6; }
 perl -e 'alarm shift; exec @ARGV' 20 safari-browser documents --json "${PF[@]}" > "$D/$K.raw.json"; rc=$?
-[ "$rc" -eq 0 ] || { rm -f "$D/$K.raw.json"; echo "documents rc=$rc（142＝20 秒內沒有回答）" >&2; exit 5; }
-jq '[.[].window_id] | unique' "$D/$K.raw.json" > "$D/$K.wins.after" && jq --argjson w "$W" '[.[] | select(.window_id == $w)] | sort_by(.tab_in_window)' "$D/$K.raw.json" > "$D/$K.after.json"; rc=$?; rm -f "$D/$K.raw.json"
+[ "$rc" -eq 0 ] || { rm -f "${D:?}/${K:?}.raw.json"; echo "documents rc=$rc（142＝20 秒內沒有回答）" >&2; exit 5; }
+jq '[.[].window_id] | unique' "$D/$K.raw.json" > "$D/$K.wins.after" && jq --argjson w "$W" '[.[] | select(.window_id == $w)] | sort_by(.tab_in_window)' "$D/$K.raw.json" > "$D/$K.after.json"; rc=$?; rm -f "${D:?}/${K:?}.raw.json"
 [ "$rc" -eq 0 ] || { echo "documents 的輸出讀不懂" >&2; exit 5; }
 jq --slurpfile b "$D/$K.held.json" --rawfile m "$D/$K.mark" --argjson p "$p" --arg site "$SITE" '
   def host: ((capture("^(?<s>[A-Za-z][A-Za-z0-9+.-]*):") // {s: ""}).s) as $sch | (if test("^[A-Za-z][A-Za-z0-9+.-]*://") then sub("^[A-Za-z][A-Za-z0-9+.-]*://"; "") | sub("[/?#].*$"; "") | sub("^.*@"; "") else "" end) as $h | if $h == "" then "(" + $sch + ")" else $h end;
@@ -409,7 +409,7 @@ case "$(jq -r '.v' "$D/$K.judge")" in
   moved) echo moved; exit 4 ;;
   other-host) echo "retake=other-host"; exit 11 ;;
   ok) jq -r '.line' "$D/$K.judge"; jq -r '.url' "$D/$K.judge" > "$D/$K.url"; jq -e '.markgone' "$D/$K.judge" > /dev/null && : > "$D/$K.mark"
-    rm -f "$D/$K.pending" "$D/$K.clickhref"; cp "$D/$K.after.json" "$D/$K.before.json"; cp "$D/$K.wins.after" "$D/$K.wins.before" ;;
+    rm -f "${D:?}/${K:?}.pending" "${D:?}/${K:?}.clickhref"; cp "$D/$K.after.json" "$D/$K.before.json"; cp "$D/$K.wins.after" "$D/$K.wins.before" ;;
   *) echo "基準檔不在或讀不懂" >&2; exit 6 ;;
 esac
 ```

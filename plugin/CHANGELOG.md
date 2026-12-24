@@ -1,5 +1,12 @@
 # Changelog
 
+## #895 — `akashic-fetch-fulltext` 的 bash 區塊裡 `rm` 的目標加上 `:?`（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
+
+**沒有改 `akashic` CLI 與契約**：改的是 SKILL 的 12 行 bash。
+
+- `SKILL.md` 第 3 步的起點、鎖分頁、〈按〉、落點、收下新分頁與再接各段：`rm -f "$D/$K.…"` 的 17 個目標改成 `"${D:?}/${K:?}.…"`。`D` 或 `K` 是空的時 shell 直接報錯、不執行 `rm`；原本的寫法會被 Claude Code 的安全檢查整個拒絕（2026-12-17 #894 的實測），區塊照原文貼上跑不了。只改 `rm` 的目標，同一行的其他 `"$D/$K.…"` 沒有動。
+- 測試 `FulltextClickProcedureTests` 多一支掃 SKILL 每一段 bash 裡的每一個 `rm`：以變數開頭的目標必須是 `${名字:?}`，一個目標都沒掃到也算失敗；規格 `fulltext-division-of-labour` 多一個 Example，鎖分頁那一個 Example 的字跟著改。
+
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 
 #822 第 3 輪 verify 的 14 列（全是 LOW），第 1 到第 13 列在 repo 裡修；第 14 列是 PR #827 的說明，不在 repo 裡。之後 #831 自己的第 1 輪 verify 又找出 13 列，第 1 到第 11 列除了第 8 列（PR #827 的說明，不在 repo 裡）也在這一節；第 2 輪 verify 的 16 列，第 1 到第 15 列除了第 14 列（GitHub 上的紀錄，不在 repo 裡）也在這一節，第 16 列不採用。**沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**：改的是 Markdown、兩個 `plugin.json` 的版號與 `.githooks/plugin-shell-versions.txt` 的兩列。（這一節原本只列了 #831 第 1 到第 13 列的一部分，有幾處漏列、`publishers.md` 的兩處放錯了那一天的一節；2026-11-22 依 #831 第 1 輪第 9 列重寫。）

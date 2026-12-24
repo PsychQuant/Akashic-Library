@@ -414,7 +414,13 @@ The state of a deferred (a), (b) or (d) article SHALL be taken right before its 
 
 - **GIVEN** the section headed `### 3. 在使用者的 Safari 裡走到 PDF`
 - **WHEN** it is searched
-- **THEN** it SHALL contain `own-tab:`, `endswith("#" + $mk)`, `--rawfile u`, `exit 4`, `alarm shift`, `rm -f "$D/$K.raw.json"`, `"${PF[@]}"`, `$K.profile` and `"$D/$K.w"`
+- **THEN** it SHALL contain `own-tab:`, `endswith("#" + $mk)`, `--rawfile u`, `exit 4`, `alarm shift`, `rm -f "${D:?}/${K:?}.raw.json"`, `"${PF[@]}"`, `$K.profile` and `"$D/$K.w"`
+
+##### Example: rm targets in the bash blocks guard their variables
+
+- **GIVEN** every bash block of the SKILL
+- **WHEN** the arguments of each `rm` are read
+- **THEN** every target that starts with a variable SHALL start with `${NAME:?}`, so that an empty `D` or `K` stops the shell instead of expanding to a path under `/`, and at least one `rm` target SHALL be found
 
 ##### Example: The lock follows an adopted tab
 

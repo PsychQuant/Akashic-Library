@@ -319,7 +319,51 @@ final class FulltextClickProcedureTests: XCTestCase {
 
     // spec-example: fulltext-division-of-labour / The lock block finds the tab by mark or full URL in fetch's window
     func testTheLockBlockFindsTheTabByMarkOrFullURL() throws {
-        assertContains(try section("### 3. 在使用者的 Safari 裡走到 PDF"), ["own-tab:", "endswith(\"#\" + $mk)", "--rawfile u", "exit 4", "alarm shift", "rm -f \"$D/$K.raw.json\"", "\"${PF[@]}\"", "$K.profile", "\"$D/$K.w\""], "第 3 步")
+        assertContains(try section("### 3. 在使用者的 Safari 裡走到 PDF"), ["own-tab:", "endswith(\"#\" + $mk)", "--rawfile u", "exit 4", "alarm shift", "rm -f \"${D:?}/${K:?}.raw.json\"", "\"${PF[@]}\"", "$K.profile", "\"$D/$K.w\""], "第 3 步")
+    }
+
+    // spec-example: fulltext-division-of-labour / rm targets in the bash blocks guard their variables
+    /// #895：SKILL 的 bash 區塊照原文貼上就要能跑。`rm` 的目標以未加 `:?` 的變數開頭時，變數是空的就展開成根目錄底下的路徑，
+    /// Claude Code 的安全檢查會拒絕整個命令（2026-12-17 #894 的實測）。這裡掃每一段 bash 裡的每一個 `rm`：以變數開頭的目標
+    /// 必須是 `${名字:?}`。一個 `rm` 都沒掃到也算失敗，否則區塊的寫法一變，這支測試就什麼都沒看而照樣綠。
+    /// 命令名也認 `/bin/rm`、`/usr/bin/rm`；`command rm` 的 `rm` 前面是空白，同一個式子就認得。
+    func testRmTargetsInBashBlocksGuardTheirVariables() throws {
+        let blocks = try skill().components(separatedBy: "```bash\n").dropFirst().map { $0.components(separatedBy: "```").first ?? "" }
+        XCTAssertFalse(blocks.isEmpty, "SKILL 找不到任何 bash 區塊")
+        let rm = try NSRegularExpression(pattern: #"(?:^|[ \t;&|{(])(?:(?:/usr)?/bin/)?rm(?=[ \t])"#, options: [.anchorsMatchLines])
+        let guarded = try NSRegularExpression(pattern: #"^"?\$\{[A-Za-z_][A-Za-z0-9_]*:\?\}"#)
+        var targets = 0
+        for block in blocks {
+            let ns = block as NSString
+            for m in rm.matches(in: block, range: NSRange(location: 0, length: ns.length)) {
+                for target in Self.rmArguments(ns.substring(from: m.range.location + m.range.length)) where !target.hasPrefix("-") {
+                    targets += 1
+                    guard target.hasPrefix("$") || target.hasPrefix("\"$") else { continue }
+                    XCTAssertNotNil(guarded.firstMatch(in: target, range: NSRange(location: 0, length: (target as NSString).length)),
+                                    "rm 的目標 \(target) 以未加 :? 的變數開頭（變數是空的時展開成根目錄底下的路徑）：改成 \"${名字:?}/…\"")
+                }
+            }
+        }
+        XCTAssertGreaterThan(targets, 0, "SKILL 的 bash 區塊裡一個 rm 的目標都沒掃到")
+    }
+
+    /// `rm` 後面到這個命令結束為止的引數：引號與 `${…}` 之外的 `;`、`&`、`|`、`)`、`}` 或換行結束命令，引數以空白分開。
+    private static func rmArguments(_ rest: String) -> [String] {
+        var args: [String] = [], current = "", quoted = false, braces = 0
+        var previous: Character = " "
+        for c in rest {
+            if !quoted, braces == 0, c == "\n" || ";&|)}".contains(c) { break }
+            if c == "\"" { quoted.toggle() }
+            if c == "{", previous == "$" { braces += 1 } else if c == "}", braces > 0 { braces -= 1 }
+            if !quoted, braces == 0, c == " " || c == "\t" {
+                if !current.isEmpty { args.append(current); current = "" }
+            } else {
+                current.append(c)
+            }
+            previous = c
+        }
+        if !current.isEmpty { args.append(current) }
+        return args
     }
 
     // spec-example: fulltext-division-of-labour / After a click the tab is judged like fetch's position tracking

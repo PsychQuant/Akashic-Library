@@ -84,7 +84,7 @@ func printShown(_ s: String) { print(s) }
 ///   · 還直接寫 `FileHandle` 的五處各自先逸出：`Verdict.exitCode` 的兩處（stdout、stderr，`shownFromTree`）、`ProtectedRatchet`、
 ///     `RuleCoverage`（stderr）、`ZeroInstanceRowsAudit`（stdout）（`shownLines`）。新的呼叫點用上面兩個出口。
 ///
-/// 冪等：逸出之後只多了可印的 ASCII，所以已經逸出過的字串再經過一次不變。負對照：`output-escape-mutations`（上面六支各一格）。
+/// 冪等：逸出之後只多了可印的 ASCII，所以已經逸出過的字串再經過一次不變。驗它的：`output-escape-mutations`（上面六支各一格；只驗輸出，以 `declareOutputCheck` 宣告，不算那六支的負控）。
 func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {
     Swift.print(shownLines(items.map { "\($0)" }.joined(separator: separator)), terminator: terminator)
 }

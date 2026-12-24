@@ -34,6 +34,9 @@
 //     它的是**輸出如預期**（`expect=output`、stdout 逐字相符）；（4）執行的是**這一支 binary**。
 //     預期成不成立（`met`）由 `runGuardProcess` 自己比對，harness 只說它預期什麼。
 //   · harness 自己沒有負控、但它**確實**替別的守衛作證（出現在對應表的右邊）→「它自己就是負控」，印 ℹ、不計入缺口。
+//   · **只驗輸出的宣告**（`declareOutputCheck`，紀錄裡 `declare` 帶 `kind: output-only`，#767 verify 第 1 項）：那支 harness 讓守衛如預期變紅，
+//     驗的卻是印出的字（例如逸出），不是守衛抓不抓得到問題。它**不**替那幾支守衛算負控（它們要有各自的 harness），
+//     只讓它自己免於「負控的負控」，同樣印 ℹ；宣告了卻沒有一次讓那支守衛如預期變紅，同樣是空的宣告。
 //
 // **也算缺口的紀錄形狀**：
 //   · 宣告了、跑完了，卻沒有一次讓那支守衛如預期變紅——宣告是空的；
@@ -100,6 +103,9 @@ private func parseRunLogLine(_ raw: String, line n: Int) -> Result<RunLogLine, R
     case "declare":
         guard let list = obj["for"] as? [String], !list.isEmpty, list.allSatisfy(isGuardName) else {
             return bad("的 declare 沒有守衛名的清單（for）")
+        }
+        if let kind = obj["kind"], kind as? String != runLogOutputOnlyKind {
+            return bad("的 declare 的 kind 不是 \(runLogOutputOnlyKind)（只有這一個值；不寫就是負控的宣告）")
         }
     case "invoke":
         guard let target = obj["target"] as? String, isGuardName(target),
@@ -218,23 +224,28 @@ func migratedGuardControl(argv: [String]) -> Int32 {
     var coverers: [String: [String: (red: Int, output: Int)]] = [:]
     var attempts: [String: [String]] = [:]
     var harnessRuns = 0
+    /// 以 `declareOutputCheck` 宣告、這次確實讓宣告的守衛如預期變紅過的 harness：它們自己不必再有負控，但不替那些守衛算負控
+    var outputCheckers = Set<String>()
     for r in runOrder where r != GuardRunLog.runID {
         let ls = byRun[r]!
         let h = ls[0].who
         let invokes = ls.filter { $0.event == "invoke" }
         var declared = Set<String>()
+        // `declareOutputCheck` 宣告的（kind=output-only）：只驗輸出，不算負控（#767 verify 第 1 項）
+        var outputOnly = Set<String>()
         if h.hasSuffix("-mutations") {
             let g = String(h.dropLast("-mutations".count))
             if ran.contains(g) { declared.insert(g) }
         }
         for d in ls where d.event == "declare" {
+            let isOutputOnly = d.fields["kind"] as? String == runLogOutputOnlyKind
             for g in d.fields["for"] as! [String] {
                 if g == h { problem("`\(h)` 宣告它是自己的負控——負控的負控要另一支 harness"); continue }
                 if !ran.contains(g) {
                     problem("`\(h)` 宣告它是 `\(g)` 的負控，但 `\(g)` 這次沒有跑——拼錯，或那支守衛已退場（宣告跟著拿掉）")
                     continue
                 }
-                declared.insert(g)
+                if isOutputOnly { outputOnly.insert(g) } else { declared.insert(g) }
             }
         }
         // **每一個**被 runner 啟動的行程都要以 rc=0 結束，不只 harness（#707 R3 verify，codex）：先前這一段在下一行 `continue` 之後才查
@@ -243,7 +254,7 @@ func migratedGuardControl(argv: [String]) -> Int32 {
         // 本支自己（`GuardRunLog.runID`）不在這個迴圈裡：它還在跑、沒有 end。
         let endRC = ls.first(where: { $0.event == "end" })?.fields["rc"] as? Int
         let completed = endRC == 0
-        let isHarness = !(invokes.isEmpty && declared.isEmpty)
+        let isHarness = !(invokes.isEmpty && declared.isEmpty && outputOnly.isEmpty)
         if !completed && !isHarness {
             let why = endRC.map { "以 rc=\($0) 結束" } ?? "沒有結束紀錄（沒經過 `finishGuard` 就結束，或中途被殺）"
             problem("`\(h)` \(why)——run-guards.sh 是 `set -e`：被它啟動的守衛沒有以 rc=0 結束，表示它的失敗被遮掉了"
@@ -259,6 +270,7 @@ func migratedGuardControl(argv: [String]) -> Int32 {
         }
         var unmet: [String] = []
         var detected = Set<String>()
+        var outputChecked = Set<String>()
         for inv in invokes {
             let target = inv.fields["target"] as! String
             let exe = inv.fields["exe"] as! String
@@ -275,6 +287,11 @@ func migratedGuardControl(argv: [String]) -> Int32 {
             let how = expect == "red" ? "變紅" : "輸出如預期"
             if !completed {
                 attempts[target, default: []].append("`\(h)` 讓它\(how)過，但那支 harness 沒有以 rc=0 跑完")
+                continue
+            }
+            if !declared.contains(target), outputOnly.contains(target) {
+                attempts[target, default: []].append("`\(h)` 讓它\(how)過，但 `\(h)` 對它的宣告是只驗輸出（kind=output-only），不算負控")
+                outputChecked.insert(target)
                 continue
             }
             if !declared.contains(target) {
@@ -294,13 +311,17 @@ func migratedGuardControl(argv: [String]) -> Int32 {
             for g in declared.sorted() where !detected.contains(g) {
                 problem("`\(h)` 宣告它是 `\(g)` 的負控，但這次執行裡它沒有一次讓 `\(g)` 如預期變紅（或輸出如預期）——宣告是空的")
             }
+            for g in outputOnly.subtracting(declared).sorted() where !outputChecked.contains(g) {
+                problem("`\(h)` 宣告它只驗 `\(g)` 的輸出，但這次執行裡它沒有一次讓 `\(g)` 如預期變紅（或輸出如預期）——宣告是空的")
+            }
+            if !outputChecked.isEmpty { outputCheckers.insert(h) }
         }
     }
 
     // **harness 自己就是負控——要求「負控的負控」會無限遞歸。** 但**不靜默豁免**：`oracle-precondition-control`
     // 的存在正是「harness 也可能需要 meta 檢查」的實例。豁免只給這次**確實**替別的守衛作證的 harness（出現在
     // 對應表右邊的）——一支從沒讓任何守衛紅過的程式，不論它的原始碼長什麼樣，都不是負控（#689 的第 4 種形狀）。
-    let credited = Set(coverers.values.flatMap { $0.keys })
+    let credited = Set(coverers.values.flatMap { $0.keys }).union(outputCheckers)
     let uncovered = ran.filter { coverers[$0] == nil }
     let selfControl = uncovered.filter { credited.contains($0) }.sorted()
     let missing = uncovered.filter { !credited.contains($0) }.sorted()
@@ -315,9 +336,13 @@ func migratedGuardControl(argv: [String]) -> Int32 {
         }
         print("  · `\(g)` ← \(who.joined(separator: "、"))")
     }
+    let negativeCredited = Set(coverers.values.flatMap { $0.keys })
     for s in selfControl {
-        print("  ℹ `akashic-guards \(s)` 沒有負控，但它**自己就是**負控（這次確實讓別的守衛如預期變紅過）"
-            + "——不計入缺口。要不要替它寫 meta-harness 是人的裁決（`oracle-precondition-control` 就是那樣的一個實例）")
+        print(negativeCredited.contains(s)
+            ? "  ℹ `akashic-guards \(s)` 沒有負控，但它**自己就是**負控（這次確實讓別的守衛如預期變紅過）"
+                + "——不計入缺口。要不要替它寫 meta-harness 是人的裁決（`oracle-precondition-control` 就是那樣的一個實例）"
+            : "  ℹ `akashic-guards \(s)` 沒有負控，它是只驗輸出的 harness（`declareOutputCheck`：這次確實讓宣告的守衛如預期變紅過，"
+                + "但不算它們的負控）——不計入缺口")
     }
     for s in missing {
         print("  ✗ `akashic-guards \(s)` 這次執行跑了，但沒有任何 harness 在執行時宣告它、以 rc=0 跑完、"

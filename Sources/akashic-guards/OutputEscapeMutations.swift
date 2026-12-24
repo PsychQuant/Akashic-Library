@@ -2,8 +2,9 @@
 //
 // **為什麼有這支**：#613 b47 把六支守衛接到 `shownFromTree`，b48 verify 用真 binary 重現了沒涵蓋的路徑：`workflow-run-scripts` 的 workflow 檔名與
 // `run:` 裡的腳本路徑、`measured-numbers-audit` 的規則檔路徑與它引的那一行、`network-confinement` 讀不到檔的那條分支、`decision-matrix-drift` 的表列、
-// `parity-table-drift` 的表外名字、`backlink-field-ratchet` 的宣告型別，都把 ESC／BEL 原樣印到終端機與 agent 讀到的輸出裡。#767 把出口收成兩個
-// （`main.swift` 的 `print` 與 `writeStderrShown`），這支在副本裡對上面六支各種一個敵意的名字或內容，證明它們印出來的是逸出過的字。
+// `parity-table-drift` 的表外名字、`backlink-field-ratchet` 的宣告型別，都把 ESC／BEL 原樣印到終端機與 agent 讀到的輸出裡。#767 起 `main.swift` 的 `print` 與
+// `writeStderrShown` 是預設的兩個出口（都經逸出），另外五處直接寫 `FileHandle` 的各自先逸出（清單在 `main.swift` 那兩個函式的說明裡）。
+// 這支在副本裡對上面六支各種一個敵意的名字或內容，證明它們印出來的是逸出過的字。
 //
 // **每一格三個條件**：rc≠0（種下的東西讓守衛紅，紅才會印出它）、輸出含逸出過的標記（`\u{001B}`：守衛確實印了那一段，而且經過逸出）、
 // 輸出不含原樣的 ESC 與 BEL。第二個條件擋的是「沒印出那一段，所以也沒有 ESC」這種空的綠。
@@ -12,7 +13,10 @@
 // 改的既有檔都是受保護檔（`CLAUDE.md`、`Sources/AkashicCore/Models.swift`、`Sources/akashic/CreateEntryCommand.swift`）：被改名或內容變了時
 // 這一格套不上、記為無效而紅，不會安靜地少一格。
 //
-// 本 harness 在執行時宣告自己是這六支的負控（`declareNegativeControl`）；它們各自原有的 harness 照舊。
+// **本 harness 不是這六支的負控**（#767 verify 第 1 項）：每支只有一格，驗的是印出的字有沒有逸出，不是守衛抓不抓得到問題。它在執行時以
+// `declareOutputCheck` 宣告（紀錄裡 `kind: output-only`），`migrated-guard-control` 不把它算成它們的負控。它們的負控是各自原有的 harness：
+// `workflow-run-scripts`、`measured-numbers-audit`、`parity-table-drift`、`backlink-field-ratchet` 在 `audit-guards-mutations`，
+// `network-confinement` 在 `network-confinement-mutations`，`decision-matrix-drift` 在 `decision-matrix-mutations`。那些被拿掉時照樣報缺負控。
 
 import Foundation
 
@@ -26,7 +30,7 @@ private struct EscapeCell {
 func outputEscapeMutations() -> Int32 {
     let guards = ["workflow-run-scripts", "measured-numbers-audit", "network-confinement", "decision-matrix-drift",
                   "parity-table-drift", "backlink-field-ratchet"]
-    declareNegativeControl(for: guards)
+    declareOutputCheck(for: guards)
     let fm = FileManager.default
     let BIN = "\(repoRoot)/.build/debug/akashic-guards"
     guard fm.isExecutableFile(atPath: BIN) else {

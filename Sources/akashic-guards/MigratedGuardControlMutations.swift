@@ -11,6 +11,7 @@
 //      binary 不寫紀錄時，runner 文字裡那一行必須被報出來。
 //   3. **改壞的紀錄**：從健康那一格的紀錄出發，逐格改一處（刪 `end`、刪 `declare`、改 rc、改 `met`、換 binary、
 //      加一行不是 JSON 的……），讀者必須紅並說出是哪一處。紀錄讀不到、是空的、不是這一次的，也各一格。
+//      只驗輸出的宣告（`kind: output-only`，#767 verify 第 1 項）與認不得的 `kind` 也各一格。
 //      **一般守衛的 `end` 也各一格**（#707 R3：rc=1 被 `|| true` 遮掉、留下 start 卻沒有 end）——先前只有 harness 的 `end` 有格子，
 //      而讀者只查 harness，所以那兩種掏空沒有人看得見；另有一個真的迷你 runner（`g1`）：一般守衛讀不到指定的檔、回 rc=1、被 `|| true` 遮掉。
 //   4. **記錄端**（一格）：寫紀錄的共用函式 `runGuardProcess` 不能把沒跑起來的子行程記成「如預期變紅」
@@ -395,6 +396,15 @@ func migratedGuardControlMutations() -> Int32 {
         .init(desc: "紀錄：harness 沒有宣告那支守衛（順帶跑不算）",
               mutate: { ls in ls.filter { !(isDMM($0) && $0["event"] as? String == "declare") } }, raw: nil,
               expect: ["沒有宣告它——順帶跑不算", dmmDrift]),
+        // #767 verify 第 1 項：只驗輸出的宣告（`declareOutputCheck`）不替那支守衛算負控
+        .init(desc: "紀錄：harness 的宣告是只驗輸出（kind=output-only），不算負控",
+              mutate: { ls in ls.map { o in
+                  var o = o; if isDMM(o) && o["event"] as? String == "declare" { o["kind"] = runLogOutputOnlyKind }; return o } },
+              raw: nil, expect: ["對它的宣告是只驗輸出", dmmDrift]),
+        .init(desc: "紀錄：declare 的 kind 是認不得的值",
+              mutate: { ls in ls.map { o in
+                  var o = o; if isDMM(o) && o["event"] as? String == "declare" { o["kind"] = "negative" }; return o } },
+              raw: nil, expect: ["的 declare 的 kind 不是 output-only"]),
         .init(desc: "紀錄：一次預期紅、實際綠，harness 仍以 rc=0 跑完（它沒有比對結果）",
               mutate: { ls in
                   guard let i = ls.firstIndex(where: { isDMM($0) && $0["event"] as? String == "invoke"

@@ -366,6 +366,22 @@ The skill SHALL NOT show a command that writes a value chosen by a page (a tab U
 | `--rawfile u` | present |
 
 ---
+### Requirement: Variables in rm targets of the skill's bash blocks SHALL stop the shell when empty
+
+Every variable in a target of `rm` in the skill's bash blocks SHALL be written `${NAME:?}`, so that the shell stops before `rm` runs when any of them is empty, and a block pasted as written is not refused for a target that an empty variable would turn into a path under `/`. This SHALL hold for an `rm` whose targets follow a backslash line continuation and for an `rm` inside a quoted string, such as `trap 'rm …' EXIT`.
+
+#### Scenario: An empty variable in an rm target stops the shell
+
+- **WHEN** a bash block of the skill removes a file with `rm`
+- **THEN** every variable in each target SHALL be written `${NAME:?}`
+
+##### Example: rm targets in the bash blocks guard their variables
+
+- **GIVEN** every bash block of the SKILL, with backslash line continuations joined
+- **WHEN** the arguments of each `rm`, including an `rm` inside a quoted string, are read
+- **THEN** every variable in a target SHALL be written `${NAME:?}`, so that an empty `D` or an empty `K` stops the shell before `rm` runs (an empty `D` would expand the target to a path under `/`), and at least one `rm` target SHALL be found
+
+---
 ### Requirement: Deferred hand-overs SHALL be done one at a time
 
 The skill SHALL say that the articles deferred to the end of the batch are handed to the person one at a time, and that before each hand-over of a save panel or download prompt the model touches a fresh marker file and takes only a file newer than that marker. The skill SHALL say that the request to leave fetch's window alone runs until the last handed-over article has been taken back and is repeated when the hand-over phase starts, that the person does his one action only in the tab handed to him, that the state of an (a), (b) or (d) article is taken right before its own hand-over, and that the articles deferred because of their site run only after every hand-over has been taken back.
@@ -415,12 +431,6 @@ The state of a deferred (a), (b) or (d) article SHALL be taken right before its 
 - **GIVEN** the section headed `### 3. 在使用者的 Safari 裡走到 PDF`
 - **WHEN** it is searched
 - **THEN** it SHALL contain `own-tab:`, `endswith("#" + $mk)`, `--rawfile u`, `exit 4`, `alarm shift`, `rm -f "${D:?}/${K:?}.raw.json"`, `"${PF[@]}"`, `$K.profile` and `"$D/$K.w"`
-
-##### Example: rm targets in the bash blocks guard their variables
-
-- **GIVEN** every bash block of the SKILL
-- **WHEN** the arguments of each `rm` are read
-- **THEN** every target that starts with a variable SHALL start with `${NAME:?}`, so that an empty `D` or `K` stops the shell instead of expanding to a path under `/`, and at least one `rm` target SHALL be found
 
 ##### Example: The lock follows an adopted tab
 

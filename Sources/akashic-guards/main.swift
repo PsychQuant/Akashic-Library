@@ -71,8 +71,28 @@ func shownLines(_ s: String) -> String {
 }
 
 /// `print` 經 `shownLines`：印出樹裡的名字的守衛用它（b47，b46 LOW 12 的同判斷掃描：`rule-coverage`、`protected-ratchet`、`rule-prose-guards`、
-/// `trigger-coverage`）。
-func printShown(_ s: String) { print(shownLines(s)) }
+/// `trigger-coverage`）。#767 起下面的 `print` 本身就經過逸出，這個名字留著是因為呼叫點多、意思相同。
+func printShown(_ s: String) { print(s) }
+
+/// **守衛印出的每一條路都經過逸出；`print` 與 `writeStderrShown` 是預設的兩個出口，都經 `shownLines`**（#767 A，#613 b48 verify 的 LOW：b47 只把六支守衛接到 `shownFromTree`，`workflow-run-scripts` 的
+/// workflow 檔名與 `run:` 裡的腳本路徑、`measured-numbers-audit` 的規則檔路徑與它引的那一行、`network-confinement` 讀不到檔的那條分支、
+/// `decision-matrix-drift` 的表列、`parity-table-drift` 的表裡的名字、`backlink-field-ratchet` 的宣告型別仍原樣印出 ESC／BEL）。
+///
+///   · stdout：本模組的 `print` 遮住 `Swift.print`。這個 target 裡每一處 `print(…)` 都解析到這一個，新守衛不必記得接逸出。
+///     `print(…, to: &stream)` 不經過它（模組裡沒有這種呼叫點）；要原樣印的（`__shlex-probe` 以 U+001F 分欄）明寫 `Swift.print`。
+///   · stderr：`writeStderrShown`。#767 把未逸出、直接寫 `FileHandle.standardError` 的呼叫點換成它。
+///   · 還直接寫 `FileHandle` 的五處各自先逸出：`Verdict.exitCode` 的兩處（stdout、stderr，`shownFromTree`）、`ProtectedRatchet`、
+///     `RuleCoverage`（stderr）、`ZeroInstanceRowsAudit`（stdout）（`shownLines`）。新的呼叫點用上面兩個出口。
+///
+/// 冪等：逸出之後只多了可印的 ASCII，所以已經逸出過的字串再經過一次不變。負對照：`output-escape-mutations`（上面六支各一格）。
+func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {
+    Swift.print(shownLines(items.map { "\($0)" }.joined(separator: separator)), terminator: terminator)
+}
+
+/// stderr 的出口（見上）。
+func writeStderrShown(_ s: String) {
+    FileHandle.standardError.write(Data(shownLines(s).utf8))
+}
 
 /// repo 根目錄。**由 cwd 決定**——`run-guards.sh` 保證在根目錄執行，
 /// 而寫死路徑會讓守衛在 worktree（#433 的 oracle 比對要用）裡指到錯的地方。
@@ -121,7 +141,7 @@ func swiftSources() -> [String] {
 
 let args = CommandLine.arguments
 guard args.count >= 2 else {
-    FileHandle.standardError.write(Data("用法：akashic-guards <守衛名>\n".utf8))
+    writeStderrShown("用法：akashic-guards <守衛名>\n")
     exit(64)
 }
 
@@ -136,8 +156,8 @@ case "zero-instance-rows-audit":
 case "__shlex-probe":   // 內部：tokenizer 對照用，不在 run-guards 裡
     while let line = readLine(strippingNewline: true) {
         if line.isEmpty { continue }
-        if let t = try? shellLex(line) { print(t.joined(separator: "\u{1F}")) }
-        else { print("<ValueError>") }
+        if let t = try? shellLex(line) { Swift.print(t.joined(separator: "\u{1F}")) }   // 原樣：U+001F 是分欄，不逸出
+        else { Swift.print("<ValueError>") }
     }
     finishGuard(0)
 case "protected-ratchet":
@@ -184,6 +204,8 @@ case "network-confinement":   // #664：網路與 keychain API 只准出現在 S
     finishGuard(networkConfinement())
 case "network-confinement-mutations":   // #664：九個字樣各注入一次，守衛會紅嗎
     finishGuard(networkConfinementMutations())
+case "output-escape-mutations":   // #767 A：六支守衛印出取自樹的字時，ESC／BEL 經過逸出嗎
+    finishGuard(outputEscapeMutations())
 case "audit-guards-mutations":
     finishGuard(auditGuardsMutations())
 case "oracle-precondition-control":
@@ -201,6 +223,6 @@ case "decision-matrix-drift":
 default:
     // **不預設通過**：未知名字回非零。一個打錯的守衛名若靜默回 0，
     // `run-guards.sh` 會照樣往下跑而那一格等於不存在。
-    FileHandle.standardError.write(Data("✗ 未知的守衛：\(args[1])\n".utf8))
+    writeStderrShown("✗ 未知的守衛：\(args[1])\n")
     exit(64)
 }

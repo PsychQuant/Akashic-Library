@@ -12,7 +12,7 @@
 //
 // **`plugin-roots` 的負控主要是輸出比對**（#707）：它是列舉命令，平常只回 0。它的格子是「在一棵放了沒有
 // manifest 的雜目錄的副本上，輸出剛好是該有的那份」——預期寫成 `.exactOutput`，由 `runGuardProcess` 比對。b47（#613，b46 LOW 12）起它對名字含
-// 空白或控制字元的根 rc=1，那一格是變紅（下面 `cases` 的第一格）。
+// 空白或控制字元的根 rc=1，那一格是變紅（下面 `cases` 裡控制序列那一格）；#767 起名字含空白或 `*`、`?`、`[` 的根也是，各一格（`unreadableRoots`）。
 //
 // **每一格都有對照組**：同一棵 copy、只做前置（`setup`）不做突變時，守衛必須是綠的——
 // 否則紅的原因分不出是突變還是前置本身（`oracle-precondition-control` 的同一個紀律）。
@@ -123,7 +123,19 @@ func pluginRootsMutations() -> Int32 {
     // （`run-guards.sh` 以空白分開它的輸出，逸出之後也不是原來的目錄）
     let hostileRoot = "plugins/" + "\u{1B}]0;PWNED\u{07}\u{1B}[31mx"
     let plantHostileRoot: (String) -> Bool = { write($0, hostileRoot + "/.claude-plugin/plugin" + ".json", "{\"name\": \"x\", \"version\": \"0.1.0\"}\n") }
-    let cases: [PluginRootMutation] = [
+    // #767 B：名字含空白或 `*`、`?`、`[` 的根，`run-guards.sh` 的 `for root in $plugin_roots` 讀不回來（空白切開、路徑樣式展開成別的目錄）。
+    // b47 的兩格只用 ESC／BEL，拒絕條件裡「含空白」那一半先前沒有負控；`*?[` 是 #767 才加進拒絕條件的
+    func plantRoot(_ name: String) -> (String) -> Bool {
+        { write($0, "plugins/" + name + "/.claude-plugin/plugin" + ".json", "{\"name\": \"x\", \"version\": \"0.1.0\"}\n") }
+    }
+    let unreadableRoots: [PluginRootMutation] = ["a b", "a[bc]", "a*", "a?c"].map { name in
+        .init(desc: "plugin 根的名字是 `plugins/\(name)`（run-guards.sh 讀不回來；plugin-roots 不印清單、具名拒絕）",
+              guardArgv: ["plugin-roots"],
+              setup: { _ in true },
+              mutate: plantRoot(name),
+              expect: "plugins/" + name)
+    }
+    let cases: [PluginRootMutation] = unreadableRoots + [
         .init(desc: "plugin 根的名字含終端機控制序列（plugin-roots 不印清單、具名拒絕）",
               guardArgv: ["plugin-roots"],
               setup: { _ in true },

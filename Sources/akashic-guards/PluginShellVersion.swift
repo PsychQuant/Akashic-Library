@@ -32,7 +32,8 @@
 //         檔換成指向同一份內容的 symlink、連結改指別處——b45，b44 第 4 則：解開之後的檔與種類都相同），只能升版。
 //      d. 分支落後 main（main 已送出比表的最後一列新的版號）：推的不是 main 時只印一行說明、不擋（b42 第 19 則：與 plugin 無關的 push 先前也被擋）；
 //         推 main 時紅。被推送的 commit 沒有表（b41 之前分出去的分支、孤兒分支）：推的不是 main 時略過、說明（b45 只略過連 `plugin/`、`plugins/` 都
-//         沒有的，b44 第 23 則；b47 起帶著 plugin 殼的也略過，b46 LOW 2——推的不是 main 不發布任何東西）；推 main 時 rc=2。
+//         沒有的，b44 第 23 則；b47 起帶著 plugin 殼的也略過，b46 LOW 2——推的不是 main 不發布任何東西）；推 main 時 rc=2。**這個分支自己把表刪掉**
+//         也是同一個形狀：推的不是 main 時同樣略過、只印一行說明，推上 main 時才擋（rc=2）。非 main 的推送要不要對它另外提醒，待使用者決定（#767 D）。
 //
 // **印出的字**（b45，b44 第 14、15 則）：每一則訊息經 `shownFromTree`（`main.swift`，b47 起守衛共用）逸出控制字元（根名、路徑、symlink 目標取自被推送的樹）；remote 經
 // `pluginShellRemoteShown`（直接推到網址時 pre-push 的第一個參數是網址原文，可以帶帳密；b47 起 pre-push 只交 remote 的名字，見 `pluginShellIsRemoteName`）。
@@ -51,6 +52,9 @@
 //     列被改了」看不出來——印一行說明（b42 第 9、18 則）。CI 要比，得把推送之前的 main 交給它（`census-parity.yml` 目前沒有，帳務擱置中無法驗）。
 //   · 檔案模式只對已發布的版號比（表只記摘要、不記模式）；讀工作樹且 `core.fileMode` 是 false 時不比。
 //   · `plugin.json` 以 Foundation 的 `JSONSerialization`（排序鍵、`/` 逸出成 `\/`）重新序列化再算；換工具鏈改了這個預設時摘要會無故變（第 29 則）。
+//   · 撤掉或改名的根（第 2a 項）要有已發布的表可比：沒有已發布的 commit（本機沒有被推送的 remote 的 main、也沒有 `origin/main`）時，受測的表裡
+//     不是 plugin 根的列分不出發布過沒有，照舊報「不是 plugin 根」（訊息寫「沒有已發布的表可比」）。（第 2a 項那一句原本指到這裡而這裡沒有這一條，
+//     #767 D 補上。）
 //   · push 用 `--no-verify` 繞過 pre-push 時，這支只在 CI（`census-parity.yml` 對 `plugin/**`、`plugins/**` 觸發，跑 `run-guards.sh`）會跑——
 //     而 CI 的帳務目前擱置（見 CLAUDE.md）。
 //
@@ -725,7 +729,7 @@ func pluginShellVersion() -> Int32 {
             // 或 --no-verify（b47，b46 LOW 2）。推 main 時照常判：沒有表 rc=2（main 沒有表＝已發布的列全被刪了）
             print(pluginShellTreeShipsNothing(localSHA)
                 ? "ℹ 被推送的 commit 沒有版號表、也沒有 plugin/ 與 plugins/：它沒有送出 plugin 殼，略過（推的不是 main）"
-                : "ℹ 被推送的 commit 有 plugin 殼而沒有版號表（#613 b41 之前分出去的分支）：推的不是 main、不發布任何東西，略過——推上 main 之前先 rebase 到 main")
+                : "ℹ 被推送的 commit 有 plugin 殼而沒有版號表（#613 b41 之前分出去的分支，或這個分支刪掉了表）：推的不是 main、不發布任何東西，略過——推上 main 之前先 rebase 到 main（表被刪掉的，先把它放回來）")
             continue
         }
         var published: PluginShellPublished? = nil

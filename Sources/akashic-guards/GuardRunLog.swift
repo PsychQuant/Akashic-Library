@@ -149,7 +149,7 @@ enum GuardRunLog {
     }
 
     private static func fail(_ path: String, _ why: String) -> Never {
-        FileHandle.standardError.write(Data("✗ 寫不進負控的執行紀錄 \(path)：\(why)——紀錄少一行會被讀成「沒有跑」，所以停在這裡\n".utf8))
+        writeStderrShown("✗ 寫不進負控的執行紀錄 \(path)：\(why)——紀錄少一行會被讀成「沒有跑」，所以停在這裡\n")
         exit(74)
     }
 }

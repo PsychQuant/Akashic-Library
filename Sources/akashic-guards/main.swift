@@ -206,7 +206,7 @@ case "network-confinement-mutations":   // #664：九個字樣各注入一次，
     finishGuard(networkConfinementMutations())
 case "shell-name-boundary":   // #778：例外 1 的殼層檔裡 `$名字` 不得緊接非 ASCII 字元
     finishGuard(shellNameBoundary())
-case "shell-name-boundary-mutations":   // #778：每個列名的檔各注入一次 `$X，`，守衛會紅嗎
+case "shell-name-boundary-mutations":   // #778：每個列名的檔各注入一次 `$HAVE_1，`，守衛會紅嗎
     finishGuard(shellNameBoundaryMutations())
 case "output-escape-mutations":   // #767 A：六支守衛印出取自樹的字時，ESC／BEL 經過逸出嗎
     finishGuard(outputEscapeMutations())

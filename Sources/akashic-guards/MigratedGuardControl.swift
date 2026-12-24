@@ -233,6 +233,8 @@ func migratedGuardControl(argv: [String]) -> Int32 {
         var declared = Set<String>()
         // `declareOutputCheck` 宣告的（kind=output-only）：只驗輸出，不算負控（#767 verify 第 1 項）
         var outputOnly = Set<String>()
+        // 明寫的負控宣告；命名慣例給的不算在內，見迴圈之後
+        var explicit = Set<String>()
         if h.hasSuffix("-mutations") {
             let g = String(h.dropLast("-mutations".count))
             if ran.contains(g) { declared.insert(g) }
@@ -245,9 +247,11 @@ func migratedGuardControl(argv: [String]) -> Int32 {
                     problem("`\(h)` 宣告它是 `\(g)` 的負控，但 `\(g)` 這次沒有跑——拼錯，或那支守衛已退場（宣告跟著拿掉）")
                     continue
                 }
-                if isOutputOnly { outputOnly.insert(g) } else { declared.insert(g) }
+                if isOutputOnly { outputOnly.insert(g) } else { declared.insert(g); explicit.insert(g) }
             }
         }
+        // 明寫「只驗輸出」蓋過命名慣例：`X-mutations` 宣告只驗 X 的輸出時，不因為檔名而替 X 算負控
+        declared.subtract(outputOnly.subtracting(explicit))
         // **每一個**被 runner 啟動的行程都要以 rc=0 結束，不只 harness（#707 R3 verify，codex）：先前這一段在下一行 `continue` 之後才查
         // end，一般守衛（沒有 invoke、沒有宣告）從來沒被查過——runner 把它改成 `akashic-guards network-confinement || true`，它回非零、
         // 或留下 start 就被殺，只要它的 harness 仍提供負控證據，本支照樣回報「無缺口」；runner 的文字檢查也攔不住，因為它確實有 start。
@@ -356,7 +360,8 @@ func migratedGuardControl(argv: [String]) -> Int32 {
     if missing.isEmpty && problems.isEmpty {
         // **數字要與上面的 ℹ 對得起來**：說「N 支全部都有」而其中一支剛被印成「沒有負控」是同一份輸出裡的兩句矛盾的話
         print("  \(ran.count - selfControl.count) 支需要負控的全部都有，而且這次真的讓它們紅過"
-            + (selfControl.isEmpty ? "" : "（另 \(selfControl.count) 支自己就是負控）"))
+            + (selfControl.isEmpty ? "" : "（另 \(selfControl.filter { negativeCredited.contains($0) }.count) 支自己就是負控、"
+                + "\(selfControl.filter { !negativeCredited.contains($0) }.count) 支只驗輸出）"))
     }
     let bad = missing.count + problems.count
     print("\n══ \(bad == 0 ? "無缺口" : "**\(missing.count) 支缺負控、\(problems.count) 條紀錄的問題**") ══")

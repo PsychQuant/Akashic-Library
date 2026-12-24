@@ -2,6 +2,12 @@
 
 **0.13.27 是一次整合**（2026-12-25）：下面到 #714 為止的八節原本是八個 PR（#910 到 #913、#916 到 #919），各自從 0.13.26 升到 0.13.27；合成一個 PR 送出，版號只升一次，版號表各根只有一列。同一個 PR 也帶著 #914、#915（只改 repo 的守衛，不在 plugin 殼裡）。各節裡「還沒合併」「還沒發布」說的是那個 PR 自己的當時。
 
+整合之後再審一次（2026-12-25），改了這幾處：
+
+- `akashic-bootstrap` 的 `SKILL.md`：步驟 4 範本原本替只有引用形的人寫了對外名字，與步驟 5「只有引用形時先不指定」相反，改成先不指定，另加一個有一般寫法的例子；步驟 5 寫明 MCP 寫的是它當下的 store、先用 `akashic_files` 核對，以及 `authorize-names` 會採用唯一的引用形、要看 `doctor` 的 `authorized only by citation form`。
+- `web-access.md`：同站轉址等使用者確認時，請他先不要關那個分頁（要在同一個分頁重跑）。
+- `publishers.md` 與下面 #853 第 2 項：補上維護者 2026-12-06 給的方向在 #873。
+
 ## 2026-12-02、12-04、12-05 的實測（#852、#866、#845、#853 第 1 項；2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
 
 照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的 `references/publishers.md` 與 `SKILL.md` 兩處註，加上版號、版號表與本檔；沒有改 `akashic` CLI，也沒有改流程怎麼判**。
@@ -9,8 +15,9 @@
 - `references/publishers.md` 新增三節：〈2026-12-02 的實測〉，arXiv 一篇（#852：`pdf-shown`，`save-pdf` 取得作者稿，`take` 結束碼 5）與 Taylor & Francis、SAGE、SIAM 各一篇（#845：三篇都沒有取到）；〈2026-12-04 的實測〉，Cambridge Core 上的 Psychometrika 一篇（#853 第 1 項：開放取用、`pdf-shown`、取得）；〈2026-12-05 的實測〉，Oxford Academic 一篇（#866：`html-page`，PDF 連結導航之後分頁仍在摘要頁，頁面上是取得權限與購買的選項）。規則表沒有改：OSF／PsyArXiv 那一列的「沒有量過」照 #852 維持原樣。
 - `SKILL.md`〈中止條款〉等人驗證的第一點與〈每站每天 10 次嘗試〉：「同一個 DOI 前綴當成同一個站」那兩句加註量到過的例外，Psychometrika 的 DOI（前綴 `10.1007`）經 `doi.org` 落在 `www.cambridge.org`（#853 第 1 項）。判法沒有改。
 - 測試：`Tests/AkashicCLITests/PublishersDatedObservationsTests.swift`（七支：三節各一、節的日期順序、publishers.md 沒有完整的 DOI、完整 DOI 的判法本身、SKILL 兩處的例外註）。
-- 沒有做的：#845 SAGE 那一篇碰到的起點那一段（`html-page` 交接之後，帶記號的分頁不在、同一個位置換成別的主機的分頁時判「取不到」）要不要加判法，#845 交給維護者，這裡只在 publishers.md 記事實；#853 第 2 項（`pdf-shown` 之後鎖分頁那一段印 `dialog=unknown` 時，照第 (5) 種字面要停，這條規則要不要改）還沒有定，沒有動，改之前照 SKILL 停；同前綴判法的反方向（不同前綴落在同一站）也交給維護者（#853）。
+- 沒有做的：#845 SAGE 那一篇碰到的起點那一段（`html-page` 交接之後，帶記號的分頁不在、同一個位置換成別的主機的分頁時判「取不到」）要不要加判法，#845 交給維護者，這裡只在 publishers.md 記事實；#853 第 2 項（`pdf-shown` 之後鎖分頁那一段印 `dialog=unknown` 時，照第 (5) 種字面要停，這條規則要不要改）條文沒有動：維護者 2026-12-06 給的方向（由 Claude 自己看視窗，看不到才問人）在 #873，還開著，改之前照 SKILL 停；同前綴判法的反方向（不同前綴落在同一站）也交給維護者（#853）。
 - PR #910 verify 第 1 輪（2026-12-24）：第 1 列，publishers.md SAGE 那一段補上比主機的前提（帶記號的分頁不在），並照 #845 的原意寫「回報裡應該分得出來」；第 2 列，測試把例外註釘在那兩句所在的項目上，完整 DOI 的檢查也擋百分比編碼的 `10.1007%2F…`（多一支測試）；第 3 列，arXiv 那一列改成照第 (5) 種字面要停、改之前照 SKILL 停；第 4 列，SKILL〈中止條款〉的量測數移到 `www.cambridge.org` 之後；第 5 列，〈2026-12-04〉同前綴那一段補反方向、要不要改判法由維護者決定。第 6 列（#853 正文的完整 DOI）在 issue 上，不在 repo 裡。
+
 ## 2026-12-06 的實測（#872；2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
 
 照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的 `references/publishers.md`，加上版號、版號表與本檔；沒有改 `SKILL.md`、沒有改 `akashic` CLI，也沒有改流程怎麼判**。
@@ -19,6 +26,7 @@
 - 測試：`Tests/AkashicCLITests/PublishersDecember6ObservationsTests.swift`（原本六支：八列、SAGE 那一段、交給維護者的那一段、節的日期順序、這一節沒有完整的 DOI 與 profile、規則表五列的指向；verify 之後十三支，見下面一點）。
 - 沒有做的：#872 的四點（書的確認要不要加一條、回頭按先前跳過的一篇時怎麼找下載檔、`get text` 的 `rc=142`、第 2 步的 OpenAlex 一次查多個 DOI）要不要改 `SKILL.md` 由維護者決定，`SKILL.md` 沒有動。
 - PR #916 verify 第 1 輪（2026-12-24）的第 1 到 6 列，同一個版號（0.13.27 還沒發布，版號表那一列的摘要重算）：Statistica Sinica 那一列寫明照落點表第 5 種應停下、依維護者當天在 #828 的指示沒有停；SAGE 那一段寫明 `rc=142` 碰到〈人機分工〉停下整批的第 (5) 種；節首改成「對話框探測的其他讀數記在 #828」；規則表 ScienceDirect 那一列的粗體舊句加註 2026-12-06 的兩篇（不刪）；Taylor & Francis、Project Euclid、SpringerLink 的期刊、Oxford Academic 四列寫明與哪一天的哪一列同一個樣子；#872 第 2、4 點的事實（回頭按時 `.start` 的陷阱、OpenAlex 一次查多個 DOI 要把 `|` 寫成 `%7C`）寫進這一節，`SKILL.md` 仍然沒有動。測試加七支（偏離停止規則的兩處、節首、ScienceDirect 的加註、四列的指向、第 2、4 點、每一列 `take` 的結束碼、沒有具體的文章路徑），「沒有 profile」改成不分大小寫，另查「設定檔」「個人」。第 7 列（`safari-measurements.md` 等處「出版商網站上沒有量過」已過期）留給之後，見 #828。
+
 ## #909 — #832 合併前審查留下的 7 點措辭（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
 
 **沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**：改的是 Markdown、一支測試、規格的一個 Example、兩個 `plugin.json` 的版號與 `.githooks/plugin-shell-versions.txt` 的兩列。
@@ -31,6 +39,7 @@
 - 測試 `FulltextClickProcedureTests` 多一支：〈相關〉寫的 P 表範圍要寫到量測檔的最後一列；規格 `fulltext-division-of-labour` 多一個 Example。
 - `akashic-discovery` 0.2.21：它的 `rules/` 連到 `plugin/rules`，規則改了就是它的殼內容變了；它的 skill 沒有改。
 - #909 verify 第 1 輪（同一個版號，PR #912 還沒合併）：這一節談 P3、P4 那一句改成 P3 的 `state` 沒有記錄、讀成 `unknown`／`denied` 的是 P4（第 1 項）；`publishers.md`〈2026-11-21 的實測〉與 0.13.19 那一節轉述 #828 Decision 的註補上前提，那個 DOI 的落地頁沒有權限時（第 2 項）；#772、#781、#720 三節「還沒推上 main」寫明是當時（第 4 項；報告點名 #772 一節的兩處，一處在 #772 的標題、一處在 #781 一節，#720 一節同樣的寫法一併補）。第 3、5 項在 PR 說明、第 6 項留待之後，都不在這一節。
+
 ## #895 — `akashic-fetch-fulltext` 的 bash 區塊裡 `rm` 的目標加上 `:?`（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
 
 **沒有改 `akashic` CLI 與契約**：改的是 SKILL 的 12 行 bash。
@@ -38,16 +47,18 @@
 - `SKILL.md` 第 3 步的起點、鎖分頁、〈按〉、落點、收下新分頁與再接各段：`rm -f "$D/$K.…"` 的 17 個目標改成 `"${D:?}/${K:?}.…"`。`D` 或 `K` 是空的時 shell 直接報錯、不執行 `rm`；原本的寫法會被 Claude Code 的安全檢查整個拒絕（2026-12-17 #894 的實測），區塊照原文貼上跑不了。只改 `rm` 的目標，同一行的其他 `"$D/$K.…"` 沒有動。
 - 測試 `FulltextClickProcedureTests` 多一支掃 SKILL 每一段 bash 裡的每一個 `rm`：以變數開頭的目標必須是 `${名字:?}`，一個目標都沒掃到也算失敗；規格 `fulltext-division-of-labour` 多一個 Example，鎖分頁那一個 Example 的字跟著改。
 - #913 verify 第 1 輪（同一個版號，PR #913 還沒合併）：測試先把反斜線續行接回一行再掃，引號裡的 `rm`（`trap 'rm …' EXIT`、`sh -c "rm …"`）也認，掃到收起它的引號為止；目標裡的每一個變數都要是 `${名字:?}`，不再只看開頭那一個（第 1、2 項）。測試開頭多六個掃描本身的負對照。規格的 Example 從談視窗與分頁的那一條 Requirement 移到新的一條 Requirement 底下，那一條有自己的規範句與 Scenario；Example 的理由句改成 `D` 或 `K` 任一是空的都在 `rm` 執行之前停下、只有 `D` 是空的才會展開到根目錄底下（第 2 項）。第 3 項在 PR 說明，不在這一節。
+
 ## #762、#849、#830 — 建 person 之後指定對外名字、網址指向檔案、〈不寫的〉加非公開人士一類（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
 
 三張都是 S 的文字修正，同一條 branch（三處都要升同一個殼的版號）。**改的是 Markdown、兩個 `plugin.json` 的版號、`.githooks/plugin-shell-versions.txt` 的兩列與一支新的測試檔（見下面「測試」）；沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**。
 
-- `akashic-bootstrap` 的 `SKILL.md` 第 5 步（#762）：建完 person 之後怎麼指定 `authorized`。`add-person`（MCP `akashic_add_person`）與 `bootstrap-people --apply` 把名字全部放進 `names.variant`（#227），指定要附理由（#564），所以建完 `akashic doctor` 會報 `no authorized name`。對外名字每個書寫系統各一個、不指定引用形，列進步驟 4 的乾跑報告（範本加了「對外名字」），需要 store format ≥ 22。兩條路：只指定這次建的人優先用 MCP `akashic_update_person`，走 CLI 時 `fields` 的 JSON 由 stdin 給、理由從檔案讀（`--judgement "$(cat …)"`），寫之前以 `akashic person <key> --json` 讀出現有的每一個名字、寫完讀回核對（乾跑不列會拿掉哪些名字）；`authorize-names` 乾跑之後 `--library <store> --apply --judgement`，並寫明它掃整個 store、`--apply` 寫入所有能採用或提名的 person、乾跑不逐人列出名字，只在乾跑的 `person 總數` 減 `已指定（不動）`（或 `akashic doctor` 的 `no authorized name: N person`）等於這次建的人數、或使用者同意整批時用它；`--apply` 沒有以 `--library`（或 `--yes`）指名 store 時拒絕。命令與旗標照 CLI 原始碼（`Commands.swift` 的 `AuthorizeNames`、`UpdatePersonCommand.swift`、`PersonDivergenceCommands.swift`）核對。
+- `akashic-bootstrap` 的 `SKILL.md` 第 5 步（#762）：建完 person 之後怎麼指定 `authorized`。`add-person`（MCP `akashic_add_person`）與 `bootstrap-people --apply` 把名字全部放進 `names.variant`（#227），指定要附理由（#564），所以建完 `akashic doctor` 會報 `no authorized name`。對外名字每個書寫系統各一個、不指定引用形，列進步驟 4 的乾跑報告（範本加了「對外名字」），需要 store format ≥ 22。兩條路：只指定這次建的人優先用 MCP `akashic_update_person`，走 CLI 時 `fields` 的 JSON 由 stdin 給、理由從檔案讀（`--judgement "$(cat …)"`），寫之前以 `akashic person <key> --json` 讀出現有的每一個名字、寫完讀回核對（乾跑不列會拿掉哪些名字）；`authorize-names` 乾跑之後 `--library <store> --apply --judgement`，並寫明它掃整個 store、`--apply` 寫入所有能採用或提名的 person、乾跑不逐人列出名字，只在乾跑的 `person 總數` 減 `已指定（不動）`（或 `akashic doctor` 的 `no authorized name: N person`）等於這次建的人數、或使用者同意整批時用它；`--apply` 沒有帶 `--library` 或 `--yes` 時拒絕。命令與旗標照 CLI 原始碼（`Commands.swift` 的 `AuthorizeNames`、`UpdatePersonCommand.swift`、`PersonDivergenceCommands.swift`）核對。
 - `akashic-bootstrap` 的 `references/web-access.md`〈開哪個網址〉新增〈網址指向檔案、不是頁面時〉（#849）：路徑以檔案副檔名結尾或已知會回檔案的網址不交給區塊一；要讀內容時只有庫裡有 DOI 的作品的 PDF 走 `akashic-fetch-fulltext`（以 citekey 或 DOI 走），其他的停下、把網址列給使用者，只要書目改讀說明頁，仍要開就先問使用者（`.docx` 這類會直接下載進使用者的下載資料夾）；附 2026-12-02 的三種量測與沒有量的對照。#849 說「可以考慮」的 `akashic web-read url` 提示沒有做。
 - `rules/site-knowledge-goes-back-into-the-plugin.md` 第 5 條（#830）：〈不寫的〉加一類，非公開人士的姓名、電子郵件地址、電話與其他 ID 寫成角色，查詢以來源與查了幾筆指出；「已經寫進檔的」加第四種：2026-12-24 起寫成這一類的換成短註；之前已在檔裡的不改、回報在哪個檔哪一列，怎麼處理由維護者裁決（#830 沒有定）。第 3 條「舊的列與舊的句子加註、不刪」的例外由兩種改成三種，點名這一種。#830 留言提到的兩點（第三方的原話、第 5 條只是留言的最低檢查）沒有做。
 - `akashic-discovery` 0.2.21：它的 `rules/` 連到 `plugin/rules`，規則改了就是它的殼內容變了；它的 skill 沒有改。
 - 測試：`Tests/AkashicCLITests/PersonNamesFileURLsPrivacyProseTests.swift`（七支）。
 - PR #911 verify 第 1 輪（2026-12-24）：第 1 到第 3 列（BLOCKING）與第 4 到第 8 列在 `SKILL.md` 第 4、5 步：命令範本不再把姓名與理由放進 shell 單引號（優先 MCP，CLI 的 JSON 由 stdin、理由從檔案讀）、寫之前讀出現有名字、寫完讀回、每個書寫系統各一個、`authorize-names` 只在使用者同意由工具挑名字時用並逐一讀回、每條命令帶 `--library`（`--yes` 不是指名）、步驟 4 範本加「對外名字」、store format ≥ 22；第 7 列是本節第一段；第 10、11、13 列在第 5 條〈不寫的〉（主機認得出是誰時只寫頁面種類、例外與處理含「其他 ID」、拿不準就當非公開）；第 12 列是測試檔頭的說明；第 14 列在 `web-access.md`。第 9 列（另外三個 skill 也教人建 person、沒有指向這一步）留待之後。第 14 列另說 #849 的 Expected 原句要一併更正：那是 issue 上的文字，不在 repo 裡，沒有改。
+
 ## #769、#871 — web-access.md 的區塊不再關分頁；2026-12-06 書目建檔的站別紀錄（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
 
 兩張 issue 改到同一個檔（`akashic-bootstrap` 的 `references/web-access.md`），合成一個變更。**沒有改 `akashic` CLI**。#871 多半是紀錄，但 OpenLibrary 的兩個端點寫進 `work-sources.md` 之後，照 `web-access.md`〈開哪個網址〉第 1 種就是可以開的端點，只因〈插值前先驗形狀〉沒有 ISBN 的一列，現在仍會先停下來問；其餘各項的判法沒有改。
@@ -57,6 +68,7 @@
 - 測試：`Tests/AkashicCLITests/WebAccessKeepsTabsOpenTests.swift`（原本五支，verify 之後八支）、`Tests/AkashicCLITests/BootstrapSiteRecords871Tests.swift`（原本五支，verify 之後六支）。
 - 沒有做的：#871 第 1 項（中止條款要不要分出 API 自己的驗證失敗）、第 4 項（要不要多一個讀 `citation_*` meta 的固定運算式）、第 5 項（建檔依據的 source 不要用 `--add-source` 連要不要寫進 SKILL）都由維護者決定，只記了事實；ISBN 的形狀檢查沒有加。repo 規則 `.claude/rules/web-access-via-safari-browser.md`（plugin 安裝處讀不到）裡講到 web-access.md 的區塊「包括關分頁」的那一句沒有動（PR #917 verify 之後改了，見下一點）。
 - PR #917 verify 第 1 輪（2026-12-24）的第 1 到 6 列，同一個版號（0.13.27 還沒發布，版號表那一列的摘要重算）：repo 規則的「包括關分頁」、沒實測的第 (4) 項與兩份描述的分岔清單（加第 (11) 項）跟著 #769 改；`web-access.md`〈會轉址的頁面〉寫明要先關的那幾種分頁留著時，下一頁另開分頁、不在那個分頁導航，`akashic-verify-venue` 的第 2、3 個 DOI 照這樣；落地主機不合的分頁留著時當場用一句話告訴使用者、批次不停（`web-access.md` 兩處、`akashic-verify-venue` 兩處）；「用完的分頁」與 `site-access.md` 第 4 條列給使用者的分頁多列主機（`akashic web-read origin` 印的）；`work-sources.md` 三個小節的前言拿掉「照 web-access.md 量到的」，改成 #871 的說法（issue 寫的 profile 照 plugin 規則第 5 條不寫）。測試：`WebAccessKeepsTabsOpenTests` 加三支（repo 規則、當場告訴使用者、下一頁另開），既有兩支多釘「請使用者自己關」、主機、當場與 `site-access.md` 的主機；`BootstrapSiteRecords871Tests` 加一支（前言）。
+
 ## #790、#792、#818 — SessionStart 檢查：partial clone 遇到舊 git 不讀歷史、包裝腳本不當 install 的目的、契約探測逾時與標記（2026-12-24）：plugin 殼 0.13.26 → 0.13.27
 
 binary 與契約版本不變（14），不需要重建 CLI。只改 `hooks/check-cli.sh`（加上 repo 裡的測試、規格與 README 的一句）。

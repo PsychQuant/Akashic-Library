@@ -292,7 +292,7 @@ final class WrapperDownloadTests: XCTestCase {
     private static let newDigest = "5f377859189c91ffbee4779b2a9d1d8b1ee1d27d33b44dcd1d9e3d889ddb6423"
 
     /// PATH 上的 `shasum` 在但執行失敗（PR #919 verify 第 1 列）：改試 `sha256sum`，算得出來就照常核對、安裝。這裡的 `sha256sum`
-    /// 是轉給真的 `sha256sum`（Linux）或 `shasum -a 256`（macOS 沒有 sha256sum）的假程式，所以兩個平台走的都是「shasum 失敗、
+    /// 是轉給真的 `sha256sum`（Linux）或 `shasum -a 256`（macOS 的 `/usr/bin` 沒有 sha256sum）的假程式，所以兩個平台走的都是「shasum 失敗、
     /// 改試 sha256sum」那一條。
     func testAShasumThatFailsFallsBackToSha256sum() throws {
         try writeExecutable("stubs/shasum", "#!/bin/bash\nexit 1\n")

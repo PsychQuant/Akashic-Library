@@ -401,6 +401,13 @@ func migratedGuardControlMutations() -> Int32 {
               mutate: { ls in ls.map { o in
                   var o = o; if isDMM(o) && o["event"] as? String == "declare" { o["kind"] = runLogOutputOnlyKind }; return o } },
               raw: nil, expect: ["對它的宣告是只驗輸出", dmmDrift]),
+        // 整合 #910–#919 時補：harness 的名字合乎命名慣例時，明寫的只驗輸出仍然不算負控
+        .init(desc: "紀錄：harness 名為 decision-matrix-drift-mutations，宣告只驗輸出，不算負控",
+              mutate: { ls in ls.map { o in
+                  var o = o; guard isDMM(o) else { return o }
+                  if o["event"] as? String == "declare" { o["kind"] = runLogOutputOnlyKind }
+                  o["self"] = "decision-matrix-drift-mutations"; return o } },
+              raw: nil, expect: ["對它的宣告是只驗輸出", dmmDrift]),
         .init(desc: "紀錄：declare 的 kind 是認不得的值",
               mutate: { ls in ls.map { o in
                   var o = o; if isDMM(o) && o["event"] as? String == "declare" { o["kind"] = "negative" }; return o } },

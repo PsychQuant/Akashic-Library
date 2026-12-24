@@ -77,7 +77,7 @@
 
 網址的路徑以檔案的副檔名結尾（`.pdf`、`.docx`、`.xlsx`、`.zip` 這一類），或已知會回檔案（例如會回 PDF 的永久連結）時，**不交給區塊一**：
 
-- 要讀檔案的內容：走 [`akashic-fetch-fulltext`](../../akashic-fetch-fulltext/SKILL.md) 的流程。那條流程對這種網址取不取得到，沒有量過（#849）。
+- 要讀檔案的內容：只有**庫裡有 DOI 的作品的 PDF** 走 [`akashic-fetch-fulltext`](../../akashic-fetch-fulltext/SKILL.md)，以那個作品的 citekey 或 DOI 走，不以這個網址走。那條流程只收 citekey、DOI 或 Internet Archive 的 item，`take` 只收 PDF，所以 `.docx`、`.xlsx`、`.zip` 這一類不是沒有量過，是走不通；把這種網址塞給 `fetch` 的 `--landing`，CLI 不會擋，檔案會直接下載。其他的都停下，把網址列給使用者，由他決定怎麼取（#849；PR #911 verify 第 14 列更正了先前「取不取得到沒有量過」的寫法）。
 - 只要書目：改讀那個檔案的說明頁。說明頁的網址同樣要是上面兩種之一（使用者給的，或端點範本組出來的）；從頁面或回應裡取出的照上面的規則，列給使用者確認。
 - 仍要在 Safari 開它時，**先問使用者**：Safari 不顯示的型別（`.docx` 這一類）會直接下載進使用者的下載資料夾，那是把檔案寫進使用者的機器。
 

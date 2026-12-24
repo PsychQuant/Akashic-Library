@@ -35,6 +35,8 @@
    （`Tests/AkashicCLITests/CheckCLIHookTests.swift`）。下面〈已移植〉的 `fetch-fulltext.sh` 處置相反，理由也正是這一點：
    那支的判斷搬得進 `akashic`，因為 skill 跑它的時候 `akashic` 一定在。下一支想援用這個例外的殼層，要在這裡另外加列並寫明
    它判斷的對象為什麼不能是 Swift，不從這一支類推。
+   「目前恰為…個檔」那一句列的檔（含 `plugin/hooks/check-cli.sh`）與它的數字是 `akashic-guards shell-name-boundary` 的掃描清單（#778：這些檔的非註解行裡 `$名字` 不得緊接非 ASCII 字元）。
+   加減列名的檔時數字一起改，守衛比對兩者。
 2. **本規則成文前已存在的檔（grandfathered）**，逐檔列在下方〈既有檔〉。可以修 bug、可以
    小改；**不得在它們旁邊新增同類檔案**，也不得把新功能長在它們裡面。大幅改寫時移植成
    上表的 Swift 形式。

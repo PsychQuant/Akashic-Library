@@ -49,6 +49,8 @@ Sources/akashic-guards/ProtectedRatchet.swift
 Sources/akashic-guards/RuleCoverage.swift
 Sources/akashic-guards/RuleProseGuards.swift
 Sources/akashic-guards/RuleProseGuardsMutations.swift
+Sources/akashic-guards/ShellNameBoundary.swift
+Sources/akashic-guards/ShellNameBoundaryMutations.swift
 Sources/akashic-guards/TriggerCoverage.swift
 Sources/akashic-guards/TriggerCoverageMutations.swift
 Sources/akashic-guards/TriggerCoverageMutationsData.swift

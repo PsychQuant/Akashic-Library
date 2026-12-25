@@ -43,7 +43,7 @@ enum GuardExpectation {
     case red
     /// rc = 0——對照組、基準、不該開火的注入
     case green
-    /// rc = 0 且 stdout 逐字等於它。給**本來就不會變紅**的列舉命令（`plugin-roots`）用：它的負控是「在一棵放了
+    /// rc = 0 且 stdout 逐字等於它。給**平常只回 0** 的列舉命令（`plugin-roots`；它只在有根名讀不回來時變紅）用：它的負控是「在一棵放了
     /// 干擾物的副本上，輸出剛好是該有的那份」
     case exactOutput(String)
     /// 輔助執行（取清單、做前置），harness 不看它的結果——不計入任何一邊

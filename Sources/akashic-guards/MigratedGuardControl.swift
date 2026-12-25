@@ -30,7 +30,7 @@
 //     呼叫。另外保留一個文字檢查（見下）。
 //   · **誰有負控**：某支 harness 在這次執行裡（1）宣告了它——`<g>-mutations` 的命名慣例，或執行時呼叫
 //     `declareNegativeControl`；（2）以 rc=0 跑完（有 `end`、rc=0）；（3）經 `runGuardProcess` 執行了它，
-//     而且至少一次**如預期變紅**（`expect=red`、觀察到的 rc≠0）——列舉命令 `plugin-roots` 本來就不會紅，
+//     而且至少一次**如預期變紅**（`expect=red`、觀察到的 rc≠0）——列舉命令 `plugin-roots` 平常只回 0，
 //     它的是**輸出如預期**（`expect=output`、stdout 逐字相符）；（4）執行的是**這一支 binary**。
 //     預期成不成立（`met`）由 `runGuardProcess` 自己比對，harness 只說它預期什麼。
 //   · harness 自己沒有負控、但它**確實**替別的守衛作證（出現在對應表的右邊）→「它自己就是負控」，印 ℹ、不計入缺口。
@@ -354,9 +354,11 @@ func migratedGuardControl(argv: [String]) -> Int32 {
     }
     for p in problems { print("  ✗ \(p)") }
     if missing.isEmpty && problems.isEmpty {
+        let own = selfControl.filter { negativeCredited.contains($0) }.count, outputOnlyCount = selfControl.count - own
+        let exempt = [own > 0 ? "\(own) 支自己就是負控" : nil, outputOnlyCount > 0 ? "\(outputOnlyCount) 支只驗輸出" : nil].compactMap { $0 }
         // **數字要與上面的 ℹ 對得起來**：說「N 支全部都有」而其中一支剛被印成「沒有負控」是同一份輸出裡的兩句矛盾的話
         print("  \(ran.count - selfControl.count) 支需要負控的全部都有，而且這次真的讓它們紅過"
-            + (selfControl.isEmpty ? "" : "（另 \(selfControl.count) 支自己就是負控）"))
+            + (exempt.isEmpty ? "" : "（另 \(exempt.joined(separator: "、"))）"))
     }
     let bad = missing.count + problems.count
     print("\n══ \(bad == 0 ? "無缺口" : "**\(missing.count) 支缺負控、\(problems.count) 條紀錄的問題**") ══")

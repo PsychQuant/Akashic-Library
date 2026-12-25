@@ -103,9 +103,9 @@ do JavaScript "…" in current tab of window id WID
    第一版腳本把所有記錄過的 DOI 都算完成，failed 永遠不會重試（實測踩到）。
 3. 結果檔用 `store-source` 存進內容定址的 sources/（digest 可引用、blob 不進
    git remote）。
-4. 批次結束關掉自己開的分頁——第一版累積了 79 個分頁在使用者的 Safari 裡。現行做法：整批沒有觸發中止條款時，用同一把
-   鎖關掉（web-access.md 的〈其他〉；`safari-browser close --help` 列出 `--profile`／`--url-endswith`，沒有實跑）；關不掉或
-   觸發中止條款時不關，把分頁列給使用者。
+4. 批次結束不關分頁，把自己開的分頁列給使用者（#769）。第一版累積了 79 個分頁在使用者的 Safari 裡，之後改成整批沒有觸發中止條款時以同一把
+   鎖關分頁；#769 起不關：`close` 關的可能是使用者的分頁（safari-browser#348）。現行做法照 web-access.md〈其他〉的「用完的分頁」：回報時列出
+   每個分頁的 profile、網址結尾的碼與主機，請使用者自己關；觸發中止條款時也一樣列。
 5. 取得途中出現懷疑是自動化的訊號（含 Incapsula 擋截頁）：整批停，見 web-access.md。
 
 ## 誠實邊界

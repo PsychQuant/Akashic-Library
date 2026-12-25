@@ -293,6 +293,22 @@ final class FulltextClickProcedureTests: XCTestCase {
         for n in cited { XCTAssertNotNil(SkillText.line(in: file, startingWith: "| \(n) |"), "SKILL 引了 \(n)，量測表沒有這一列") }
     }
 
+    // spec-example: fulltext-division-of-labour / The related line names the whole P table
+    /// #909 第 4 列：〈相關〉寫 P 表的範圍時，寫到量測檔裡最後一列（P3、P4 加進去之後那一行還寫 P1、P2）。
+    func testTheRelatedLineNamesTheWholePTable() throws {
+        let file = try String(contentsOf: try repoRoot().appendingPathComponent("plugin/skills/akashic-fetch-fulltext/references/safari-measurements.md"),
+                              encoding: .utf8)
+        let rows = file.split(separator: "\n").compactMap { line -> Int? in
+            guard let m = line.firstMatch(of: #/^\| P([0-9]+) \|/#) else { return nil }
+            return Int(m.output.1)
+        }
+        let last = try XCTUnwrap(rows.max(), "量測檔沒有 P 表的列")
+        XCTAssertEqual(rows, Array(1...last), "P 表的編號不連續")
+        let related = try XCTUnwrap(SkillText.line(in: try section("## 相關"), containing: "references/safari-measurements.md"), "〈相關〉沒有量測檔那一行")
+        let range = last == 1 ? "P 表 P1" : last == 2 ? "P 表 P1、P2" : "P 表 P1–P\(last)"
+        XCTAssertTrue(related.contains(range), "〈相關〉沒有寫到 P 表的最後一列（應有 \(range)）")
+    }
+
     // spec-example: fulltext-division-of-labour / An access offer is not class (b)
     func testAnAccessOfferIsNotClassB() throws {
         let classB = try XCTUnwrap(SkillText.line(in: try section("## 人機分工"), startingWith: "| (b) |"), "〈人機分工〉沒有 (b)")
@@ -319,7 +335,92 @@ final class FulltextClickProcedureTests: XCTestCase {
 
     // spec-example: fulltext-division-of-labour / The lock block finds the tab by mark or full URL in fetch's window
     func testTheLockBlockFindsTheTabByMarkOrFullURL() throws {
-        assertContains(try section("### 3. 在使用者的 Safari 裡走到 PDF"), ["own-tab:", "endswith(\"#\" + $mk)", "--rawfile u", "exit 4", "alarm shift", "rm -f \"$D/$K.raw.json\"", "\"${PF[@]}\"", "$K.profile", "\"$D/$K.w\""], "第 3 步")
+        assertContains(try section("### 3. 在使用者的 Safari 裡走到 PDF"), ["own-tab:", "endswith(\"#\" + $mk)", "--rawfile u", "exit 4", "alarm shift", "rm -f \"${D:?}/${K:?}.raw.json\"", "\"${PF[@]}\"", "$K.profile", "\"$D/$K.w\""], "第 3 步")
+    }
+
+    // spec-example: fulltext-division-of-labour / rm targets in the bash blocks guard their variables
+    /// #895：SKILL 的 bash 區塊照原文貼上就要能跑。`rm` 的目標以未加 `:?` 的變數開頭時，變數是空的就展開成根目錄底下的路徑，
+    /// Claude Code 的安全檢查會拒絕整個命令（2026-12-17 #894 的實測）。這裡掃每一段 bash 裡的每一個 `rm`：目標裡的每一個變數
+    /// 都必須是 `${名字:?}`（`"${D:?}/${K:?}.x"` 的 `D` 或 `K` 任一是空的，shell 都在執行 `rm` 之前停下）。一個 `rm` 都沒掃到也算失敗，
+    /// 否則區塊的寫法一變，這支測試就什麼都沒看而照樣綠。
+    /// 命令名也認 `/bin/rm`、`/usr/bin/rm`；`command rm` 的 `rm` 前面是空白，同一個式子就認得。反斜線續行先接回一行再掃，
+    /// 引號裡的 `rm`（`trap 'rm …' EXIT`、`sh -c "rm …"`）也認，掃到那個引號收起為止（#913 verify 第 1 輪第 1、2 項）。
+    func testRmTargetsInBashBlocksGuardTheirVariables() throws {
+        // 掃描本身的負對照：這幾種寫法掃不到或判錯，下面對 SKILL 的掃描就可能什麼都沒看而綠。
+        let controls: [(block: String, targets: Int, unguarded: Int, what: String)] = [
+            ("rm -f \\\n  \"$D/$K.x\"\n", 1, 1, "反斜線續行之後的目標"),
+            ("trap 'rm -f \"$D/$K.x\"' EXIT\n", 1, 1, "trap 引號裡的 rm"),
+            ("bash -c \"rm -f $D/x\"; echo done\n", 1, 1, "雙引號字串裡的 rm"),
+            ("rm -f \"${D:?}/$K.x\"\n", 1, 1, "開頭以外的變數沒有 :?"),
+            ("rm -f \"${D:?}/${K:?}.x\" \"${D:?}/${K:?}.y\"\n", 2, 0, "兩個變數都有 :?"),
+            ("trap 'rm -rf \"${d:?}\"' EXIT\n", 1, 0, "trap 裡有 :? 的目標，EXIT 不算目標"),
+        ]
+        for c in controls {
+            let r = try Self.rmTargetFindings(in: c.block)
+            XCTAssertEqual(r.targets, c.targets, "負對照（\(c.what)）：掃到的目標數不對：\(c.block.debugDescription)")
+            XCTAssertEqual(r.unguarded.count, c.unguarded, "負對照（\(c.what)）：判成沒有守住的目標數不對：\(r.unguarded)")
+        }
+
+        let blocks = try skill().components(separatedBy: "```bash\n").dropFirst().map { $0.components(separatedBy: "```").first ?? "" }
+        XCTAssertFalse(blocks.isEmpty, "SKILL 找不到任何 bash 區塊")
+        var targets = 0
+        for block in blocks {
+            let r = try Self.rmTargetFindings(in: block)
+            targets += r.targets
+            for target in r.unguarded {
+                XCTFail("rm 的目標 \(target) 裡有未加 :? 的變數（變數是空的時可能展開成根目錄底下的路徑）：改成 \"${名字:?}/…\"")
+            }
+        }
+        XCTAssertGreaterThan(targets, 0, "SKILL 的 bash 區塊裡一個 rm 的目標都沒掃到")
+    }
+
+    /// 一段 bash 裡每一個 `rm` 的目標（`-` 開頭的選項不算）與其中有未加 `:?` 的變數的那些。
+    private static func rmTargetFindings(in block: String) throws -> (targets: Int, unguarded: [String]) {
+        let joined = block.replacingOccurrences(of: "\\\n", with: " ")
+        let ns = joined as NSString
+        let rm = try NSRegularExpression(pattern: #"(^|[ \t;&|{('"])(?:(?:/usr)?/bin/)?rm(?=[ \t])"#, options: [.anchorsMatchLines])
+        let guarded = try NSRegularExpression(pattern: #"^\$\{[A-Za-z_][A-Za-z0-9_]*:\?\}"#)
+        var targets = 0, unguarded: [String] = []
+        for m in rm.matches(in: joined, range: NSRange(location: 0, length: ns.length)) {
+            let opener = ns.substring(with: m.range(at: 1))
+            let closer: Character? = opener == "'" ? "'" : opener == "\"" ? "\"" : nil
+            for target in rmArguments(ns.substring(from: m.range.location + m.range.length), closer: closer) where !target.hasPrefix("-") {
+                targets += 1
+                let t = target as NSString
+                var i = t.range(of: "$")
+                while i.location != NSNotFound {
+                    let rest = t.substring(from: i.location)
+                    if guarded.firstMatch(in: rest, range: NSRange(location: 0, length: (rest as NSString).length)) == nil {
+                        unguarded.append(target); break
+                    }
+                    i = t.range(of: "$", range: NSRange(location: i.location + 1, length: t.length - i.location - 1))
+                }
+            }
+        }
+        return (targets, unguarded)
+    }
+
+    /// `rm` 後面到這個命令結束為止的引數：引號與 `${…}` 之外的 `;`、`&`、`|`、`)`、`}` 或換行結束命令，引數以空白分開。
+    /// `rm` 在引號裡（`closer` 是那個引號）時，遇到收起它的引號也結束；雙引號字串裡以 `\"` 寫的引號當成引號。
+    private static func rmArguments(_ rest: String, closer: Character?) -> [String] {
+        var args: [String] = [], current = "", double = false, single = false, braces = 0
+        var previous: Character = " "
+        for c in rest {
+            if closer == "'", c == "'" { break }
+            if closer == "\"", c == "\"", previous != "\\" { break }
+            if !double, !single, braces == 0, c == "\n" || ";&|)}".contains(c) { break }
+            if c == "\"", !single, closer != "\"" || previous == "\\" { double.toggle() }
+            if c == "'", !double, closer == nil { single.toggle() }
+            if c == "{", previous == "$" { braces += 1 } else if c == "}", braces > 0 { braces -= 1 }
+            if !double, !single, braces == 0, c == " " || c == "\t" {
+                if !current.isEmpty { args.append(current); current = "" }
+            } else if !(closer == "\"" && c == "\\") {
+                current.append(c)
+            }
+            previous = c
+        }
+        if !current.isEmpty { args.append(current) }
+        return args
     }
 
     // spec-example: fulltext-division-of-labour / After a click the tab is judged like fetch's position tracking

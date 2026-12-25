@@ -55,10 +55,11 @@ akashic_person(key: "cheng-che")      # 確定的人 → 著作 + 合著者
 
 **`akashic_search` 沒有標題或 DOI 條件**（#638）。建檔之前這樣查：
 
-- **DOI**：`akashic_enrich`（`dry_run` 預設就是 true）或 `akashic enrich --from <提案檔>`（不帶 `--apply` 就是乾跑），提案只帶 `doi`。零寫入，回的是命中的 citekey、`ambiguous`（多筆命中）或 `notFound`。CLI 另外可以用 `akashic create-entry --dry-run`：它會列出 DOI 已在庫的那幾筆（#637）。
+- **DOI**：`akashic create-entry --library <store> --dry-run --file <檔>`。輸入就是這一批要建的 JSON（每筆至少有 `type` 與 `title`，DOI 放 `doi` 陣列），零寫入；DOI 已在庫的那幾筆以 `⚠ … 的 DOI … 已在：<citekey>` 列出（#637），DOI 之間只差大小寫或 `https://doi.org/` 前綴也比得到，雙斜線的舊寫法（`10.1037//…`）與單斜線的比不到（#795），所以 `10.1037` 的兩種寫法都要查。同一批裡兩筆 DOI 相同也會印 ⚠，那時〈已在〉後面是這一批稍早那一筆的 citekey，不是在庫的記錄。沒有 ⚠ 只代表庫裡沒有登著同一個寫法的 DOI，不代表那篇不在庫；沒有 DOI 的那幾筆它查不了。
+  - **`enrich` 不能拿來只查 DOI**：只帶 `doi` 的提案沒有東西可補，整批被拒、零寫入（#731、#843、#887）。**也不要塞假欄位繞過**：同一份提案被加上 `--apply` 重跑時，假欄位會寫進每一筆命中的 work。只有 MCP、沒有 CLI 時，`akashic_create_entry` 沒有乾跑；等第 2 步驗證過、手上有真的要寫的欄位時，才用 `akashic_enrich`（`dry_run` 預設就是 true）送出帶 `doi` 與**那些核對過的欄位**的提案，回的是命中的 citekey、`ambiguous`（多筆命中）或 `notFound`。
   - **命中了就不要再建**：DOI 相等表示指的是同一篇。例外是 erratum 這類與原文共用 DOI 的另一份文件，它才該另建一筆。
   - 真的建了重複的，`create-entry` 事後也會以 `doiHits`／⚠ 回報，那時走攣生合併。
-- **標題**：`akashic export-tables`（只有 CLI 面）的 `publication` 表逐筆比對標題與年份；同一張表的 `doi` 欄只放每筆的第一個 DOI，全部的 DOI 在 `publication_doi` 表（一個 DOI 一列，#657）。
+- **標題（建檔前必做，不論 DOI 查到什麼）**：在庫的那一筆可能沒有登 DOI，作者搜尋回空也不代表不在庫。`akashic export-tables --library <store> --output <暫存目錄>`（只有 CLI 面）之後，逐筆拿標題與年份比對 `publication.csv`；同一張表的 `doi` 欄只放每筆的第一個 DOI，全部的 DOI 在 `publication_doi.csv`（一個 DOI 一列，#657）。MCP 沒有對應的工具：沒有 CLI 可用時這一項做不到，在第 4 步的乾跑報告寫明「標題沒有比對」，由使用者決定要不要先建。標題只差大小寫、標點、連字號或副標題的也算候選，列出來判斷是不是同一篇。
 
 `akashic_person(name:)` 會回兩種候選：
 
@@ -94,7 +95,7 @@ akashic_graph(focus: …, depth: …)     # 鄰域圖，person 節點會出現
 
 兩份都記錄了實測的覆蓋率數字與失敗模式，動手前讀對應那份。
 
-**怎麼取**：兩份指南寫的端點網址都是要取的位址，**一律經 safari-browser 取**——程序（問 profile、分頁鎖定、插值前的形狀檢查、頁內 fetch、中止條款）在 [`references/web-access.md`](references/web-access.md)，不要改用 `curl` 或 WebFetch。標題比對用 `akashic crossref-match`（#629 起；原本自己直連 Crossref 的 `scripts/crossref_match.py` 已移除）：它**不連網**，缺的請求由你照 web-access.md 取回、存進它的回應目錄後重跑，中止條款因此涵蓋到它的每一個請求（work-sources.md〈附帶的比對工具〉）。
+**怎麼取**：兩份指南寫的端點網址都是要取的位址，**一律經 safari-browser 取**——程序（問 profile、分頁鎖定、插值前的形狀檢查、頁內 fetch、中止條款）在 [`references/web-access.md`](references/web-access.md)，不要改用 `curl` 或 WebFetch。那些區塊不關分頁（#769）：回報時把自己開的分頁列給使用者、請他自己關（web-access.md〈其他〉的「用完的分頁」）。標題比對用 `akashic crossref-match`（#629 起；原本自己直連 Crossref 的 `scripts/crossref_match.py` 已移除）：它**不連網**，缺的請求由你照 web-access.md 取回、存進它的回應目錄後重跑，中止條款因此涵蓋到它的每一個請求（work-sources.md〈附帶的比對工具〉）。
 
 **Semantic Scholar 是另一條路**：有金鑰走金鑰，沒金鑰最後才用 safari-browser。先跑 `akashic s2 status --json`（MCP：`akashic_s2` 的 `endpoint: status`），**看 `keychain.present` 與 `keychain.readable`，不要只看結束碼**：都是 true → 用 `akashic_s2`，不得經 safari-browser 查 S2；`present` 為 false（keychain 明確說找不到）→ 先請使用者**自己**照 [`references/semantic-scholar.md`](references/semantic-scholar.md) 存金鑰，使用者不存或存不了才最後照 web-access.md、不帶金鑰查；`present` 為 true 但 `readable` 為 false（項目在，現在讀不到：鎖著、權限、內容壞或別的 keychain 錯誤）**不是沒有金鑰**——停下回報，請使用者看查詢子命令的錯誤訊息後自己處理（解鎖與重存都是使用者自己在 Terminal 的動作，登入密碼與金鑰不進對話、agent 不代跑），不要只再跑一次 add（項目已存在會回重複項目），**也不退到 safari-browser**；其他任何結果（`status` 結束碼 1 或 64、MCP 的「未知工具」或 `status` 回 `isError`、`BASE_URL` 生效時 `present`／`readable` 是 null）同樣停下回報（裝的 binary 可能比這份文字舊）；**查詢本身**回結束碼 3、1、64 時，重跑 `status --json` 再選路，不直接退到 safari-browser。鎖著與權限分不出來（同一個狀態碼）：先請使用者解鎖，解鎖後仍讀不到才查權限。它的回應是線索，不是寫入的依據。
 
@@ -176,6 +177,7 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
 
 ### 新建 person（745 筆）
   lin-mao-hsin        ← "Lin, Mao-Hsin"        出現 3 次
+                        對外名字 latn「Mao-Hsin Lin」（每個書寫系統各一個；這個人只有拉丁字母的名字），"Lin, Mao-Hsin" 留在 variant
   …
 
 ### 作者歸戶（1021 個作者槽）
@@ -204,6 +206,13 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
 使用者明確同意後才寫。寫入的機制與安全網見 [`references/writing-to-the-store.md`](references/writing-to-the-store.md)——那份記錄了哪些操作有正規入口、哪些沒有、以及沒有時的正確繞法。
 
 **動手前先確認 store 有退路**（`git status` 乾淨，或先 commit）。批次寫入沒有內建的復原。
+
+**建完 work 之後看回傳的 citekey**（#843）。citekey 是「姓＋年＋標題首個實詞」；年份後面多出一個字母（`tweed2002b…`、`…2002c…`）表示不帶那個字母的 citekey 已經有人用了（`c` 就是不帶字母的與 `b` 都有人用了，往後類推）。當下停下來，把不帶字母的與前面每一個字母的那幾筆都讀出來（`akashic_get_entry`），逐一核對是不是同一篇：是的話不要把新的加進 library，走攣生合併；查過確實是同一年的另一篇，才繼續。
+
+**建完 person 之後指定對外名字（`authorized`）**（#762）。`akashic add-person <key> --name … --name …`（MCP `akashic_add_person`）把給的名字全部放進 `names.variant`、不設 `authorized`；`akashic bootstrap-people --apply` 建的也一樣。這是有意的：#227 起建檔不替人指定對外名字，指定是判斷，要附理由、每個名字留一筆「指定：理由」的記錄（#564）。所以建完、還沒指定之前，`akashic doctor --library <store>` 會把它列在 `no authorized name`。對外名字選哪一個是「挑出來的」（步驟 4）：**每個書寫系統各一個**（漢字、拉丁字母、其他各至多一個）：中英雙名的人兩個都要指定，只指定一個時，`export-bib` 會對英文期刊文章印出另一種書寫系統的名字，而 `doctor` 與 `authorize-names` 都不再提示（PR #911 verify 在暫存 store 量到）。指定一般的寫法（`Su-Yun Huang`），不指定「姓, 名」這種引用形（`Huang, Su-Yun`）；那個書寫系統只有引用形時先不指定，列給使用者問。對外名字和新建的 person 一起列進步驟 4 的乾跑報告（範本「新建 person」每一列下面的「對外名字」），使用者同意後才寫。指定需要 store format ≥ 22：較舊的 store 寫入時整批被拒、不會寫壞（`--dry-run` 以 `blockedByNameClassificationGate` 回報）；這時不要自己改 `store.yaml` 的 `format:`，把訊息轉給使用者。以下的 `<W>` 是暫存目錄（`mktemp -d`，同 [`references/web-access.md`](references/web-access.md)），`<store>` 是這次寫入的 store，每一條命令都帶 `--library <store>`，乾跑、讀回與實跑才是同一份。指定有兩條路：
+
+- **只指定這次建的人（優先走這一條）**：用 MCP `akashic_update_person`，`key`、`fields.names`、`judgement` 都是結構化參數，不經 shell。寫之前先讀出這個人現有的每一個名字（MCP `akashic_person`；CLI `akashic person --library <store> <key> --json` 的 `person.names`）：`names` 是整份替換，每一個現有的名字都要放進 `authorized` 或 `variant`，漏掉的就被拿掉，而 `--dry-run` 只回 `wouldChange: ["names"]`，不列哪些名字會被拿掉，漏列從乾跑看不出來。`fields` 寫成 `{"names":{"authorized":["<漢字對外名字>","<拉丁字母對外名字>"],"variant":[<其餘每一個名字>]}}`（這個人沒有的書寫系統就不放）。沒有 MCP 時走 CLI：姓名與理由是自由文字，不經 shell 引號（同 web-access.md〈插值前先驗形狀〉的自由文字那一條；含撇號的姓名會讓單引號裡的命令壞掉，刻意構造的姓名會執行別的命令）：用 Write 工具把 `fields` 的 JSON 寫進 `<W>/names-<序號>.json`、理由寫進 `<W>/why-<序號>.txt`，key 先過 `^[a-z0-9][a-z0-9-]*$`（store 的 key 形狀），再跑 `akashic update-person --library <store> --key <key> --judgement "$(cat "<W>/why-<序號>.txt")" --dry-run < "<W>/names-<序號>.json"`（不給 `--fields` 時從 stdin 讀；`$(…)` 的輸出不會被 shell 再展開）。乾跑沒有 `blockedBy…`、`judgementsToRecord` 等於這次新放進 `authorized` 的名字數，才去掉 `--dry-run` 實跑。寫完讀回：`person.names` 與寫之前的清單逐一相同（一個不少）；實跑回應的 `judgementsRecorded` 等於這次新放進 `authorized` 的名字數；`akashic doctor --library <store>` 的 `no authorized name` 人數少了這次指定的人數。`akashic person` 不分 `authorized` 與 `variant`，對外名字指定了沒有，靠後兩項核對。
+- **`akashic authorize-names`**：**只在使用者同意由工具替他挑名字時用**。工具逐書寫系統挑：唯一候選就採用，消去引用形與縮寫形後恰一個就提名。乾跑（不帶 `--apply`：`akashic authorize-names --library <store>`）只印各類的計數與仍有歧義的 key，**不逐人列出要指定哪個名字**，所以這條路寫進去的名字，使用者寫之前看不到，與上面「列進乾跑報告、同意後才寫」不同：先把這一點告訴使用者，他同意了才走。它掃**整個 store**：`--apply` 寫入所有能採用或提名的 person，不只這次建的，整批共用一句理由。所以還要以下兩種之一：這次建的人恰好就是 store 裡全部還沒指定的人（乾跑印的 `person 總數` 減 `已指定（不動）` 等於這次建的人數；或 `akashic doctor --library <store>` 的 `no authorized name: N person` 的 N 等於這次建的人數），或使用者同意整批。理由同樣用 Write 工具寫進 `<W>/why-<序號>.txt`，確認之後跑 `akashic authorize-names --library <store> --apply --judgement "$(cat "<W>/why-<序號>.txt")"`。`--apply` 沒有 `--library` 時要帶 `--yes` 才執行，但 `--yes` 的意思是「確認目標就是設定解析到的那個 store」，不是指名，所以這裡一律帶 `--library`。寫完以 `akashic person --library <store> <key> --json` 逐一讀回這次建的每個人，把每個人的名字列給使用者，並告訴他：哪一個成了對外名字由工具挑，`akashic person` 不分 `authorized` 與 `variant`，只能從 `akashic doctor --library <store>` 的 `no authorized name` 人數看出有幾個人指定了。
 
 ## 紀律
 

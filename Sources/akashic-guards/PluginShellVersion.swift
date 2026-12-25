@@ -53,8 +53,8 @@
 //   · 檔案模式只對已發布的版號比（表只記摘要、不記模式）；讀工作樹且 `core.fileMode` 是 false 時不比。
 //   · `plugin.json` 以 Foundation 的 `JSONSerialization`（排序鍵、`/` 逸出成 `\/`）重新序列化再算；換工具鏈改了這個預設時摘要會無故變（第 29 則）。
 //   · 撤掉或改名的根（第 2a 項）要有已發布的表可比：沒有已發布的 commit 時，受測的表裡不是 plugin 根的列分不出發布過沒有，照舊報
-//     「不是 plugin 根」（訊息寫「沒有已發布的表可比」）。沒有已發布的 commit 有兩種：推的不是 main，而本機沒有被推送的 remote 的 main、
-//     也沒有 `origin/main`；**推 main 而遠端還沒有 main**（推送時遠端回報的 sha 是全零）時也是，即使本機有 `origin/main`：推 main 時已發布的
+//     「不是 plugin 根」（訊息寫「沒有已發布的表可比」）。沒有已發布的 commit 有三種：沒有推送的資訊（手動執行、CI 讀工作樹）而本機沒有
+//     `origin/main`；推的不是 main，而本機沒有被推送的 remote 的 main、也沒有 `origin/main`；**推 main 而遠端還沒有 main**（推送時遠端回報的 sha 是全零）時也是，即使本機有 `origin/main`：推 main 時已發布的
 //     只認遠端回報的那一個，不退到本機的 ref（#767 verify 第 2 項）。（第 2a 項那一句原本指到這裡而這裡沒有這一條，
 //     #767 D 補上。）
 //   · push 用 `--no-verify` 繞過 pre-push 時，這支只在 CI（`census-parity.yml` 對 `plugin/**`、`plugins/**` 觸發，跑 `run-guards.sh`）會跑——

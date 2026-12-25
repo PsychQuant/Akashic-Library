@@ -76,7 +76,7 @@ func outputEscapeMutations() -> Int32 {
     func withCopy(_ body: (String) -> (Int32, String)?) -> (Int32, String)? {
         let tmp = NSTemporaryDirectory() + "output-escape-mut-" + UUID().uuidString
         defer { try? fm.removeItem(atPath: tmp) }
-        for rel in ["Sources", ".github", ".claude/rules", "plugin/rules", "docs/rulings", "CLAUDE.md", zeroInstanceMeasurementsPath]
+        for rel in ["Sources", ".github", ".githooks", ".claude/rules", "plugin/rules", "docs/rulings", "CLAUDE.md", zeroInstanceMeasurementsPath]
         where fm.fileExists(atPath: "\(repoRoot)/\(rel)") {
             guard (try? fm.createDirectory(atPath: dirOf(tmp + "/" + rel), withIntermediateDirectories: true)) != nil,
                   (try? fm.copyItem(atPath: "\(repoRoot)/\(rel)", toPath: tmp + "/" + rel)) != nil else { return nil }

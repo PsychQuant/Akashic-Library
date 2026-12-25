@@ -68,7 +68,8 @@ func shownFromTree(_ s: String) -> String {
 /// 多行的訊息逐行過 `shownFromTree`：訊息自己的換行留著，每一行裡的控制字元逸出。名字裡的 LF 因此照樣換行（那是顯示偽造，不是終端機控制序列——
 /// 同上一段的邊界）。
 func shownLines(_ s: String) -> String {
-    s.split(separator: "\n", omittingEmptySubsequences: false).map { shownFromTree(String($0)) }.joined(separator: "\n")
+    // 以 scalar 切：CRLF 是一個 Character，以 Character 切時不斷行，引用 CRLF 檔的多行訊息會併成一行
+    s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { shownFromTree(String(Substring($0))) }.joined(separator: "\n")
 }
 
 /// `print` 經 `shownLines`：印出樹裡的名字的守衛用它（b47，b46 LOW 12 的同判斷掃描：`rule-coverage`、`protected-ratchet`、`rule-prose-guards`、

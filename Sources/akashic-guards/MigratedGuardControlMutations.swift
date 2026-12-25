@@ -401,6 +401,12 @@ func migratedGuardControlMutations() -> Int32 {
               mutate: { ls in ls.map { o in
                   var o = o; if isDMM(o) && o["event"] as? String == "declare" { o["kind"] = runLogOutputOnlyKind }; return o } },
               raw: nil, expect: ["對它的宣告是只驗輸出", dmmDrift]),
+        // #915 第 2 輪 verify 第 6 項：只驗輸出的 harness 免負控，條件是它真的讓宣告的守衛如預期變紅過
+        .init(desc: "紀錄：harness 的宣告是只驗輸出，而它一次都沒有執行那支守衛（宣告是空的，也不免負控）",
+              mutate: { ls in ls.compactMap { o in
+                  if isDMM(o) && o["event"] as? String == "invoke" { return nil }
+                  var o = o; if isDMM(o) && o["event"] as? String == "declare" { o["kind"] = runLogOutputOnlyKind }; return o } },
+              raw: nil, expect: ["宣告它只驗 `decision-matrix-drift` 的輸出", ranButUncovered("decision-matrix-mutations")]),
         .init(desc: "紀錄：declare 的 kind 是認不得的值",
               mutate: { ls in ls.map { o in
                   var o = o; if isDMM(o) && o["event"] as? String == "declare" { o["kind"] = "negative" }; return o } },

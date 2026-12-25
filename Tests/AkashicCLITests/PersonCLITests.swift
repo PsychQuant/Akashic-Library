@@ -1,5 +1,6 @@
 import XCTest
 @testable import AkashicCore
+@testable import AkashicEntity
 @testable import AkashicStoreIO
 @testable import AkashicMCPKit
 @testable import akashic
@@ -372,6 +373,25 @@ final class PersonCLITests: XCTestCase {
         // **期間必須出現**：fixture 是 2015–2021，輸出不含 2021 就代表 period 沒印
         XCTAssertTrue(r.output.contains("2021"),
                       "隸屬的結束年沒出現——period 計算被拿掉了也會讓上面三條全綠：\n\(r.output)")
+    }
+
+    /// #761：已套用的 confirmed 判定（作者位已是這個人的 key）在 CLI 印成「已套用」，不印成「stale——配對已不可觀測」。
+    /// 後者讀起來像判定壞掉了，而那是最正常的終點。fixture 的 `cheng2024beta` 作者位已是 `che-cheng`。
+    func testAppliedVerdictIsLabelledAppliedNotStale() throws {
+        let store = LibraryStore(root: root)
+        var p = try XCTUnwrap(try store.load().people.first { $0.key == "che-cheng" })
+        _ = ResolutionLedger.appendIfAbsent(
+            ResolutionLedger.record(.confirmed, holderKind: .work, holder: "cheng2024beta",
+                                    literal: "Cheng, C.", rule: ResolutionLedger.personRule,
+                                    statement: "s"), to: &p.references)
+        try store.writePerson(p)
+
+        let r = try cli(["person", "che-cheng"])
+        XCTAssertEqual(r.status, 0, r.output)
+        let line = try XCTUnwrap(r.output.split(separator: "\n").first { $0.contains("work:cheng2024beta") },
+                                 "verdict 列沒出現：\n\(r.output)")
+        XCTAssertTrue(line.contains("已套用"), "已套用的判定要標成已套用：\(line)")
+        XCTAssertFalse(line.contains("stale"), "已套用不是 stale：\(line)")
     }
 
     /// **`DateRange` 的四個時間狀態必須互相可辨**（R2 verify HIGH，四個 lens 命中）。

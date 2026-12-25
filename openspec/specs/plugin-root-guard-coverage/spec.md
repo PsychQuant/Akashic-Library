@@ -8,7 +8,7 @@ The repository's guards protect test scripts and rule references from silent del
 
 ### Requirement: Single source of plugin roots
 
-The guard binary SHALL compute the plugin roots in one function: `plugin`, plus every immediate child directory of `plugins/` that contains `.claude-plugin/plugin.json`. The subcommand `akashic-guards plugin-roots` SHALL print these roots as repository-relative paths, one per line, sorted, and exit 0. When any root's name contains whitespace, a control character, `*`, `?` or `[`, it SHALL instead print no root, name every such root on standard error with control characters escaped, and exit non-zero: the guard entry point reads the list as an unquoted `for root in $plugin_roots`, so whitespace would split such a name, `*`, `?` and `[` would be expanded as a path pattern, and an escaped name is no longer the directory's name. Shell scripts MUST obtain plugin roots from this subcommand and MUST NOT keep their own list.
+The guard binary SHALL compute the plugin roots in one function: `plugin`, plus every immediate child directory of `plugins/` that contains `.claude-plugin/plugin.json`. The subcommand `akashic-guards plugin-roots` SHALL print these roots as repository-relative paths, one per line, sorted, and exit 0. When any root's name contains whitespace, a control character, `*`, `?` or `[`, it SHALL instead print no root, name every such root on standard error with every control character except TAB escaped, and exit non-zero: the guard entry point reads the list as an unquoted `for root in $plugin_roots`, so whitespace would split such a name, `*`, `?` and `[` would be expanded as a path pattern, and an escaped name is no longer the directory's name. Shell scripts MUST obtain plugin roots from this subcommand and MUST NOT keep their own list.
 
 #### Scenario: Roots printed for shell consumers
 
@@ -232,6 +232,7 @@ The subcommand `akashic-guards plugin-roots-mutations` SHALL copy the repository
 | Add a skill under `plugins/akashic-discovery/skills/` with no rule reference | rule-coverage for that root |
 | Add a root whose name contains a space (`plugins/a b/`) | plugin-roots |
 | Add a root whose name contains `[`, `*` or `?` (`plugins/a[bc]/`, `plugins/a*/`, `plugins/a?c/`, one mutation each) | plugin-roots |
+| Add a root whose name contains a newline | plugin-roots; the name is printed on one line, with the newline escaped |
 | Add a root whose name contains terminal control characters | plugin-roots, and separately marketplace-consistency; neither prints the raw control characters |
 
 <!-- @trace

@@ -71,6 +71,10 @@ final class CheckCLIHookTests: XCTestCase {
         esac
         """
 
+    /// 假 CLI 去掉 `#!` 那一行：hook 把以 `#!` 開頭的 CLI 當成包裝腳本、不印 install 的目的（#792），要它印 install 的測試用這一份
+    /// 當「binary」。沒有 `#!` 的檔 execve 會回 ENOEXEC，bash 的 `exec` 接著把它當 shell 腳本跑，所以行為與 fakeCLI 相同。
+    private static var fakeBinaryCLI: String { fakeCLI.split(separator: "\n", maxSplits: 1).last.map(String.init) ?? fakeCLI }
+
     private func writeExecutable(_ rel: String, _ text: String) throws {
         let u = root.appendingPathComponent(rel)
         try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -808,7 +812,7 @@ final class CheckCLIHookTests: XCTestCase {
     /// CLI 是建置產物的 hardlink（verify r2）：`-ef` 成立，但重建寫出的是新檔，hardlink 留在舊的 inode，仍然要安裝。
     func testAHardlinkedBuildProductIsStillToldToInstall() throws {
         let fm = FileManager.default
-        try writeExecutable("src/.build/release/akashic", Self.fakeCLI)
+        try writeExecutable("src/.build/release/akashic", Self.fakeBinaryCLI)   // 不以 #! 開頭：見 fakeBinaryCLI（#792）
         try fm.removeItem(at: root.appendingPathComponent("stubs/bin/akashic"))
         try fm.linkItem(atPath: src.appendingPathComponent(".build/release/akashic").path,
                         toPath: root.appendingPathComponent("stubs/bin/akashic").path)
@@ -1250,5 +1254,344 @@ final class CheckCLIHookTests: XCTestCase {
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: log.path), "建不出輸出檔時不該執行 CLI")
         XCTAssertEqual(probeLeftovers(in: URL(fileURLWithPath: long)), [], "建不出輸出檔時要刪掉剛建的目錄")
+    }
+
+    // MARK: - #790：partial clone 與不理 GIT_NO_LAZY_FETCH 的 git
+
+    /// 以 `GIT_NO_LAZY_FETCH=1` 問：這個物件在 `repo` 裡嗎（不會為了它去抓）。
+    private func objectPresent(_ repo: URL, _ object: String) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = ["-C", repo.path, "cat-file", "-e", object]
+        var env = scrubbedGitEnvironment()
+        env["GIT_NO_LAZY_FETCH"] = "1"
+        p.environment = env
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
+    }
+
+    private func partialClone(_ name: String) throws -> URL {
+        try git("config", "uploadpack.allowFilter", "true")
+        let clone = root.appendingPathComponent(name)
+        try git("-c", "protocol.file.allow=always", "clone", "-q", "--no-checkout", "--filter=tree:0", "file://" + src.path, clone.path)
+        return clone
+    }
+
+    /// PATH 上換成像 CVE-2024-32465 修補之前的 git：不認得 `--no-lazy-fetch`、不理 `GIT_NO_LAZY_FETCH`。真的這種 git 現在不好找
+    ///（2026-12-24 的 Linux 實測機器上是有修補的 2.43.0，理那個變數），所以用包裝腳本模擬；`protocol.file.allow=always`
+    /// 讓缺物件時的 lazy fetch 走得通測試的 `file://` 遠端（git 預設擋它，那時什麼都抓不到，測試會安靜地綠）。
+    private func writeOldGitStub() throws {
+        try writeExecutable("stubs/bin/git", """
+            #!/bin/bash
+            [ "$1" = --no-lazy-fetch ] && { echo "unknown option: --no-lazy-fetch" >&2; exit 129; }
+            unset GIT_NO_LAZY_FETCH
+            exec /usr/bin/git -c protocol.file.allow=always "$@"
+            """)
+    }
+
+    /// 以 PATH 上的（模擬的）git 帶著 `GIT_NO_LAZY_FETCH=1` 讀 `object`：自證前提用，確認這支 git 真的會為缺的物件去抓。
+    private func readWithStubGit(_ repo: URL, _ object: String) throws {
+        let p = Process()
+        p.executableURL = root.appendingPathComponent("stubs/bin/git")
+        p.arguments = ["-C", repo.path, "cat-file", "-e", object]
+        var env = scrubbedGitEnvironment()
+        env["GIT_NO_LAZY_FETCH"] = "1"
+        p.environment = env
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+        try p.run(); p.waitUntilExit()
+    }
+
+    /// hook 實測 git 理不理那個變數時用的暫存目錄（`akashic-check-git.*`）要收掉。
+    private func lazyFetchCheckLeftovers(in dir: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasPrefix("akashic-check-git.") }.sorted()
+    }
+
+    /// git 不理 `GIT_NO_LAZY_FETCH`（#790）：hook 在暫存目錄裡實測出來，不讀歷史、說出原因。先在另一個 partial clone 確認這支
+    /// git 真的會抓（自證前提），再看 hook 跑完之後缺的 tree 是不是還缺著、暫存目錄有沒有收掉。
+    func testAPartialCloneWithAGitThatIgnoresTheNoLazyFetchVariableIsNotRead() throws {
+        let clone = try partialClone("partial"), pre = try partialClone("partial-pre")
+        try writeOldGitStub()
+        let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
+        XCTAssertFalse(objectPresent(clone, treeA), "partial clone 一開始就有 A 的 tree，量不到")
+        try readWithStubGit(pre, treeA)
+        XCTAssertTrue(objectPresent(pre, treeA), "模擬的舊 git 沒有去抓缺的 tree，量不到")
+        let tmp = try emptyTmp()
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)", "TMPDIR": tmp.path],
+                            sourceDir: clone.path)
+        assertQuietSuccess(r)
+        XCTAssertFalse(objectPresent(clone, treeA), "hook 讓 git 為了缺的 tree 去抓（lazy fetch）：\(r.out)")
+        XCTAssertTrue(r.out.contains("partial clone") && r.out.contains("不理 GIT_NO_LAZY_FETCH"), r.out)
+        XCTAssertTrue(r.out.contains("CVE-2024-32465"), "要說出換成哪一種 git：\(r.out)")
+        XCTAssertTrue(r.out.contains("沒有拿 CLI 跟原始碼比新舊"), r.out)
+        XCTAssertFalse(r.out.contains(behind), r.out)
+        XCTAssertEqual(lazyFetchCheckLeftovers(in: tmp), [], "實測用的暫存目錄要收掉")
+    }
+
+    /// 同一個 partial clone，PATH 上是這台機器真的 git：只要它理那個變數，就照舊往下比（讀得到多少算多少），不印 partial clone
+    /// 那一句。這一版之前以 `git --no-lazy-fetch version` 判斷，會把有修補 CVE-2024-32465 而沒有那個選項的 git（v2.39.4、
+    /// v2.43.4、v2.44.1 等，Ubuntu 24.04 的 2.43.0 也是）一起擋掉；這台 git 沒有那個選項時，這支就是那個情形的回歸測試。
+    func testAPartialCloneWithAGitThatHonoursTheVariableIsStillCompared() throws {
+        let clone = try partialClone("partial")
+        try git("-C", clone.path, "config", "protocol.file.allow", "always")   // 真的 lazy fetch 會走得通，「沒有抓」才有意義
+        let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
+        let tmp = try emptyTmp()
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)", "TMPDIR": tmp.path],
+                            sourceDir: clone.path)
+        assertQuietSuccess(r)
+        XCTAssertFalse(r.out.contains("partial clone"), r.out)
+        XCTAssertFalse(objectPresent(clone, treeA), "理那個變數的 git 不該去抓：\(r.out)")
+        XCTAssertEqual(lazyFetchCheckLeftovers(in: tmp), [], "實測用的暫存目錄要收掉")
+    }
+
+    /// partial clone 有兩種標法：`remote.<名字>.promisor = true`，或 `extensions.partialClone = <名字>`。這台 git（2.43）的
+    /// `clone --filter` 只寫前者，所以上面幾支走的都是 promisor 那一支；這一支拿掉 promisor、只留 extension（較舊的 git 的
+    /// clone 會寫它），確認 hook 也把它當成 partial clone（#790）。自證前提：設定真的是這樣，模擬的舊 git 也真的會去抓。
+    func testAPartialCloneMarkedOnlyByTheExtensionIsAlsoNotRead() throws {
+        let clone = try partialClone("partial"), pre = try partialClone("partial-pre")
+        for c in [clone, pre] {
+            try git("-C", c.path, "config", "--unset", "remote.origin.promisor")
+            try git("-C", c.path, "config", "extensions.partialClone", "origin")
+        }
+        XCTAssertThrowsError(try git("-C", clone.path, "config", "--get", "remote.origin.promisor"), "promisor 還在，量不到")
+        try writeOldGitStub()
+        let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
+        XCTAssertFalse(objectPresent(clone, treeA), "partial clone 一開始就有 A 的 tree，量不到")
+        try readWithStubGit(pre, treeA)
+        XCTAssertTrue(objectPresent(pre, treeA), "模擬的舊 git 沒有從只設 extension 的 checkout 去抓，量不到")
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)"], sourceDir: clone.path)
+        assertQuietSuccess(r)
+        XCTAssertFalse(objectPresent(clone, treeA), "hook 讓 git 為了缺的 tree 去抓（lazy fetch）：\(r.out)")
+        XCTAssertTrue(r.out.contains("partial clone"), r.out)
+        XCTAssertFalse(r.out.contains(behind), r.out)
+    }
+
+    /// 只設 `remote.<名字>.partialclonefilter`（沒有 promisor、沒有 extension）的 checkout：git 也把那個遠端當成 promisor、
+    /// 缺物件時去抓，hook 要把它當成 partial clone（#790 verify 第 2 列）。自證前提：設定真的只剩 filter，模擬的舊 git 也真的會去抓。
+    func testAPartialCloneMarkedOnlyByTheFilterIsAlsoNotRead() throws {
+        let clone = try partialClone("partial"), pre = try partialClone("partial-pre")
+        for c in [clone, pre] { try git("-C", c.path, "config", "--unset", "remote.origin.promisor") }
+        XCTAssertThrowsError(try git("-C", clone.path, "config", "--get", "remote.origin.promisor"), "promisor 還在，量不到")
+        XCTAssertThrowsError(try git("-C", clone.path, "config", "--get", "extensions.partialClone"), "extension 在，量不到")
+        XCTAssertFalse(try git("-C", clone.path, "config", "--get", "remote.origin.partialclonefilter").isEmpty, "沒有 filter，量不到")
+        try writeOldGitStub()
+        let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
+        XCTAssertFalse(objectPresent(clone, treeA), "partial clone 一開始就有 A 的 tree，量不到")
+        try readWithStubGit(pre, treeA)
+        XCTAssertTrue(objectPresent(pre, treeA), "模擬的舊 git 沒有從只設 filter 的 checkout 去抓，量不到")
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)"], sourceDir: clone.path)
+        assertQuietSuccess(r)
+        XCTAssertFalse(objectPresent(clone, treeA), "hook 讓 git 為了缺的 tree 去抓（lazy fetch）：\(r.out)")
+        XCTAssertTrue(r.out.contains("partial clone"), r.out)
+        XCTAssertFalse(r.out.contains(behind), r.out)
+    }
+
+    /// TMPDIR 是相對路徑（#790 verify 第 1 列）：實測的暫存目錄要先轉成絕對路徑，否則遠端的 URL 與標記都會相對於別的工作目錄
+    /// 解析，git 去抓了也看不到標記，被讀成「理」。與上面絕對路徑的那一支是同一個情形（模擬的舊 git），只差 TMPDIR 的寫法。
+    func testARelativeTMPDIRDoesNotMakeAGitThatIgnoresTheVariableLookLikeItHonoursIt() throws {
+        let clone = try partialClone("partial"), pre = try partialClone("partial-pre")
+        try writeOldGitStub()
+        let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
+        XCTAssertFalse(objectPresent(clone, treeA), "partial clone 一開始就有 A 的 tree，量不到")
+        try readWithStubGit(pre, treeA)
+        XCTAssertTrue(objectPresent(pre, treeA), "模擬的舊 git 沒有去抓缺的 tree，量不到")
+        let rel = "rel-tmp"
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(rel), withIntermediateDirectories: true)
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)", "TMPDIR": rel],
+                            sourceDir: clone.path, cwd: root)
+        assertQuietSuccess(r)
+        XCTAssertFalse(objectPresent(clone, treeA), "hook 讓 git 為了缺的 tree 去抓（lazy fetch）：\(r.out)")
+        XCTAssertTrue(r.out.contains("partial clone") && r.out.contains("不理 GIT_NO_LAZY_FETCH"), r.out)
+        XCTAssertFalse(r.out.contains(behind), r.out)
+        XCTAssertEqual(lazyFetchCheckLeftovers(in: root.appendingPathComponent(rel)), [], "實測用的暫存目錄要收掉")
+    }
+
+    /// 實測本身做不出來（這裡讓 git 的 `init` 失敗）時當成不理那個變數：不讀歷史，說的是測不出來，不是 git 不理（#790）。
+    func testAGitThatCannotBuildTheTestRepoIsTreatedAsIgnoringTheVariable() throws {
+        let clone = try partialClone("partial")
+        try git("-C", clone.path, "config", "protocol.file.allow", "always")
+        try writeExecutable("stubs/bin/git", """
+            #!/bin/bash
+            for a in "$@"; do [ "$a" = init ] && exit 1; done
+            exec /usr/bin/git "$@"
+            """)
+        let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)"], sourceDir: clone.path)
+        assertQuietSuccess(r)
+        XCTAssertTrue(r.out.contains("partial clone") && r.out.contains("無法確認"), r.out)
+        XCTAssertFalse(r.out.contains("不理 GIT_NO_LAZY_FETCH（實測"), r.out)
+        // 換成有修補的 git 只對「實測不理」那一種有用：測不出來時不該叫人換 git
+        XCTAssertFalse(r.out.contains("CVE-2024-32465"), "測不出來時換 git 不一定有用：\(r.out)")
+        XCTAssertTrue(r.out.contains("用一般的 clone"), r.out)
+        XCTAssertTrue(r.out.contains("沒有拿 CLI 跟原始碼比新舊"), r.out)
+        XCTAssertFalse(objectPresent(clone, treeA), r.out)
+    }
+
+    // MARK: - #792：PATH 上的 akashic 是包裝腳本
+
+    /// 包裝腳本呼叫的 binary 確實落後：提示不得叫人 `install` 到腳本的路徑（那會用 binary 蓋掉腳本），要說它是一支腳本。
+    func testAWrapperScriptIsNotGivenAsTheInstallTarget() throws {
+        try writeExecutable("stubs/bin/akashic-real", Self.fakeCLI)
+        try writeExecutable("stubs/bin/akashic", "#!/bin/sh\nexec akashic-real \"$@\"\n")
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)"])
+        assertQuietSuccess(r)
+        XCTAssertTrue(r.out.contains(behind), r.out)
+        let script = root.appendingPathComponent("stubs/bin/akashic").path
+        XCTAssertFalse(r.out.split(separator: "\n").contains { $0.contains("install -m 755") && $0.contains(script) },
+                       "install 的目的是那支腳本：\(r.out)")
+        XCTAssertTrue(r.out.contains("是一支腳本"), r.out)
+    }
+
+    /// 對照：不以 `#!` 開頭的 CLI 照舊印 install，目的就是它自己的路徑。
+    func testACLIThatIsNotAScriptStillGetsTheInstallLine() throws {
+        try writeExecutable("stubs/bin/akashic", Self.fakeBinaryCLI)
+        let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)"])
+        assertQuietSuccess(r)
+        XCTAssertTrue(r.out.contains(behind), r.out)
+        let cli = root.appendingPathComponent("stubs/bin/akashic").path
+        XCTAssertTrue(r.out.split(separator: "\n").contains { $0.contains("install -m 755") && $0.contains(cli) }, r.out)
+        XCTAssertFalse(r.out.contains("是一支腳本"), r.out)
+    }
+
+    // MARK: - #818
+
+    /// 契約探測逾時（第 1 項）：比照 `--version` 的 124，說沒有比對契約，不要求重建。
+    /// 這一支與下面第 5、6 項的兩支要等 hook 的計時器（約 4 秒、約 9 秒、約 9 秒），合起來每次全套測試多約 20 秒；
+    /// 這類測試拖長全套時間是 #818 第 10 項在說的事，這一次沒有處理。
+    // spec-example: session-start-cli-check / A contract probe that times out does not ask for a rebuild
+    func testAContractProbeThatTimesOutDoesNotAskForARebuild() throws {
+        try writeExecutable("stubs/bin/akashic", """
+            #!/bin/bash
+            case "$1" in
+              --version) echo "\(try short("D"))" ;;
+              fulltext) exec /bin/sleep 30 ;;
+              *) exit 64 ;;
+            esac
+            """)
+        let r = try runHook()
+        assertQuietSuccess(r)
+        XCTAssertTrue(r.out.contains("✓ akashic CLI"), r.out)
+        XCTAssertTrue(r.out.contains("沒有回應 fulltext contract") && r.out.contains("沒有比對契約"), r.out)
+        // 假 CLI 以 `#!` 開頭，#792 讓這種 CLI 不印 install 那一行，所以只看 `install -m 755` 抓不到「仍然要求重建」：
+        // 另外看每一種重建提示都有的兩段（print_install_hint 的第一行與 stamp-version.sh 那一行）
+        for bad in ["讀不到 akashic CLI 的 fulltext 契約", "要先重建", "install -m 755", "要不要重建由使用者決定", "stamp-version.sh"] {
+            XCTAssertFalse(r.out.contains(bad), "不該出現「\(bad)」：\(r.out)")
+        }
+    }
+
+    /// 兩則回 125 的訊息印出的 TMPDIR（第 3 項）：只印前 200 位元組、可印的 ASCII 以外一律 `\xHH`，C1 控制字元、
+    /// 雙向覆寫、零寬字元都不原樣進 context。第二則由 `--version` 把 TMPDIR 搬走造成（root 也成立，chmod 不行）。
+    // spec-example: session-start-cli-check / The TMPDIR in the message is cut and shows only printable ASCII
+    func testTheTMPDIRInTheMessagesIsCutAndShowsOnlyPrintableASCII() throws {
+        let c1 = "\u{85}", rlo = "\u{202E}", zw = "\u{200B}"
+        let seg = String(repeating: "x", count: 240)
+        let long = [seg, seg, seg, seg].joined(separator: "/")
+        func shownLine(_ out: String) -> String { out.split(separator: "\n").first { $0.contains("TMPDIR=") }.map(String.init) ?? "" }
+        let missing = root.appendingPathComponent("no/\(c1)a\(rlo)b\(zw)c/\(long)").path
+        let r1 = try runHook(["FAKE_VERSION": try short("D"), "FAKE_CONTRACT": "\(Self.required)", "TMPDIR": missing])
+        assertQuietSuccess(r1)
+        // 真的要建出來的這一個只用一段（root 之後約 250 位元組）：四段的 `long` 約 1,000 位元組，加上 macOS 的 TMPDIR
+        //（/var/folders/…/T/）與 root 就超過 macOS 的 PATH_MAX（1,024），createDirectory 會回「檔名過長」。超過 200 位元組
+        // 就夠測截斷；上面不存在的那一個不建，照舊用 `long`。
+        let tmp = root.appendingPathComponent("t-\(c1)\(rlo)/\(seg)")
+        XCTAssertLessThan(tmp.path.utf8.count, 1024, "要建的目錄超過 macOS 的 PATH_MAX：\(tmp.path.utf8.count) 位元組")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        try writeExecutable("stubs/bin/akashic", """
+            #!/bin/bash
+            case "$1" in
+              --version) /bin/mv "$TMPDIR" "$TMPDIR.gone"; echo "\(try short("D"))" ;;
+              fulltext) echo "fulltext-contract \(Self.required)" ;;
+              *) exit 64 ;;
+            esac
+            """)
+        let r2 = try runHook(["TMPDIR": tmp.path])
+        assertQuietSuccess(r2)
+        XCTAssertTrue(r2.out.contains("沒有比對契約"), r2.out)
+        for (what, line) in [("--version", shownLine(r1.out)), ("契約", shownLine(r2.out))] {
+            XCTAssertFalse(line.isEmpty, "\(what)：沒有 TMPDIR 那一行")
+            XCTAssertFalse(line.contains(c1) || line.contains(rlo) || line.contains(zw), "\(what)：C1／雙向覆寫／零寬字元原樣印出：\(line)")
+            XCTAssertTrue(line.contains("\\xc2\\x85"), "\(what)：C1 字元應寫成 \\xHH：\(line)")
+            XCTAssertTrue(line.contains("只印前 200"), "\(what)：要說截掉了：\(line)")
+            XCTAssertLessThan(line.utf8.count, 600, "\(what)：\(line)")
+        }
+    }
+
+    /// 跑探測的 shell 被停住、計時器收掉 CLI，再放行那個 shell，回傳 hook 的輸出（第 5、6 項共用）。
+    /// `cliBody` 是假 CLI 在寫下 PID 之前要做的事；之後它睡 300 秒，所以 40 秒內結束只會是計時器收的。
+    private func runWithTheProbeShellStopped(tmp: String, cliBody: String) throws -> (out: String, fired: Bool) {
+        let ids = root.appendingPathComponent("probe-ids")
+        try writeExecutable("stubs/bin/akashic", "#!/bin/bash\n\(cliBody)\necho \"$PPID $$\" > '\(ids.path)'\nexec /bin/sleep 300\n")
+        var e = scrubbedGitEnvironment()
+        e["LANG"] = "C.UTF-8"
+        e["PATH"] = root.appendingPathComponent("stubs/bin").path + ":/usr/bin:/bin"
+        e["CLAUDE_PLUGIN_ROOT"] = root.appendingPathComponent("plugin").path
+        e["AKASHIC_SOURCE_DIR"] = src.path
+        e["TMPDIR"] = tmp
+        let p = Process()
+        p.executableURL = root.appendingPathComponent("plugin/hooks/check-cli.sh")
+        p.environment = e
+        let o = Pipe()
+        p.standardOutput = o; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+        try p.run()
+        var owner: Int32 = 0, cli: Int32 = 0
+        for _ in 0..<200 {
+            if let s = try? String(contentsOf: ids, encoding: .utf8) {
+                let v = s.split(whereSeparator: { $0 == " " || $0 == "\n" }).compactMap { Int32($0) }
+                if v.count == 2, v[0] > 1, v[1] > 1 { owner = v[0]; cli = v[1]; break }
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        guard owner > 1, cli > 1, owner != p.processIdentifier, owner != getpid(), cli != getpid() else {
+            p.terminate(); p.waitUntilExit()
+            XCTFail("假 CLI 沒有起來，或讀到的 PID 不是探測的 shell 與 CLI：\(owner) \(cli)")
+            return ("", false)
+        }
+        kill(owner, SIGSTOP)
+        var fired = false
+        for _ in 0..<400 {
+            if hasExited(cli) { fired = true; break }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        kill(owner, SIGCONT)
+        let out = o.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (String(decoding: out, as: UTF8.self), fired)
+    }
+
+    /// TMPDIR 長到探測的目錄與 `out` 建得出來、而 7 位元組的標記名（舊名 `timeout`）超過 PATH_MAX（第 5 項；macOS 991–994
+    /// 位元組，Linux 4063–4066）：計時器收掉 CLI 的那一次仍是逾時，不是結束碼 137。先自證前提：那個長度下 `out` 建得出來、
+    /// 7 位元組的名字建不出來。
+    // spec-example: session-start-cli-check / A TMPDIR too long for a longer marker name still reports a timeout
+    func testATMPDIRTooLongForALongerMarkerNameStillReportsATimeout() throws {
+        let long = try longTmp(length: Int(PATH_MAX) - 32)
+        let fm = FileManager.default
+        let dir = long + "/akashic-check-cli.ABCDEF"
+        try fm.createDirectory(atPath: dir, withIntermediateDirectories: false)
+        // open(2) 而不是 FileManager.createFile：後者先寫一個名字更長的暫存檔再改名，在這個長度下本身就會失敗
+        let fd = open(dir + "/out", O_CREAT | O_WRONLY, 0o600)
+        XCTAssertGreaterThanOrEqual(fd, 0, "前提：這個長度下 out 要建得出來")
+        if fd >= 0 { close(fd) }
+        XCTAssertNil(try? fm.createDirectory(atPath: dir + "/timeout", withIntermediateDirectories: false), "前提：7 位元組的名字要建不出來")
+        try fm.removeItem(atPath: dir)
+        let r = try runWithTheProbeShellStopped(tmp: long, cliBody: ":")
+        XCTAssertTrue(r.fired, "計時器沒有在 40 秒內收掉 CLI")
+        XCTAssertTrue(r.out.contains("沒有回應"), r.out)
+        XCTAssertFalse(r.out.contains("結束碼 137"), r.out)
+    }
+
+    /// 標記路徑上是 dangling symlink（第 6 項）：計時器的 `mkdir` 照設計失敗、照樣收掉整組；分類也要把它算成標記在場（與計時器
+    /// 同一個定義），報成逾時，不是結束碼 137。
+    // spec-example: session-start-cli-check / A dangling symbolic link at the marker's path makes the timer's stop a timeout
+    func testADanglingSymbolicLinkAtTheMarkersPathMakesTheTimersStopATimeout() throws {
+        let tmp = try emptyTmp()
+        let planted = root.appendingPathComponent("planted")
+        let nowhere = root.appendingPathComponent("nowhere").path
+        let r = try runWithTheProbeShellStopped(tmp: tmp.path,
+                                                cliBody: "/bin/ln -s '\(nowhere)' \"$PROBE_TIMED_OUT\" && echo ok > '\(planted.path)'")
+        XCTAssertTrue(r.fired, "計時器沒有在 40 秒內收掉 CLI")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: planted.path), "假 CLI 沒有放成 symlink，量不到")
+        XCTAssertTrue(r.out.contains("沒有回應"), r.out)
+        XCTAssertFalse(r.out.contains("結束碼 137"), r.out)
     }
 }

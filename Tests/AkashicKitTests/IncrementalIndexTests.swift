@@ -251,6 +251,47 @@ final class IncrementalIndexTests: XCTestCase {
         try assertMatchesRebuild()
     }
 
+    /// 索引與磁碟相符時，擋下增量更新的就只剩隔離檔數。上面那個測試的索引在編輯前已經過期，分不出是哪一個條件。
+    func testAQuarantinedFileForcesARebuildEvenWhenTheIndexIsCurrent() throws {
+        try Data("bad: [".utf8).write(to: store.root.appendingPathComponent("entities/bad.yaml"))
+        try index.rebuild()
+        try markRows()
+        XCTAssertNil(try index.ensureFresh())
+        XCTAssertNil(index.prepareEdit(citekey: key))
+        _ = try service.tag(citekey: key, add: ["one"], remove: [])
+        XCTAssertTrue(try wasRebuilt())
+        try assertMatchesRebuild()
+    }
+
+    /// 索引不是單純的資料庫檔時不沿用，換上重建的那一份之後，下一次編輯又能增量更新。
+    func testAnIndexThatIsNotAPlainDatabaseIsReplaced() throws {
+        let path = store.indexURL.path
+        func alter(_ sql: String) -> () throws -> Void {
+            { let db = try SQLiteDB(path: path, readOnly: false); try db.execute(sql); db.closeForHandoff() }
+        }
+        let cases: [(String, () throws -> Void)] = [
+            ("trigger", alter("CREATE TRIGGER t AFTER INSERT ON entries BEGIN DELETE FROM tags; END")),
+            ("view", alter("CREATE VIEW v AS SELECT 1")),
+            ("link", {
+                try FileManager.default.moveItem(atPath: path, toPath: path + ".real")
+                try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: path + ".real")
+            }),
+            ("journal", { try Data().write(to: URL(fileURLWithPath: path + "-journal")) }),
+        ]
+        for (name, change) in cases {
+            try index.rebuild()
+            try markRows()
+            try change()
+            _ = try service.tag(citekey: key, add: [name], remove: [])
+            XCTAssertTrue(try wasRebuilt(), name)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: path + "-journal"), name)
+            try markRows()
+            _ = try service.tag(citekey: key, add: [name + "-again"], remove: [])
+            try assertIncremental()
+            try assertMatchesRebuild()
+        }
+    }
+
     // spectra-scenario: library-index / An index of another schema version is present / an index one version behind
     func testAnOlderSchemaIsReplacedNotAltered() throws {
         let old = try SQLiteDB(path: store.indexURL.path, readOnly: false)

@@ -9,11 +9,17 @@ import AkashicIndex
 /// 比對與擷取文字只讀取已唯一定位的作品，不為讀取而寫入索引。
 private func fulltextEntry(_ citekey: String, in store: LibraryStore) throws -> Entry {
     if let entry = LibraryIndex(store: store).currentUniqueEntry(citekey: citekey) { return entry }
-    let entries = try store.load().entries
+    let load = try store.load()
+    let entries = load.entries
     if entries.unlocatableCitekeys.contains(citekey) {
         throw SkillToolError.failure("work「\(displaySafeInvisible(citekey, max: 200))」無法唯一定位——先修好（#628／#641）")
     }
     guard let entry = entries.first(where: { $0.citekey == citekey }) else {
+        // 與 `get-entry` 相同：有讀不進來的檔時，查無不等於不存在
+        guard load.quarantined.isEmpty else {
+            throw SkillToolError.failure("無法判定：citekey「\(displaySafeInvisible(citekey, max: 200))」——store 另有 "
+                + "\(load.quarantined.count) 個檔 quarantined，該 citekey 或許在其中；見 akashic doctor")   // display-safe-exempt: count 是 Int
+        }
         throw SkillToolError.failure("找不到 citekey「\(displaySafeInvisible(citekey, max: 200))」")
     }
     return entry

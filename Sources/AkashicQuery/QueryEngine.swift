@@ -63,8 +63,8 @@ public struct QueryEngine {
         db = try SQLiteDB(path: indexPath.path, readOnly: true)
     }
 
-    package init<Value>(lookup: LibraryIndex.Lookup<Value>) {
-        db = lookup.database
+    package init<Value>(lookup: LibraryIndex.Lookup<Value>) throws {
+        db = try lookup.database.get()
     }
 
     /// 空查詢結果仍需區分「沒有」與「可能在隔離檔中」。查不到計數時交給呼叫端重新確認。

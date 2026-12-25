@@ -113,14 +113,18 @@ struct CreateEntryCmd: ParsableCommand {
         }
         print("✓ created \(report.created.count)")   // display-safe-exempt: Int
         Self.printDOIHits(report.doiHits)
+        if let failure = report.indexFailure {
+            print("⚠ 以上作品已經建立，不要重試，重試會再建一筆。索引沒有更新：\(displaySafeClipOnly(failure, max: 3_200))")   // display-safe-exempt: failure 已消毒（生產端 displaySafeError），只截
+        }
         if !report.writeFailures.isEmpty {
-            print("failed \(report.writeFailures.count)（磁碟層，其餘已寫入且 index 已重建）：")   // display-safe-exempt: Int
+            print("failed \(report.writeFailures.count)（磁碟層，其餘已寫入）：")   // display-safe-exempt: Int
             for f in report.writeFailures.prefix(10) {
                 print("  ! \(displaySafe(f.title, max: 80)) — \(displaySafeClipOnly(f.error, max: 3_200))")   // display-safe-exempt: error 已消毒（生產端 displaySafeError，R28 D80），只截
             }
-            // **有任何一筆沒寫成就非零退出**：`akashic create-entry … && next` 不得在部分寫入時往下走
-            throw ExitCode(1)
         }
+        // **有任何一筆沒寫成、或索引沒有更新就非零退出**：`akashic create-entry … && next` 不得在部分寫入時往下走，
+        // 而 `query` 不會自己重建索引，往下查會查不到剛建的作品
+        if !report.writeFailures.isEmpty || report.indexFailure != nil { throw ExitCode(1) }
     }
 
     /// #637：DOI 已在庫時具名回報。DOI 相等依 `identity-is-judged-not-matched` 足以判定指的是同一篇，但建檔不拒絕：erratum 會與原文

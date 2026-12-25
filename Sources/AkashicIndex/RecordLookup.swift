@@ -21,7 +21,9 @@ extension LibraryIndex {
     package struct Lookup<Value> {
         package let record: Value?
         package let quarantinedCount: Int
-        package let database: SQLiteDB
+        /// 查反向關係用的索引。索引建不起來時存的是原因，用到的時候才擲出：
+        /// 只需要回答「找不到」的讀取不必用索引，不該因此失敗。
+        package let database: Result<SQLiteDB, Error>
     }
 
     package func withEntry<R>(citekey: String, _ read: (Lookup<Entry>) throws -> R) throws -> R {
@@ -48,12 +50,12 @@ extension LibraryIndex {
         guard let current = freshDatabase(for: inputs),
               let rows = try? current.db.query(sql, bind: [key]) else { return nil }
         if rows.isEmpty || !StoreKey.isValid(key) {
-            return Lookup(record: nil, quarantinedCount: current.quarantined, database: current.db)
+            return Lookup(record: nil, quarantinedCount: current.quarantined, database: .success(current.db))
         }
         guard rows.count == 1, let raw = rows.first?["uuid"] as? String, let uuid = UUID(uuidString: raw),
               let one = try? store.readIndexedRecord(id: uuid, kind: kind, key: key),
               let record = select(one), record[keyPath: id] == uuid else { return nil }
-        return Lookup(record: record, quarantinedCount: current.quarantined, database: current.db)
+        return Lookup(record: record, quarantinedCount: current.quarantined, database: .success(current.db))
     }
 
     /// macOS 在索引原子換檔後，舊連線即使仍在唯讀交易中，讀取未快取的頁面
@@ -64,24 +66,38 @@ extension LibraryIndex {
                                   select: (LibraryLoad) -> Value?) throws -> R {
         for _ in 0..<2 {
             var generation = indexFileID()
-            let hit: Lookup<Value>
-            if let current = currentLookup(kind, key: key, sql: sql, id: id,
-                                           inputs: IndexInputs(store), select: select) {
-                hit = current
-            } else {
-                // 重建時已取得記錄，不再解碼第二次。
-                let records = try rebuildAndLoad().records
-                generation = indexFileID()
-                let db: SQLiteDB
-                if let inputs = records.inputs {
-                    guard let fresh = freshDatabase(for: inputs) else { continue }
-                    db = fresh.db
-                } else {
-                    db = try SQLiteDB(path: store.indexURL.path, readOnly: true)
+            var hit = currentLookup(kind, key: key, sql: sql, id: id, inputs: IndexInputs(store), select: select)
+            if hit == nil {
+                let source = try readRecords()
+                let rebuilt: Records?
+                do {
+                    rebuilt = try publishRebuild(startingWith: source)?.records
+                } catch let error as IndexError where error.meansUnreadableStore {
+                    throw error
+                } catch {
+                    // 兩筆作品共用 citekey、等不到鎖等情形。記錄已經讀到，不需要索引的答案照樣給。
+                    return try read(Lookup(record: select(source.load.withoutShadowedLegacyCopies()),
+                                           quarantinedCount: source.load.quarantined.count,
+                                           database: .failure(error)))
                 }
-                hit = Lookup(record: select(records.load.withoutShadowedLegacyCopies()),
-                             quarantinedCount: records.load.quarantined.count, database: db)
+                generation = indexFileID()
+                if let rebuilt {
+                    // 重建時已取得記錄，不再解碼第二次。
+                    let db: SQLiteDB
+                    if let inputs = rebuilt.inputs {
+                        guard let fresh = freshDatabase(for: inputs) else { continue }
+                        db = fresh.db
+                    } else {
+                        db = try SQLiteDB(path: store.indexURL.path, readOnly: true)
+                    }
+                    hit = Lookup(record: select(rebuilt.load.withoutShadowedLegacyCopies()),
+                                 quarantinedCount: rebuilt.load.quarantined.count, database: .success(db))
+                } else {
+                    // 別的程式剛發布了相符的索引：用它讀單筆，不必重讀整個庫。
+                    hit = currentLookup(kind, key: key, sql: sql, id: id, inputs: IndexInputs(store), select: select)
+                }
             }
+            guard let hit else { continue }
             let result = Result { try read(hit) }
             if let generation, generation == indexFileID() { return try result.get() }
         }

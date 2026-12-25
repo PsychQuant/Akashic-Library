@@ -184,7 +184,7 @@ public final class AkashicService {
         //
         // 兩條衍生鏈**都已存在**（`QueryEngine` 走 SQLite 的 `relations` 表），修法
         // 純粹是接線。這與該規則失敗史的原句同形：「衍生鏈完整，但只有 MCP 接上去」。
-        let engine = QueryEngine(lookup: lookup)
+        let engine = try QueryEngine(lookup: lookup)
 
         // `citedBy` ＝ 封閉列舉第 2 條邊（`cites`）的反向。
         let citedBy = try engine.citedBy(entry.citekey)
@@ -811,7 +811,7 @@ public final class AkashicService {
         let (key, name) = try Self.personLookupArguments(key: rawKey, name: rawName)
         func personPayload(key: String, lookup: LibraryIndex.Lookup<Person>) throws -> String {
             let record = lookup.record
-            let engine = QueryEngine(lookup: lookup)
+            let engine = try QueryEngine(lookup: lookup)
             // 存在性判準用全集（scoped 過濾不可誤報 notFound——person 可能只是不在該 library）
             let allPubs = try engine.personPublications(key: key, library: nil)
             guard record != nil || !allPubs.isEmpty else {
@@ -1307,6 +1307,9 @@ public final class AkashicService {
                                       "written": report.written.contains(citekey)]   // display-safe-exempt: report.written、citekey：Bool（contains 的結果；citekey 只是查找鍵，不進結果）
             if action == "add" { out["basis"] = report.basis }
             if let skip = report.skipped.first { out["skipped"] = skip.reason }   // display-safe-exempt: reason 已逐項消毒（LibraryMembershipViolation.message）
+            if let failure = report.indexFailure {
+                Self.noteIndexUpdateFailure(failure, in: &out, written: "書單已經寫入，不必重試。")
+            }
             return try jsonString(out)
         default:
             throw ServiceError.invalid("未知 action「\(displaySafeInvisible(action, max: 120))」（list/create/add/remove/set-kind/check）")
@@ -1330,6 +1333,8 @@ public final class AkashicService {
         public var basis: String = ""
         /// 寫入或略過的 citekey 當下的 membership（略過的是未改動的原值）。
         public var libraries: [String: [String]] = [:]
+        /// 書單已寫入、索引沒有更新時的原因（已消毒）。只擲錯會連逐筆的寫入失敗一起丟掉（#893）。
+        public var indexFailure: String?
         public init() {}
     }
 
@@ -1424,7 +1429,11 @@ public final class AkashicService {
             }
         }
         if !report.written.isEmpty {
-            try index.updateAfterWrite(report.writeFailures.isEmpty && report.written.count == changes.count ? update : nil)
+            do {
+                try index.updateAfterWrite(report.writeFailures.isEmpty && report.written.count == changes.count ? update : nil)
+            } catch {
+                report.indexFailure = displaySafeError(error, max: 512)
+            }
         } else if !report.unchanged.isEmpty, let records {
             try index.ensureFresh(reusing: records)
         }
@@ -2587,6 +2596,8 @@ public final class AkashicService {
         public var created: [Created] = []
         public var writeFailures: [WriteFailure] = []
         public var doiHits: [DOIHit] = []
+        /// 作品已寫入、索引沒有更新時的原因（已消毒）。只擲錯的話呼叫端拿不到剛產生的 citekey，重試會建出重複的作品（#893）。
+        public var indexFailure: String?
         public init() {}
     }
 
@@ -2665,7 +2676,11 @@ public final class AkashicService {
         }
         // 3. 一次 rebuild（有寫入才跑）
         if !report.created.isEmpty {
-            try index.updateAfterWrite(report.writeFailures.isEmpty ? update : nil)
+            do {
+                try index.updateAfterWrite(report.writeFailures.isEmpty ? update : nil)
+            } catch {
+                report.indexFailure = displaySafeError(error, max: 512)
+            }
         }
         return report
     }
@@ -2773,6 +2788,9 @@ public final class AkashicService {
                 ["doi": displaySafeInvisible($0.doi, max: 200),
                  "existing": Self.cappedCitekeys($0.existing)] as [String: Any]
             }
+        }
+        if let failure = report.indexFailure {
+            Self.noteIndexUpdateFailure(failure, in: &out, written: "作品已經建立，不要重試，重試會再建一筆。")
         }
         return try jsonString(out)
     }
@@ -3699,7 +3717,7 @@ public final class AkashicService {
                 }
                 throw ServiceError.notFound("venue「\(displaySafeInvisible(key, max: 200))」")
             }
-            let engine = QueryEngine(lookup: lookup)
+            let engine = try QueryEngine(lookup: lookup)
             let works = try engine.venueWorks(key: key)
             var d: [String: Any] = [
                 // **`record.key` 而非查找用的 `key`**：輸出該反映**記錄**，不是使用者輸入的
@@ -4497,10 +4515,11 @@ public final class AkashicService {
         }
         // 分割互斥與孤兒檢查由 `writeVenue` → `assertVenueWritable` → `Venue.validate()`
         // 擋——這裡不重造一份（同 ISSN 那段的立場）。
-        let rebuildFailure: Error?
-        if try store.canKeepFile(original, venue) {
-            try LibraryIndex(store: store).ensureFresh()
-            rebuildFailure = nil
+        var rebuildFailure: Error?
+        let unchanged = try store.canKeepFile(original, venue)
+        if unchanged {
+            // 沒有變更時也不讓索引的錯誤蓋掉報告：呼叫端要知道那些名字本來就在
+            do { try LibraryIndex(store: store).ensureFresh() } catch { rebuildFailure = error }
         } else {
             try store.writeVenue(venue)
             // 寫檔之後 index 重建失敗不讓呼叫失敗（#559 R2 verify 第 12／18／20／30 列）：撤回的報告（呼叫前的 index、displayNameChanged）是那兩件事
@@ -4558,7 +4577,8 @@ public final class AkashicService {
         }
         if let rebuildFailure {
             Self.noteIndexRebuildFailure(rebuildFailure, in: &payload,
-                                         written: "這次 update-venue 已經寫入磁碟——報告是改了什麼的唯一一份（撤回的原位置與顯示名的變化只在這裡），重試可能被拒或多寫一筆記錄，先把報告存下來。")
+                                         written: unchanged ? "這次 update-venue 沒有變更，沒有改寫檔案。"
+                                             : "這次 update-venue 已經寫入磁碟——報告是改了什麼的唯一一份（撤回的原位置與顯示名的變化只在這裡），重試可能被拒或多寫一筆記錄，先把報告存下來。")
         }
         return try jsonString(payload)
     }

@@ -610,7 +610,7 @@ struct MigrateProvenance: ParsableCommand {
         // **先報失敗再說成功**（同 ResolvePeople 的紀律）：中途失敗時 store 半新
         // 半舊，不說出來的話使用者以為什麼都沒發生或全部完成。
         if !report.failures.isEmpty {
-            print("寫入失敗 \(report.failures.count) 筆（其餘已落地，可修好後重跑——遷移是冪等的）：")
+            print("寫入失敗 \(report.failures.count) 筆（\(report.records.isEmpty ? "本次沒有任何一筆寫入" : "其餘已落地")，可修好後重跑——遷移是冪等的）：")   // display-safe-exempt: Int 與固定字串
             for f in report.failures.prefix(20) {
                 print("  ✗ \(displaySafeInvisible(f.record, max: 200)) — \(displaySafeClipOnly(f.reason, max: 4_096))")   // display-safe-exempt: f.reason：已消毒——migrate-provenance 的 reason 是字面常量或 displaySafeError 的產出（R30；R29 verify 第 2 列：混合載體），只截
             }
@@ -625,7 +625,7 @@ struct MigrateProvenance: ParsableCommand {
             // 沒變，卻報了一個這個 store 從來不是的數字。
             let fmt = (try? StoreVersion.read(root: store.root)).map(String.init) ?? "未知"
             print("  store format 不變（\(fmt)）；舊 binary 仍讀得懂")
-            print("  變更未經版控 gate——用 git diff 檢查後再 commit")
+            if !report.records.isEmpty { print("  變更未經版控 gate——用 git diff 檢查後再 commit") }
         }
         // **部分失敗必須非零退出**（#146 verify G1）。我引的既有紀律有**三塊**，
         // 而本 repo 四處都是三塊一起用的（`ResolvePeople`、`ImportZotero`、

@@ -122,6 +122,7 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(after.title, "Updated externally",
                        "衍生層編輯不可用記憶體舊快照覆寫外部剛寫入的書目層")
         XCTAssertTrue(after.akashic.tags.contains("keeper"))
+        XCTAssertNotNil(state.lastExternalSyncAt, "外部的修改隨這次寫入進了畫面，同步提示要出現")
     }
 
     func testLoadBumpsReloadCount() throws {

@@ -13,8 +13,8 @@ public enum SQLiteError: Error, LocalizedError {
         // #158 verify R4：`sql` 由**呼叫端**建構，所以這條 exempt 依賴一個**跨模組
         // 不變式**——SQL 文字只由程式字面片段組成、所有值走 `?` bind。釘在這裡而不是
         // 寫在別的檔案的 opt-out 理由裡，是因為改 SQL 建構的人會看見這一行。
-        // 唯一的 SQL 內插點：`AkashicQuery/QueryEngine.swift:100` 的 `\(whereClause)`，
-        // 內插的是 `conditions` 陣列（全為程式字面片段 + `?`），值全走 bind。
+        // SQL 裡的內插只有三種：程式字面的條件片段、程式字面的表名、`?` 佔位串
+        // （`QueryEngine` 與 `IncrementalIndex`）。值全走 bind。
         case .prepareFailed(let m, let sql): return "SQLite prepare 失敗：\(m)（\(sql)）"   // display-safe-exempt: m 是 errmsg；sql 見上方不變式
         case .stepFailed(let m, let sql): return "SQLite step 失敗：\(m)（\(sql)）"   // display-safe-exempt: m、sql：同 prepareFailed 的不變式
         // #158 verify R4：**這條與上面三條不同**——`bindFailed` 的 payload 曾經是

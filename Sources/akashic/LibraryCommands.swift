@@ -228,12 +228,21 @@ private func runMembership(options: LibraryOptions, action: String, libraryKey: 
             for f in report.writeFailures {
                 print("  ! \(displaySafe(f.citekey, max: 200)) — \(displaySafeClipOnly(f.error, max: 3_200))")   // display-safe-exempt: error 已消毒（生產端 displaySafeError，R28 D80），只截
             }
-            throw RuntimeFailure.state("\(report.writeFailures.count) 筆寫入失敗（其餘已寫入且 index 已重建）")   // display-safe-exempt: Int
+            if let failure = report.indexFailure {
+                print("  ! 索引沒有更新：\(displaySafeClipOnly(failure, max: 3_200))")   // display-safe-exempt: failure 已消毒（生產端 displaySafeError），只截
+            }
+            throw RuntimeFailure.state("\(report.writeFailures.count) 筆寫入失敗（其餘已寫入）")   // display-safe-exempt: Int
         }
         return report
     } catch let e as ServiceError {
         throw RuntimeFailure.state(displaySafeErrorText(e))
     }
+}
+
+/// `query` 不會自己重建索引，沒更新成功要說出原因並以非零結束（#893）。
+private func requireUpdatedIndex(_ report: AkashicService.MembershipReport) throws {
+    guard let failure = report.indexFailure else { return }
+    throw RuntimeFailure.state("書單已寫入 \(report.written.count) 筆，索引沒有更新：\(displaySafeClipOnly(failure, max: 3_200))")   // display-safe-exempt: Int；failure 已消毒（生產端 displaySafeError），只截
 }
 
 struct LibraryAdd: ParsableCommand {
@@ -264,6 +273,7 @@ struct LibraryAdd: ParsableCommand {
         if report.written.isEmpty, report.unchanged.isEmpty, !report.skipped.isEmpty {
             throw RuntimeFailure.state("\(report.skipped.count) 筆全部不符 library「\(displaySafeInvisible(libraryKey, max: 200))」的成員規則，零寫入")   // display-safe-exempt: Int
         }
+        try requireUpdatedIndex(report)
     }
 }
 
@@ -285,5 +295,6 @@ struct LibraryRemove: ParsableCommand {
         for ck in report.unchanged {
             print("原本不在書單，未重寫：\(displaySafe(ck, max: 200))")
         }
+        try requireUpdatedIndex(report)
     }
 }

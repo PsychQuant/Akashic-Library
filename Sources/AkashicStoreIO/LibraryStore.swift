@@ -450,11 +450,14 @@ public final class LibraryStore {
                         return tag.count == 8 && tag.allSatisfy { $0.isHexDigit && !$0.isUppercase }
                     }
                     if name.hasPrefix(".") {
-                        // rebuild temp：`.<stem>.sqlite.rebuild-<UUID>`
+                        // 重建與增量更新（#893）的 temp：`.<stem>.sqlite.rebuild-<UUID>`、`.<stem>.sqlite.update-<UUID>`，
+                        // 增量更新在 temp 上開交易，所以也可能留下它的側車
                         let body = name.dropFirst()
-                        guard let r = body.range(of: ".sqlite.rebuild-") else { return false }
-                        guard isIndexStem(body[body.startIndex..<r.lowerBound]) else { return false }
-                        return UUID(uuidString: String(body[r.upperBound...])) != nil
+                        guard let r = body.range(of: ".sqlite.rebuild-") ?? body.range(of: ".sqlite.update-"),
+                              isIndexStem(body[body.startIndex..<r.lowerBound]) else { return false }
+                        var tag = body[r.upperBound...]
+                        for suffix in ["-wal", "-shm", "-journal"] where tag.hasSuffix(suffix) { tag = tag.dropLast(suffix.count) }
+                        return UUID(uuidString: String(tag)) != nil
                     }
                     for suffix in [".sqlite", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal"]
                     where name.hasSuffix(suffix) {

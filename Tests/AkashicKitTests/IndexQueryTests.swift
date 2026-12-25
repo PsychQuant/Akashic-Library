@@ -96,7 +96,7 @@ final class IndexQueryTests: XCTestCase {
         var first: (String, [String])?
         var calls = 0
         let second = try index.withEntry(citekey: key) { lookup -> (String, [String]) in
-            let reader = QueryEngine(lookup: lookup)
+            let reader = try QueryEngine(lookup: lookup)
             var target = try XCTUnwrap(lookup.record)
             let title = target.title
             calls += 1
@@ -166,6 +166,28 @@ final class IndexQueryTests: XCTestCase {
         XCTAssertEqual(try index.withEntry(citekey: "absent") { $0.quarantinedCount }, 0)
         try Data("format: 9999\n".utf8).write(to: StoreVersion.url(in: root), options: .atomic)
         XCTAssertThrowsError(try index.withEntry(citekey: "olsson1979maximum") { $0.record })
+    }
+
+    /// 兩筆作品共用 citekey 時索引建不起來。找不到的鍵不必用到索引，仍要答得出來；用得到索引的才擲錯。
+    // spectra-scenario: library-index / The index cannot be rebuilt / two works share a citekey
+    func testAMissingKeyIsAnsweredWhenTheIndexCannotBeBuilt() throws {
+        let index = LibraryIndex(store: store)
+        let key = "olsson1979maximum"
+        let twin = Entry(id: UUID(), citekey: key, type: .book, title: "Twin")
+        try EntryYAML.encode(twin).write(to: store.entityURL(id: twin.id), atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try index.rebuild())
+        for work in [try index.withEntry(citekey: "nobody2020x") { ($0.record == nil, $0.quarantinedCount) },
+                     try index.withVenue(key: "nobody2020x") { ($0.record == nil, $0.quarantinedCount) }] {
+            XCTAssertTrue(work.0)
+            XCTAssertEqual(work.1, 0)
+        }
+        try Data("malformed: [".utf8).write(to: store.libraryURL(key: "unreadable"))
+        XCTAssertEqual(try index.withEntry(citekey: "nobody2020x") { $0.quarantinedCount }, 1)
+        XCTAssertThrowsError(try index.withEntry(citekey: key) { try QueryEngine(lookup: $0) })
+        // 不是文獻庫的目錄讀出零筆，不能當成「找不到」。
+        try FileManager.default.removeItem(at: store.entitiesDir)
+        try? FileManager.default.removeItem(at: store.entriesDir)
+        XCTAssertThrowsError(try index.withEntry(citekey: "nobody2020x") { $0.quarantinedCount })
     }
 
     func testBatchSummariesKeepEachAuthorOrderAndDoNotDropAuthorlessEntries() throws {

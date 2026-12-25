@@ -412,4 +412,23 @@ extension CreateEntryCLITests {
         let keys = try loadedEntries().map(\.citekey)
         XCTAssertTrue(keys.isEmpty, "可預期的失敗：整批零寫入。實際：\(keys)")
     }
+
+    /// 作品寫入之後索引更新失敗：照樣印出建立的 citekey，說明不要重試，以非零結束（#893）。
+    func testCreatedWorksArePrintedWhenTheIndexCannotBeUpdated() throws {
+        try blockIndex(of: LibraryStore(root: root))
+        let r = try runCLI(["create-entry", "--format", "json"], stdin: """
+        {"type":"periodical-article","title":"Kept","authors":["Some Author"],"date":"2024"}
+        """)
+        XCTAssertNotEqual(r.status, 0, r.out)
+        XCTAssertTrue(r.out.contains("author2024kept") && r.out.contains("✓ created 1"), r.out)
+        XCTAssertTrue(r.out.contains("索引沒有更新") && r.out.contains("不要重試"), r.out)
+        XCTAssertEqual(try loadedEntries().map(\.citekey), ["author2024kept"])
+    }
+}
+
+/// 索引的位置放一個非空目錄，換檔必定失敗，寫作品不受影響。
+func blockIndex(of store: LibraryStore) throws {
+    try? FileManager.default.removeItem(at: store.indexURL)
+    try FileManager.default.createDirectory(at: store.indexURL.appendingPathComponent("occupied"),
+                                            withIntermediateDirectories: true)
 }

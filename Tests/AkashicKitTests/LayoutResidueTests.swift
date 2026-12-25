@@ -157,6 +157,13 @@ final class LayoutResidueTests: XCTestCase {
             at: root.appendingPathComponent(".akashic/.index.sqlite.manual-backup"))
         try touch(".akashic/.index.sqlite.rebuild-\(UUID().uuidString)")
         XCTAssertTrue(try store.layoutResidue().contains { $0.hasPrefix(".akashic/") })
+        // 增量更新的 temp 與它的交易日誌也是（#893）；形似而不是 UUID 的仍然不是
+        let update = ".akashic/.index.sqlite.update-\(UUID().uuidString)"
+        try touch(update)
+        try touch(update + "-journal")
+        XCTAssertTrue(try store.layoutResidue().contains { $0.hasPrefix(".akashic/") })
+        try touch(".akashic/.index.sqlite.update-backup")
+        XCTAssertFalse(try store.layoutResidue().contains { $0.hasPrefix(".akashic/") })
     }
 
     /// FN-2：SQLite 側車（-wal/-shm/-journal）是衍生物——崩過的孤兒正好帶著它們。

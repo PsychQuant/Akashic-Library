@@ -123,4 +123,17 @@ final class LibraryRuleCLITests: XCTestCase {
         r = try cli(["rename", "ex2-2020a", "ex2-2020b"])
         XCTAssertEqual(r.status, 0, r.output)
     }
+
+    /// 書單寫入之後索引更新失敗：照樣列出加入的作品，再回報索引的原因並以非零結束（#893）。
+    func testMembershipIsPrintedWhenTheIndexCannotBeUpdated() throws {
+        try store.writeLibrary(Library(key: "reading", name: "Reading", membership: .topic))
+        try blockIndex(of: store)
+        for (action, member) in [("add", true), ("remove", false)] {
+            let r = try cli(["library", action, "reading", "keep2020a"])
+            XCTAssertNotEqual(r.status, 0, r.output)
+            XCTAssertTrue(r.output.contains("keep2020a") && r.output.contains("索引沒有更新"), r.output)
+            let entry = try XCTUnwrap(store.load().entries.first { $0.citekey == "keep2020a" })
+            XCTAssertEqual(entry.akashic.libraries.contains("reading"), member, action)
+        }
+    }
 }

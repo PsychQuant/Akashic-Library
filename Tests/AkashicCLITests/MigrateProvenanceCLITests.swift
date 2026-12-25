@@ -116,5 +116,20 @@ final class MigrateProvenanceCLITests: XCTestCase {
                           "部分失敗必須非零退出——半新半舊的 store 不得被 `&&` 讀成成功")
         XCTAssertFalse(r.out.contains("NSCocoaErrorDomain"),
                        "訊息要是 localizedDescription 不是 NSError dump（G3）：\(r.out)")
+        XCTAssertFalse(r.out.contains("其餘已落地"), "只有一筆而且沒寫成，沒有「其餘」：\(r.out)")
+        XCTAssertFalse(r.out.contains("git diff"), "沒有變更就不必檢查：\(r.out)")
+
+        // #892：解鎖後重跑要完成遷移，再跑一次才回報不需要。
+        let unlock = Process()
+        unlock.executableURL = URL(fileURLWithPath: "/usr/bin/chflags")
+        unlock.arguments = ["nouchg", f.path]
+        try unlock.run(); unlock.waitUntilExit()
+        let retried = try runCLI(["migrate-provenance"])
+        XCTAssertEqual(retried.status, 0, retried.out)
+        XCTAssertTrue(retried.out.contains("✓"), retried.out)
+        XCTAssertNotEqual(try Data(contentsOf: f), original)
+        let repeated = try runCLI(["migrate-provenance"])
+        XCTAssertEqual(repeated.status, 0, repeated.out)
+        XCTAssertTrue(repeated.out.contains("不需要遷移"), repeated.out)
     }
 }

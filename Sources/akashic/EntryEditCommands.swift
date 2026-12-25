@@ -38,7 +38,7 @@ struct LinkCmd: ParsableCommand {
 
     func run() throws {
         let store = try options.openStore()
-        // `key:` 不可省（#220 HIGH）——寫入格經 writeAndReindex，丟 key 會在
+        // `key:` 不可省（#220 HIGH）——寫入格會更新索引，丟 key 會在
         // 已註冊 store 的 root 長出第二份 index
         let service = AkashicService(root: store.root, key: store.key,
                                      environment: ProcessInfo.processInfo.environment)

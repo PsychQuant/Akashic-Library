@@ -131,9 +131,9 @@ public struct LibraryIndex {
         let inputs = IndexInputs(store)
         if freshDatabase(for: inputs) != nil { return nil }
         if let records, let inputs, records.inputs == inputs {
-            return try rebuildAndLoad(startingWith: records).stats
+            return try publishRebuild(startingWith: records)?.stats
         }
-        return try rebuildAndLoad(startingWith: Records(load: store.load(), inputs: inputs)).stats
+        return try publishRebuild(startingWith: Records(load: store.load(), inputs: inputs))?.stats
     }
 
     /// canonical path（standardized + symlink 解析；輸入是 URL，`URL.path` 永遠
@@ -159,11 +159,30 @@ public struct LibraryIndex {
     }
 
     func rebuildAndLoad(startingWith initial: Records) throws -> (stats: IndexStats, records: Records) {
+        if let result = try publishRebuild(startingWith: initial) { return result }
+        let records = try readRecords()
+        return (Self.stats(of: records.load), records)
+    }
+
+    /// 建索引期間別的程式又寫了檔時，它可能也已經發布了與磁碟相符的索引，那就不必再建，回 nil。
+    /// 不先問的話，另一個程式每隔幾秒寫一次就會讓查詢試滿三次而失敗。
+    func publishRebuild(startingWith initial: Records) throws -> (stats: IndexStats, records: Records)? {
         for attempt in 0..<3 {
             let records = try attempt == 0 ? initial : readRecords()
             if let stats = try rebuild(using: records) { return (stats, records) }
+            if freshDatabase(for: IndexInputs(store)) != nil { return nil }
         }
         throw IndexError.changedDuringUpdate
+    }
+
+    private static func stats(of load: LibraryLoad) -> IndexStats {
+        let canonical = load.withoutShadowedLegacyCopies()
+        return IndexStats(
+            entries: canonical.entries.count, people: canonical.people.count,
+            relations: canonical.entries.reduce(0) {
+                $0 + $1.akashic.relations.cites.count + $1.akashic.relations.related.count
+            },
+            skippedLegacyCopies: load.shadowedLegacyCopies)
     }
 
     private func rebuild(using records: Records) throws -> IndexStats? {
@@ -249,12 +268,8 @@ public struct LibraryIndex {
                               ISO8601DateFormatter().string(from: Date()),
                               entries.count, records.inputs?.digest, load.quarantined.count])
 
-        var relationCount = 0
         try db.execute("BEGIN")
-        for entry in entries {
-            try Self.insert(entry, into: db)
-            relationCount += entry.akashic.relations.cites.count + entry.akashic.relations.related.count
-        }
+        for entry in entries { try Self.insert(entry, into: db) }
         // #670：key 重複（#669 起是跨記錄 error）時留第一筆、不讓整次重建失敗——index 是衍生層，選哪一筆是列舉順序、
         // 不是判定，validate 的 error 說明了它。在此之前重複的 venue／person key 讓 PRIMARY KEY 擲錯：寫入面在檔案落地
         // **之後**才重建 index，於是一次對不相干記錄的合法寫入回報失敗、index 停在舊的。doctor 在有跨記錄 error 時本來就不重建。
@@ -275,8 +290,7 @@ public struct LibraryIndex {
         db.closeForHandoff()   // 換位前必須關閉——SQLite 對已開啟檔案的搬移無定義行為
 
         guard try publish(tmpURL, to: finalURL, matching: records.inputs) else { return nil }
-        return IndexStats(entries: entries.count, people: people.count,
-                          relations: relationCount, skippedLegacyCopies: load.shadowedLegacyCopies)
+        return Self.stats(of: load)
     }
 
     /// 單篇與全庫建索引共用這份欄位、作者順序與關係投影。
@@ -356,8 +370,9 @@ public struct LibraryIndex {
                 NSFilePathErrorKey: finalURL.path,
             ])
         }
-        // SQLite 的 -wal / -shm 屬於舊 index，換位後是孤兒且會讓新 index 讀到舊狀態。
-        for suffix in ["-wal", "-shm"] {
+        // SQLite 的這三種旁檔屬於舊 index，換位後是孤兒，會讓新 index 讀到舊狀態。
+        // 留著 -journal 還會讓之後每次編輯都改走完整重建，而 `doctor` 卻說可以增量更新。
+        for suffix in ["-wal", "-shm", "-journal"] {
             try? fm.removeItem(at: URL(fileURLWithPath: finalURL.path + suffix))
         }
         return true
@@ -377,14 +392,20 @@ public enum IndexError: Error, LocalizedError, Equatable, SanitizedErrorDescript
     /// 拒絕重建——寫出一份身分正確的空 index 比留著舊 index 更糟。
     case rootNotALibrary(String)
 
+    /// 讀到的零筆不代表庫裡沒有記錄，不能拿來回答「找不到」。
+    var meansUnreadableStore: Bool {
+        if case .rootNotALibrary = self { return true }
+        return false
+    }
+
     public var errorDescription: String? {
         switch self {
         case .changedDuringRead:
             return "查詢期間索引持續被替換，無法確認書目與關係屬於同一版本，請稍後再試"
         case .changedDuringUpdate:
-            return "建索引期間文獻庫持續變更，未發布過期的索引。請在寫入結束後執行 akashic doctor"
+            return "建索引期間文獻庫持續變更，未發布過期的索引。已寫入的 YAML 都保留。請在寫入結束後執行 akashic doctor"
         case .lockTimedOut:
-            return "另一個程式一直在更新索引，等不到它完成。已寫入的 YAML 保留，索引沒有更新。請稍後執行 akashic doctor"
+            return "另一個程式一直在更新索引，等不到它完成。已寫入的 YAML 都保留，索引沒有更新。請稍後執行 akashic doctor"
         case .rootNotALibrary(let path):
             return "「\(displaySafeInvisible(path, max: 300))」不是 Akashic library（缺 entities/ 與 entries/）"
                  + "——拒絕重建 index。若這是暫時的（磁碟未掛載／同步中），恢復後重試即可；"

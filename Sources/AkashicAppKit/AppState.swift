@@ -407,6 +407,8 @@ public final class AppState {
         guard var entry = edit?.entry ?? entries.first(where: { $0.citekey == citekey }) else {
             throw StoreIOError.invalidKey("citekey（不存在）", citekey)
         }
+        // 別的程式改過檔，而這次寫入會順帶把它讀進畫面。之後的監看事件不再重載，所以同步提示要在這裡留下。
+        let bringsInExternalChange = edit == nil && loadedRecords?.hasSameSource(as: records) == false
         try checking?(load, entry)
         let original = entry
         change(&entry)
@@ -418,6 +420,7 @@ public final class AppState {
         try recordingLegacyCopies {   // #708
             try store.writeEntry(entry)
             install(try index.updateAndLoad(edit?.update, reusing: records), afterWrite: true)
+            if bringsInExternalChange { lastExternalSyncAt = Date() }
         }
     }
 

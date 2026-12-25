@@ -44,7 +44,7 @@ The following is a closed list. In each of these cases the index SHALL be rebuil
 4. The store holds at least one quarantined file.
 5. An edited work is not located by exactly one row of the index, or the record read back has another UUID or citekey.
 6. At least one file of a batch was not written.
-7. A file outside the edit, or the index file itself, changed between preparation and publication.
+7. A file outside the edit changed, or the index file was replaced, between preparation and publication.
 8. The index file is not a plain standalone database: it is not a regular file, it has a leftover journal, or it holds triggers or views.
 9. The file system holding the index does not support locking.
 
@@ -98,7 +98,7 @@ An incremental update SHALL NOT add, change or remove the schema of an existing 
 ---
 ### Requirement: An index SHALL be trusted only while its recorded sources match the files on disk
 
-A full rebuild and an incremental update SHALL record an inventory of the source files in the index. An operation that depends on external edits being visible SHALL compare that inventory with the files on disk and SHALL rebuild the index when they differ. The inventory SHALL change when a source file is added, removed, replaced or modified, including a modification that keeps the size and the modification time. The inventory SHALL be used only to decide whether the index is current. It SHALL NOT be offered as a `StoreRevision` or as an identity of the content.
+A full rebuild and an incremental update SHALL record an inventory of the source files in the index. An operation that depends on external edits being visible SHALL compare that inventory with the files on disk and SHALL rebuild the index when they differ. The CLI commands `query` and `graph` do not depend on external edits being visible: they check only the schema version and the identity of the store, and MAY answer from an index older than such an edit. The inventory SHALL change when a source file is added, removed, replaced or modified, including a modification that keeps the size and the modification time. The inventory SHALL be used only to decide whether the index is current. It SHALL NOT be offered as a `StoreRevision` or as an identity of the content.
 
 #### Scenario: A file is changed outside Akashic
 
@@ -114,7 +114,7 @@ A full rebuild and an incremental update SHALL record an inventory of the source
 ---
 ### Requirement: Reading one record SHALL decode only that record while the index is trusted
 
-A lookup of one work, person or venue by its key SHALL locate the record through the index and SHALL take its content from the YAML file. The record SHALL be returned only when its UUID equals the one the index holds for that key. Relations held by other records SHALL come from the same index as the location. When the index is not trusted, the lookup SHALL rebuild it. When the index is replaced during the lookup, the lookup SHALL be repeated once and SHALL then report an error. A key that is not found SHALL be reported as absent only when the store holds no quarantined file.
+A lookup of one work, person or venue by its key SHALL locate the record through the index and SHALL take its content from the YAML file. The record SHALL be returned only when its UUID equals the one the index holds for that key. Relations held by other records SHALL come from the same index as the location. When the index is not trusted, the lookup SHALL rebuild it. When the index is replaced during the lookup, the lookup SHALL be repeated once and SHALL then report an error. A key that is not found SHALL be reported as absent only when the store holds no quarantined file. When the index cannot be rebuilt, a lookup whose answer needs no relation held by another record SHALL still be answered from the records that were read, and any other lookup SHALL report why the index could not be rebuilt.
 
 #### Scenario: The key is not found
 
@@ -128,12 +128,24 @@ A lookup of one work, person or venue by its key SHALL locate the record through
 | 0 | `nobody2020x` | does not exist |
 | 1 | `nobody2020x` | cannot be determined, 1 quarantined file |
 
+#### Scenario: The index cannot be rebuilt
+
+- **WHEN** a lookup finds the index out of date and the rebuild fails
+- **THEN** a work or venue key that no record has is still reported as absent or undeterminable
+- **AND** a lookup that needs relations held by other records reports the reason of the failure
+
+##### Example: two works share a citekey
+
+- **GIVEN** a store with two works that share the citekey `B`, so that the index cannot be built
+- **WHEN** the work `nobody2020x` is looked up
+- **THEN** the lookup reports that `nobody2020x` does not exist
+
 ---
 ### Requirement: A new index SHALL replace the old one only after its sources are checked again
 
-A new index SHALL be prepared in a separate file and SHALL replace the old one in one atomic step, so that a reader sees either the complete old index or the complete new one. Immediately before the replacement, the source files SHALL be compared again with the inventory of the prepared index, and a prepared index whose sources have changed SHALL be discarded. A full rebuild whose sources keep changing SHALL be attempted three times and SHALL then report an error without replacing the index.
+A new index SHALL be prepared in a separate file and SHALL replace the old one in one atomic step, so that a reader sees either the complete old index or the complete new one. Immediately before the replacement, the source files SHALL be compared again with the inventory of the prepared index, and a prepared index whose sources have changed SHALL be discarded. After discarding a prepared index, a full rebuild SHALL count as complete when the published index already matches the source files, because another process has published it. Otherwise it SHALL be attempted again, three attempts in all, and SHALL then report an error without replacing the index.
 
-The check and the replacement SHALL be performed under a lock shared by all processes that publish an index in the same directory. When the operating system reports that locking is not supported, a full rebuild SHALL be published without the lock and an incremental update SHALL be abandoned in favour of a full rebuild. When the lock is not obtained within 10 seconds, the operation SHALL report an error. In every case the YAML files already written SHALL be kept.
+The check and the replacement SHALL be performed under a lock shared by all processes that publish an index in the same directory. When the operating system reports that locking is not supported, a full rebuild SHALL be published without the lock and an incremental update SHALL be abandoned in favour of a full rebuild. When the lock is not obtained within 10 seconds, the operation SHALL report an error. In every case the YAML files already written SHALL be kept. An operation that creates works or changes the membership of a library SHALL return its report, with the created citekeys or the works written and with the index error, instead of the error alone. Repeating a creation would create the works a second time.
 
 #### Scenario: An older rebuild finishes after a newer edit
 
@@ -145,6 +157,17 @@ The check and the replacement SHALL be performed under a lock shared by all proc
 - **GIVEN** process 1 has read all records for a rebuild
 - **WHEN** process 2 sets the status of `B` to `published` and publishes its index, and process 1 then finishes
 - **THEN** the index reports the status of `B` as `published`
+
+#### Scenario: Another process has already published a matching index
+
+- **WHEN** a prepared index is discarded and the published index already matches the source files
+- **THEN** the rebuild counts as complete and no further index is prepared
+
+##### Example: the second attempt loses to a published index
+
+- **GIVEN** another process writes to `B` each time a rebuild is about to publish, and publishes its own index after the second write
+- **WHEN** the index is rebuilt
+- **THEN** the rebuild succeeds after two attempts and the published index is trusted
 
 #### Scenario: Locking is not supported
 
@@ -167,6 +190,13 @@ The check and the replacement SHALL be performed under a lock shared by all proc
 - **GIVEN** another process holds the lock and does not release it
 - **WHEN** a tag is added to `A`
 - **THEN** the call reports an error, the bytes of the index file are unchanged, and the YAML file of `A` holds the tag
+
+##### Example: works created while the lock is held
+
+- **GIVEN** another process holds the lock and does not release it
+- **WHEN** a work is created
+- **THEN** the report names the citekey of the new work and states that the index was not updated, and the store holds one new work
+- **AND** the CLI exits with a non-zero status
 
 ---
 ### Requirement: The doctor SHALL report whether incremental updates are available

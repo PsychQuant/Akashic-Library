@@ -128,14 +128,21 @@ func pluginRootsMutations() -> Int32 {
     func plantRoot(_ name: String) -> (String) -> Bool {
         { write($0, "plugins/" + name + "/.claude-plugin/plugin" + ".json", "{\"name\": \"x\", \"version\": \"0.1.0\"}\n") }
     }
+    /// 清單印出來時一定在裡面的一個根：拒絕的那幾格不得印出它（「不印清單」由此驗）
+    let listed = "plugins/akashic-discovery"
     let unreadableRoots: [PluginRootMutation] = ["a b", "a[bc]", "a*", "a?c"].map { name in
         .init(desc: "plugin 根的名字是 `plugins/\(name)`（run-guards.sh 讀不回來；plugin-roots 不印清單、具名拒絕）",
               guardArgv: ["plugin-roots"],
               setup: { _ in true },
               mutate: plantRoot(name),
-              expect: "plugins/" + name)
+              expect: "plugins/" + name, forbid: listed)
     }
     let cases: [PluginRootMutation] = unreadableRoots + [
+        .init(desc: "plugin 根的名字含換行（plugin-roots 逸出之後指名，名字不會自己佔一行）",
+              guardArgv: ["plugin-roots"],
+              setup: { _ in true },
+              mutate: plantRoot("a\nb"),
+              expect: "plugins/a\\u{000A}b", forbid: listed),
         .init(desc: "plugin 根的名字含終端機控制序列（plugin-roots 不印清單、具名拒絕）",
               guardArgv: ["plugin-roots"],
               setup: { _ in true },

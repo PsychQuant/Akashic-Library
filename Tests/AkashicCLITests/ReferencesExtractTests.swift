@@ -1,3 +1,4 @@
+import AkashicTestGuard
 import XCTest
 import Foundation
 
@@ -1440,9 +1441,11 @@ final class ReferencesExtractTests: XCTestCase {
     func testLongDigitRunInTheLastEntryIsFast() throws {
         let text = "References\n\nAdams, J. (2001). First title. Journal A, 1, 1–2.\n"
             + "Baker, L. (2002). A title that continues " + String(repeating: "1", count: 200_000) + "\nTable 1\n"
-        let start = Date()
-        let (status, output) = try extract(text)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 3, "extract 花了太久")
+        // 量子行程的 CPU 時間、不量牆鐘（#752）：工作在 `akashic` 子行程裡，量這條執行緒會得到接近 0 的數字
+        var (status, output): (Int32, String) = (-1, "")
+        let seconds = try childCPUSeconds { (status, output) = try extract(text) }
+        XCTAssertLessThan(seconds, 3, "extract 花了太久（子行程 CPU \(seconds) 秒）")
+        XCTAssertGreaterThan(seconds, 0, "沒有量到子行程")
         XCTAssertEqual(status, 0, output)
     }
 

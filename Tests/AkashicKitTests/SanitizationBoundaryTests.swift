@@ -1,3 +1,4 @@
+import AkashicTestGuard
 import XCTest
 import Foundation
 @testable import AkashicCore
@@ -1013,12 +1014,13 @@ final class SanitizationBoundaryTests: XCTestCase {
     /// 量的是**縮放比**，不是絕對牆鐘（R32；R31 verify 第 5／14／20／42 列：R31 用 1.0 秒絕對上限並宣稱「寬十倍以上」，而實測 debug build
     /// 2 MB 單行 0.10–0.13 s、200,000 行 0.36–0.39 s，兩格都不到十倍，且絕對牆鐘在併發負載下會偶發變紅——偶發的紅比漏報更貴）：
     /// 輸入四倍，耗時不得超過八倍（線性 ≈ 4 倍、二次 ≈ 16 倍）；另留一個寬鬆的絕對上限（10 秒）擋住整個路徑失控。
+    /// 耗時是這條執行緒的 CPU 時間（#752）：以牆鐘量時，縮放比在負載 20–53 仍量到 ×10.6、負載約 380 量到 ×13.3，三次取最小值不夠。
     func testErrorTextWorkIsLinearInTheInput() {
         struct Raw: Error, CustomStringConvertible { let description: String }
         // 取三次的最小值：單次量測在機器有其他編譯／測試負載時會被一次排程中斷拉長（2026-09-27 pre-push 實測 0.037 → 0.374 s，
         // 單獨重跑三次皆通過）。雜訊只會讓時間變長，最小值濾掉它；真正的超線性在最小值上照樣超過 ×8。
         func seconds(_ body: () -> Void) -> TimeInterval {
-            (0..<3).map { _ in let t = Date(); body(); return Date().timeIntervalSince(t) }.min()!
+            (0..<3).map { _ in threadCPUSeconds(body) }.min()!
         }
         let small = Raw(description: String(repeating: "\u{200B}", count: 500_000))
         let big = Raw(description: String(repeating: "\u{200B}", count: 2_000_000))

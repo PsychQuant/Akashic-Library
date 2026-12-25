@@ -1,3 +1,4 @@
+import AkashicTestGuard
 import XCTest
 @testable import AkashicCore
 @testable import AkashicMCPKit
@@ -222,10 +223,12 @@ final class NameClassificationR2Tests: XCTestCase {
         p.references = refs
         _ = try LibraryStore(root: root).writePerson(p)
         StoreGitCommit.commitAll(root)
-        let start = Date()
-        let out = try payload(try service.updatePerson(key: "pq", fields: [:], dryRun: true, fieldsGiven: false, removeNames: ["Q. Quinn=打錯"]))
-        let elapsed = Date().timeIntervalSince(start)
+        // 量 CPU 時間、不量牆鐘（#752）：2026-12-25 load average 約 300 時牆鐘 13.9 秒、同一個 commit 單獨跑就過
+        var out: [String: Any] = [:]
+        let elapsed = try threadCPUSeconds {
+            out = try payload(try service.updatePerson(key: "pq", fields: [:], dryRun: true, fieldsGiven: false, removeNames: ["Q. Quinn=打錯"]))
+        }
         XCTAssertEqual((out["namesRemoved"] as? [[String: Any]])?.first?["recordsRemoved"] as? Int, 3_000)
-        XCTAssertLessThan(elapsed, 5, "3,000 筆記錄的刪除要是線性的（實得 \(elapsed) 秒）")
+        XCTAssertLessThan(elapsed, 5, "3,000 筆記錄的刪除要是線性的（CPU \(elapsed) 秒）")
     }
 }

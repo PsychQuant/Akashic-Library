@@ -1,3 +1,4 @@
+import AkashicTestGuard
 import XCTest
 @testable import AkashicCore
 @testable import AkashicMCPKit
@@ -167,18 +168,20 @@ final class NameClassificationB37Tests: XCTestCase {
     // MARK: - 第 8 列：孤兒掃描線性
 
     /// 兩萬個名字各一筆撤回、替換拿掉全部：孤兒掃描先前以陣列 contains 去重，O(N²)（debug build 一萬筆 2.4 秒）。只量這個函式，不經 YAML。
-    func testOrphanScanIsLinear() {
+    func testOrphanScanIsLinear() throws {
         let n = 20_000
         let names = (0..<n).map { "Name \($0)" }
         var p = Person(key: "big", names: PersonNames(authorized: ["Alice A"], variant: names))
         p.references = names.map { NameClassificationRecord.make(field: "authorized", name: $0, action: .withdraw, reason: "r", restsOn: []) }
         let before = p.names
         p.names = PersonNames(authorized: ["Alice A"], variant: ["Zed"])
-        let start = Date()
-        XCTAssertThrowsError(try AkashicService.recordPersonNameClassification(before: before, person: &p, judgement: nil, key: "big",
-                                                                               storeFormat: StoreVersion.supported)) { e in
-            XCTAssertTrue(msg(e).contains("名字分類的判定記錄"), msg(e))
+        // 量 CPU 時間、不量牆鐘（#752）：推送時機器負載高，牆鐘會把等 CPU 的時間算進來
+        let seconds = try threadCPUSeconds {
+            XCTAssertThrowsError(try AkashicService.recordPersonNameClassification(before: before, person: &p, judgement: nil, key: "big",
+                                                                                   storeFormat: StoreVersion.supported)) { e in
+                XCTAssertTrue(msg(e).contains("名字分類的判定記錄"), msg(e))
+            }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2.0, "孤兒掃描要線性")
+        XCTAssertLessThan(seconds, 2.0, "孤兒掃描要線性（CPU \(seconds) 秒）")
     }
 }

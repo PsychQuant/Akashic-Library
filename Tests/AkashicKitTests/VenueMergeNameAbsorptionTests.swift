@@ -1,3 +1,4 @@
+import AkashicTestGuard
 import XCTest
 import Foundation
 @testable import AkashicCore
@@ -373,15 +374,18 @@ final class VenueMergeNameAbsorptionTests: XCTestCase {
                            names: Timeline((0..<n).map { seg("Keeper Name \($0)") }), authorized: ["Keeper Name 0"])
         let doomed = Venue(key: "d", type: .periodical,
                            names: Timeline((0..<n).map { seg("Doomed Name \($0)") }), authorized: ["Doomed Name 0"])
-        let start = Date()
-        let a = LibraryStore.venueNameAbsorption(keeper: keeper, doomed: [doomed])
-        let merged = LibraryStore.mergedVenueKeeper(keeper, absorbing: [doomed])
-        let elapsed = Date().timeIntervalSince(start)
-        print("[perf] absorbing \(n)+\(n) distinct names: \(String(format: "%.3f", elapsed)) s")
+        // 量 CPU 時間、不量牆鐘（#752）：推送時機器負載高，牆鐘會把等 CPU 的時間算進來
+        var a = LibraryStore.venueNameAbsorption(keeper: keeper, doomed: [])
+        var merged = LibraryStore.mergedVenueKeeper(keeper, absorbing: [])
+        let elapsed = threadCPUSeconds {
+            a = LibraryStore.venueNameAbsorption(keeper: keeper, doomed: [doomed])
+            merged = LibraryStore.mergedVenueKeeper(keeper, absorbing: [doomed])
+        }
+        print("[perf] absorbing \(n)+\(n) distinct names: \(String(format: "%.3f", elapsed)) s CPU")
         XCTAssertEqual(a.incoming.count, n)
         XCTAssertEqual(merged.keeper.names.entries.count, 2 * n)
         XCTAssertTrue(a.conflicts.isEmpty)
-        XCTAssertLessThan(elapsed, 2.0, "5,000 個相異名字的併入要在 2 秒內（二次方的寫法在 debug build 實測 118.7 秒，線性的是 0.1 秒上下）")
+        XCTAssertLessThan(elapsed, 2.0, "5,000 個相異名字的併入要在 2 秒 CPU 時間內（二次方的寫法在 debug build 實測 118.7 秒，線性的是 0.1 秒上下）")
     }
 
     // MARK: - 拒絕訊息（#565 R1 verify）

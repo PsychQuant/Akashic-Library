@@ -1,3 +1,4 @@
+import AkashicTestGuard
 import XCTest
 @testable import AkashicSkillTools
 @testable import AkashicStoreIO

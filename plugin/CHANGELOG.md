@@ -1,6 +1,8 @@
 # Changelog
 
-## #924 — `akashic-mcp` wrapper 搬移失敗時不寫新版本號（2026-12-25）：plugin 殼 0.13.27 → 0.13.28
+## #924 — `akashic-mcp` wrapper 搬移失敗時不寫新版本號（2026-12-25）：plugin 殼 0.13.26 → 0.13.27
+
+0.13.27 是十張 PR 合在一起的一版：#910 到 #913、#916 到 #919、#931、#932。從這一節到〈2026-12-02、12-04、12-05 的實測〉那一節都屬於它，版號都是 0.13.26 → 0.13.27（`akashic-discovery` 是 0.2.20 → 0.2.21），版號表只有合併之後的一列。這十張原本各自取號，#931、#932 取的是 0.13.28 與 0.2.22，都沒有發布過。
 
 binary 與契約版本不變，不需要重建 CLI。只改 `bin/akashic-mcp-wrapper.sh`（加上 repo 裡的測試）。
 
@@ -12,8 +14,6 @@ binary 與契約版本不變，不需要重建 CLI。只改 `bin/akashic-mcp-wra
 
 - 下載到的 `akashic-mcp` 在放進 `~/bin` 之前，先比它的 SHA-256 與同一個 tag 公布的 `akashic-mcp.sha256`（`scripts/release-signed.sh` 第 4 步產出、第 6 步上傳的那個檔；digest 先試 `gh release download`，不行再 curl 公開的 release 網址）。讀不到 digest、digest 不是 64 位十六進位、算不出 SHA-256（PATH 上沒有 `shasum` 也沒有 `sha256sum`，或有而執行失敗；`shasum` 算不出來時改試 `sha256sum`，訊息分得出是哪一種）或不符時都不裝：有現成的 binary 就沿用、版本檔不動、下次啟動重試（#630 的語意），沒有就以結束碼 1 停下；stderr 說出是哪一種。
 - 它擋的是傳輸途中的損壞、下載不完整、拿錯 asset；digest 與 binary 來自同一個 release 頁，擋不住能改那個 release 的人。#714 的第 2 項（`codesign --verify` 與 Team ID）這一次沒有做，#714 留著。
-
-這條 branch 從 `main` 的 0.13.26 分出，用 0.13.27；同時開著的 PR #910 到 #917 之中除了 #914、#915（沒有動 plugin 殼的版號）以外的六個，以及 PR #918（#790 那條 branch），也用 0.13.27，後併入的要改成下一個版號、重算版號表那一列的摘要。
 
 ## #790、#792、#818 — SessionStart 檢查：partial clone 遇到舊 git 不讀歷史、包裝腳本不當 install 的目的、契約探測逾時與標記（2026-12-24）：plugin 殼 0.13.26 → 0.13.27
 
@@ -28,8 +28,6 @@ binary 與契約版本不變（14），不需要重建 CLI。只改 `hooks/check
 - #818 的第 2、4、7 到第 12 項不在這一次。
 - PR #918 第 1 輪 verify：實測的暫存目錄在 TMPDIR 是相對路徑時先轉成絕對路徑（否則不理變數的 git 會被讀成「理」）；只設 `partialclonefilter` 的 checkout 也算 partial clone；「怎樣就會比」那一句照原因分，只有實測不理時才叫人換 git；hook 檔頭的等待上限與留下的暫存目錄、`shown_tmpdir` 的用處（三處）照實寫；repo 的 `swift-is-the-implementation-language` 規則（在 repo 裡，安裝的 plugin 讀不到）例外 1 的清單補上這個判斷。測試：`testTheTMPDIRInTheMessagesIsCutAndShowsOnlyPrintableASCII` 真的建出的目錄改成一段（四段在 macOS 上超過 PATH_MAX 1,024，那一支在 macOS 必紅），並斷言不到 1,024 位元組；契約逾時那一支的反面清單補上每種重建提示都有的兩段；新加只設 filter 與相對 TMPDIR 兩支。契約逾時與第 5、6 項的三支要等 hook 的計時器，每次全套測試多約 20 秒（#818 第 10 項在說這件事，這一次沒有處理）。
 
-這條 branch 從 `main` 的 0.13.26 分出，用 0.13.27；同時開著的 PR #910 到 #917 之中除了 #914、#915（沒有動 plugin 殼的版號）以外的六個，以及 PR #919，也都用 0.13.27，後併入的要改成下一個版號、重算版號表那一列的摘要。
-
 ## #769、#871 — web-access.md 的區塊不再關分頁；2026-12-06 書目建檔的站別紀錄（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
 
 兩張 issue 改到同一個檔（`akashic-bootstrap` 的 `references/web-access.md`），合成一個變更。**沒有改 `akashic` CLI**。#871 多半是紀錄，但 OpenLibrary 的兩個端點寫進 `work-sources.md` 之後，照 `web-access.md`〈開哪個網址〉第 1 種就是可以開的端點，只因〈插值前先驗形狀〉沒有 ISBN 的一列，現在仍會先停下來問；其餘各項的判法沒有改。
@@ -40,11 +38,11 @@ binary 與契約版本不變（14），不需要重建 CLI。只改 `hooks/check
 - 沒有做的：#871 第 1 項（中止條款要不要分出 API 自己的驗證失敗）、第 4 項（要不要多一個讀 `citation_*` meta 的固定運算式）、第 5 項（建檔依據的 source 不要用 `--add-source` 連要不要寫進 SKILL）都由維護者決定，只記了事實；ISBN 的形狀檢查沒有加。repo 規則 `.claude/rules/web-access-via-safari-browser.md`（plugin 安裝處讀不到）裡講到 web-access.md 的區塊「包括關分頁」的那一句沒有動（PR #917 verify 之後改了，見下一點）。
 - PR #917 verify 第 1 輪（2026-12-24）的第 1 到 6 列，同一個版號（0.13.27 還沒發布，版號表那一列的摘要重算）：repo 規則的「包括關分頁」、沒實測的第 (4) 項與兩份描述的分岔清單（加第 (11) 項）跟著 #769 改；`web-access.md`〈會轉址的頁面〉寫明要先關的那幾種分頁留著時，下一頁另開分頁、不在那個分頁導航，`akashic-verify-venue` 的第 2、3 個 DOI 照這樣；落地主機不合的分頁留著時當場用一句話告訴使用者、批次不停（`web-access.md` 兩處、`akashic-verify-venue` 兩處）；「用完的分頁」與 `site-access.md` 第 4 條列給使用者的分頁多列主機（`akashic web-read origin` 印的）；`work-sources.md` 三個小節的前言拿掉「照 web-access.md 量到的」，改成 #871 的說法（issue 寫的 profile 照 plugin 規則第 5 條不寫）。測試：`WebAccessKeepsTabsOpenTests` 加三支（repo 規則、當場告訴使用者、下一頁另開），既有兩支多釘「請使用者自己關」、主機、當場與 `site-access.md` 的主機；`BootstrapSiteRecords871Tests` 加一支（前言）。
 
-## #731、#843、#887、#920、#678 — 建檔前的查重、建 person 的三個 skill 指到對外名字那一步、D5 讀 library 的 `kind`（2026-12-25）：plugin 殼 0.13.27 → 0.13.28，契約版本不變（14）；`akashic-discovery` 0.2.21 → 0.2.22
+## #731、#843、#887、#920、#678 — 建檔前的查重、建 person 的三個 skill 指到對外名字那一步、D5 讀 library 的 `kind`（2026-12-25）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
 
 只改 Markdown（加上版號與一支新的測試檔）；沒有改 `akashic` CLI、MCP 與契約，不需要重建 binary。
 
-- `akashic-bootstrap` 的 `SKILL.md` 第 1 步（#731、#843、#887）：DOI 查重改指向 `akashic create-entry --dry-run`（#637 起列出 DOI 已在庫的那幾筆）。先前寫的「`enrich` 提案只帶 `doi`」會被工具整批拒絕；寫明也不要塞假欄位繞過，以及只有 MCP 時怎麼查。標題比對改成建檔前必做、不論 DOI 查到什麼。第 5 步加一段：建完 work 之後 citekey 在年份後多出一個字母時停下來核對是不是重複。`enrich` 要不要在乾跑時收只帶 `doi` 的查詢，是 #731 留給維護者的另一個選項，還沒有定，這一次沒有做；MCP `akashic_create_entry` 的工具說明仍寫用 `akashic_enrich` 查 DOI，要改 Swift，也沒有動。
+- `akashic-bootstrap` 的 `SKILL.md` 第 1 步（#731、#843、#887）：DOI 查重改指向 `akashic create-entry --dry-run`（#637 起列出 DOI 已在庫的那幾筆）。先前寫的「`enrich` 提案只帶 `doi`」會被工具整批拒絕；寫明也不要塞假欄位繞過，以及只有 MCP 時怎麼查。標題比對改成建檔前必做、不論 DOI 查到什麼。第 5 步加一段：建完 work 之後 citekey 在年份後多出一個字母時停下來核對是不是重複。`enrich` 在乾跑時收只帶 `doi` 的查詢，是 #731 留給維護者的另一個選項，維護者 2026-12-25 決定要做，另開變更，這一次沒有做；MCP `akashic_create_entry` 的工具說明仍寫用 `akashic_enrich` 查 DOI，要改 Swift，也沒有動。
 - `akashic-promote-literals`、`akashic-disambiguate`、`akashic-verify-person`（#920）：教人建 person 的那一行各加一句，指到 `akashic-bootstrap` 第 5 步〈建完 person 之後指定對外名字〉。
 - `akashic-discovery` 的 `akashic-work-references`（#678）：D5 不再讀描述分類，改讀 library 的 `kind`；`rule`、`document` 交給 `add` 逐筆比對，`topic` 照使用者勾選，`unmarked` 停下來請使用者用 `set-kind` 標。`rules/source-of-truth-over-consent.md` 說這個 skill 還沒跟上的那一句跟著改。
 - 測試：`Tests/AkashicCLITests/DedupPointerLibraryKindProseTests.swift`（六支）。

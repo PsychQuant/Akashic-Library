@@ -1,5 +1,14 @@
 # Changelog
 
+## #731、#843、#887、#920、#678 — 建檔前的查重、建 person 的三個 skill 指到對外名字那一步、D5 讀 library 的 `kind`（2026-12-25）：plugin 殼 0.13.27 → 0.13.28，契約版本不變（14）；`akashic-discovery` 0.2.21 → 0.2.22
+
+只改 Markdown（加上版號與一支新的測試檔）；沒有改 `akashic` CLI、MCP 與契約，不需要重建 binary。
+
+- `akashic-bootstrap` 的 `SKILL.md` 第 1 步（#731、#843、#887）：DOI 查重改指向 `akashic create-entry --dry-run`（#637 起列出 DOI 已在庫的那幾筆）。先前寫的「`enrich` 提案只帶 `doi`」會被工具整批拒絕；寫明也不要塞假欄位繞過，以及只有 MCP 時怎麼查。標題比對改成建檔前必做、不論 DOI 查到什麼。第 5 步加一段：建完 work 之後 citekey 在年份後多出一個字母時停下來核對是不是重複。`enrich` 要不要在乾跑時收只帶 `doi` 的查詢，是 #731 留給維護者的另一個選項，還沒有定，這一次沒有做；MCP `akashic_create_entry` 的工具說明仍寫用 `akashic_enrich` 查 DOI，要改 Swift，也沒有動。
+- `akashic-promote-literals`、`akashic-disambiguate`、`akashic-verify-person`（#920）：教人建 person 的那一行各加一句，指到 `akashic-bootstrap` 第 5 步〈建完 person 之後指定對外名字〉。
+- `akashic-discovery` 的 `akashic-work-references`（#678）：D5 不再讀描述分類，改讀 library 的 `kind`；`rule`、`document` 交給 `add` 逐筆比對，`topic` 照使用者勾選，`unmarked` 停下來請使用者用 `set-kind` 標。`rules/source-of-truth-over-consent.md` 說這個 skill 還沒跟上的那一句跟著改。
+- 測試：`Tests/AkashicCLITests/DedupPointerLibraryKindProseTests.swift`（六支）。
+
 ## #762、#849、#830 — 建 person 之後指定對外名字、網址指向檔案、〈不寫的〉加非公開人士一類（2026-12-24）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
 
 三張都是 S 的文字修正，同一條 branch（三處都要升同一個殼的版號）。**改的是 Markdown、兩個 `plugin.json` 的版號、`.githooks/plugin-shell-versions.txt` 的兩列與一支新的測試檔（見下面「測試」）；沒有改 `akashic` CLI 與契約，也沒有改取全文的程序**。

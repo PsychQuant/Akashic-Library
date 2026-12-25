@@ -151,7 +151,7 @@ akashic record-divergence --question "…" --candidate "a:person" --candidate "b
 ## 邊界
 
 - **同機構不同系所不可否決**——那是證據不足，不是判定為否
-- **正確的人不在庫裡是合法結論**。此時 refute **全部**現有候選（理由寫明正確的人不在庫裡），再 `add-person` 建檔後 judge，或讓 literal 留著；**不是**從現有候選裡挑一個最像的
+- **正確的人不在庫裡是合法結論**。此時 refute **全部**現有候選（理由寫明正確的人不在庫裡），再 `add-person` 建檔後 judge，或讓 literal 留著；**不是**從現有候選裡挑一個最像的。`add-person` 建完還要指定對外名字（`authorized`），否則 `akashic doctor` 會報 `no authorized name`：照 [akashic-bootstrap](../akashic-bootstrap/SKILL.md) 第 5 步〈建完 person 之後指定對外名字〉
 - **查不出來是合法結果**。說證據不足，讓 literal 留著——可見是設計，不是待消滅的數字
 
 ## 相關

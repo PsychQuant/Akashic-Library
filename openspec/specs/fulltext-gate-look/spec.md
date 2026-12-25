@@ -8,7 +8,7 @@ The full-text fetch command decides, from what it can read of a Safari tab, whet
 
 ### Requirement: An Atypon showLogin path segment SHALL have the look of a login page
 
-A URL SHALL have the look of a login page when one whole path segment, after percent-decoding (a segment whose escapes cannot be decoded is left as it is), lowercasing, removing any `;` path parameters and removing one web-page extension, equals `showlogin`. This list SHALL be used for path segments only: a host label `showlogin` SHALL NOT make a host a login host, and `showlogin` inside a longer hyphenated slug SHALL NOT count. The login words shared by host and path SHALL NOT gain `showlogin`. When the fetch command judges an HTML page on the article site at any point before navigating to the PDF link (the DOI landing page once it has settled; the page the tab turned into while its text was being read; the page judged again after waiting for the PDF link; the page the tab settles on when its URL is no longer that of the judged page, after the PDF link is read or right before navigating; or, when the command resumes on the article site before navigating, the tab once it answers as a settled web page) and that page's URL has this look, it SHALL pause the whole run (exit 6) with a message containing `(login page)`.
+A URL SHALL have the look of a login page when one whole path segment, after percent-decoding (a segment whose escapes cannot be decoded is left as it is), lowercasing, removing any `;` path parameters and removing one web-page extension, equals `showlogin`. This list SHALL be used for path segments only: a host label `showlogin` SHALL NOT make a host a login host, and `showlogin` inside a longer hyphenated slug SHALL NOT count. The login words shared by host and path SHALL NOT gain `showlogin`. When the fetch command judges an HTML page on the article site at any point before navigating to the PDF link (the DOI landing page once it has settled; the page the tab has moved to by the time its text is read; the page judged again after waiting for the PDF link; the page the tab settles on when its URL is no longer that of the judged page, after the page's PDF link is looked for or right before navigating; or, when the command resumes on the article site before navigating, the tab once it answers as a settled web page) and that page's URL has this look, it SHALL pause the whole run (exit 6) with a message containing `(login page)`.
 
 #### Scenario: The Atypon login path
 
@@ -65,7 +65,7 @@ A URL SHALL have the look of a login page when one whole path segment, after per
 
 
 <!-- @trace
-source: idd-817-fix1
+source: idd-817-fix2
 updated: 2026-12-25
 code:
   - changelog/2026-11-16-fulltext-gate-look-wording-802.md

@@ -8,8 +8,9 @@
 - `akashic-bootstrap` 的 `references/web-access.md`〈開哪個網址〉新增〈網址指向檔案、不是頁面時〉（#849）：路徑以檔案副檔名結尾或已知會回檔案的網址不交給區塊一；要讀內容時只有庫裡有 DOI 的作品的 PDF 走 `akashic-fetch-fulltext`（以 citekey 或 DOI 走），其他的停下、把網址列給使用者，只要書目改讀說明頁，仍要開就先問使用者（`.docx` 這類會直接下載進使用者的下載資料夾）；附 2026-12-02 的三種量測與沒有量的對照。#849 說「可以考慮」的 `akashic web-read url` 提示沒有做。
 - `rules/site-knowledge-goes-back-into-the-plugin.md` 第 5 條（#830）：〈不寫的〉加一類，非公開人士的姓名、電子郵件地址、電話與其他 ID 寫成角色，查詢以來源與查了幾筆指出；「已經寫進檔的」加第四種：2026-12-24 起寫成這一類的換成短註；之前已在檔裡的不改、回報在哪個檔哪一列，怎麼處理由維護者裁決（#830 沒有定）。第 3 條「舊的列與舊的句子加註、不刪」的例外由兩種改成三種，點名這一種。#830 留言提到的兩點（第三方的原話、第 5 條只是留言的最低檢查）沒有做。
 - `akashic-discovery` 0.2.21：它的 `rules/` 連到 `plugin/rules`，規則改了就是它的殼內容變了；它的 skill 沒有改。
-- 測試：`Tests/AkashicCLITests/PersonNamesFileURLsPrivacyProseTests.swift`（七支）。
+- 測試：`Tests/AkashicCLITests/PersonNamesFileURLsPrivacyProseTests.swift`（八支）。
 - PR #911 verify 第 1 輪（2026-12-24）：第 1 到第 3 列（BLOCKING）與第 4 到第 8 列在 `SKILL.md` 第 4、5 步：命令範本不再把姓名與理由放進 shell 單引號（優先 MCP，CLI 的 JSON 由 stdin、理由從檔案讀）、寫之前讀出現有名字、寫完讀回、每個書寫系統各一個、`authorize-names` 只在使用者同意由工具挑名字時用並逐一讀回、每條命令帶 `--library`（`--yes` 不是指名）、步驟 4 範本加「對外名字」、store format ≥ 22；第 7 列是本節第一段；第 10、11、13 列在第 5 條〈不寫的〉（主機認得出是誰時只寫頁面種類、例外與處理含「其他 ID」、拿不準就當非公開）；第 12 列是測試檔頭的說明；第 14 列在 `web-access.md`。第 9 列（另外三個 skill 也教人建 person、沒有指向這一步）留待之後。第 14 列另說 #849 的 Expected 原句要一併更正：那是 issue 上的文字，不在 repo 裡，沒有改。
+- PR #911 的再一次審查（2026-12-25）：三處都在 `akashic-bootstrap` 的 `SKILL.md`。步驟 4 範本原本替來源只有「姓, 名」引用形的人列了一個來源裡沒有的倒轉名字，與第 5 步「只有引用形時先不指定」相反：改成來源兩種寫法都有的人，另加一個只有引用形、先不指定的人，讀回檢查補上使用者另外給了名字時會多一個。`authorize-names` 那一條寫明唯一候選是引用形也照樣採用（`AuthorizedNameMigration.propose`），寫完另看 `akashic doctor` 的 `authorized only by citation form`。`akashic person` 印的是逃脫、截斷過的顯示字串：讀到的名字含 `\u{` 或「…（已截斷）」時停下，不照抄寫回。
 
 ## #831 — #822 verify 第 3 輪的文字修正（2026-11-22）：plugin 殼 0.13.25 → 0.13.26，契約版本不變（14）；`akashic-discovery` 0.2.19 → 0.2.20
 

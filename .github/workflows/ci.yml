@@ -116,13 +116,13 @@ jobs:
         run: |
           MIN=650
           N=$(grep -oE 'Executed [0-9]+ tests' /tmp/test.log | tail -1 | grep -oE '[0-9]+')
-          echo "執行了 $N 個測試（下限 $MIN）"
+          echo "執行了 $N 個測試（下限 ${MIN}）"
           if [ -z "$N" ]; then
             echo "::error::從測試輸出裡讀不到 'Executed N tests'——輸出格式變了或測試根本沒跑"
             exit 1
           fi
           if [ "$N" -lt "$MIN" ]; then
-            echo "::error::測試數 $N 低於下限 $MIN——是不是有整組測試沒被執行？"
+            echo "::error::測試數 $N 低於下限 ${MIN}——是不是有整組測試沒被執行？"
             exit 1
           fi
 

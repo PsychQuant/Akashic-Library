@@ -23,7 +23,7 @@
 
 ## 實測（2026-12-17 13:38 +08:00，一本）
 
-入口是使用者給的 item 網址，Safari 的個人 profile，這一輪的建置（契約 14），safari-browser v2.9.0-5-g87712b1。
+入口是使用者給的 item 網址，Safari（這裡原本還有幾個字不是 plugin 規則 `site-knowledge-goes-back-into-the-plugin` 第 5 條容許的寫法，2026-12-25 刪去，#921），這一輪的建置（契約 14），safari-browser v2.9.0-5-g87712b1。
 
 - `fetch`：結束碼 7 `pdf-shown`；`attempt: archive.org 1/10`；`pdf:` 一行是 `archive.org/download/<item>/<檔名>_text.pdf`；分頁轉到 `dn<數字>.ca.archive.org` 並顯示 PDF。
 - 起點那一段：`by=mark`（轉址後記號還在），`dialog=unknown`。

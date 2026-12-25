@@ -650,3 +650,9 @@ The plugin SHALL carry the measurement made on real Safari on 2026-11-20 (PsychQ
 - **GIVEN** `plugin/skills/akashic-fetch-fulltext/references/safari-measurements.md` and the section headed `#### 一層層按` of the skill
 - **WHEN** they are read
 - **THEN** the file SHALL have table rows starting `| M0 |`, `| M1 |`, `| M2 |`, `| M2b |`, `| M2c |`, `| M2d |`, `| M2e |`, `| M3 |`, `| M4a |`, `| M4b |`, `| M5 |`, `| M6 |`, `| M7 |` and `| M8 |`, and SHALL contain `下載權限提示`, `人按的一下`, `confirm()`, `別的 Safari 版本` and `比本機 302 慢的轉址` after its heading `## 沒有量過的`; the section SHALL contain `M2`, `M2e`, `M3`, `M4a`, `M4b`, `M5`, `M6`, `M7`, `M8`, `沒有量過`, `下載權限提示`, `人按的一下`, `confirm()`, `慢的轉址` and `版本與設定`; and the skill SHALL link `references/safari-measurements.md`
+
+##### Example: The related line names the whole P table
+
+- **GIVEN** the P table rows (`| P1 |`, `| P2 |`, …) of `plugin/skills/akashic-fetch-fulltext/references/safari-measurements.md` and the section headed `## 相關` of the skill
+- **WHEN** they are read
+- **THEN** the rows SHALL be numbered from P1 without gaps, and the line of that section linking `references/safari-measurements.md` SHALL name the range up to the last row (`P1–P<n>` when there are three or more rows)

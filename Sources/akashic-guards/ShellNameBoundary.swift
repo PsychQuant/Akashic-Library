@@ -13,7 +13,9 @@
 // 讀法：例外 1 那一項裡「目前恰為…個檔：」到「**它們只做串接**」之間，以反引號包住、含 `/`、最後一段沒有副檔名或副檔名是 `.sh` 的路徑。
 // 那一句同時寫了檔數（「恰為六個檔」）：讀到的路徑數與它不同就紅，讀法漏讀或多讀、或規則加了一個檔而句子的數字沒改，都看得見。
 // 讀不到規則檔、找不到那一句、檔數寫法認不出、讀到零個路徑、或列名的檔讀不到，都是 rc=2（守衛的輸入不在），不是通過。
-// 以 `/` 開頭或含 `..` 的路徑也是 rc=2：清單取自一份 markdown，這支與它的負對照不照著它去讀寫 repo 外的檔（#914 第 2 輪 verify）。
+// 以 `/` 開頭、含 `..` 或含非 ASCII 字元的路徑也是 rc=2：清單取自一份 markdown，這支與它的負對照不照著它的字面去讀寫 repo 外的檔（#914 第 2 輪
+// verify；非 ASCII 那一項：斜線後面接組合字元時兩者是同一個 Character，切不開，`..` 因此看不見，#915 第 2 輪 verify 實測）。只看字面：列名的檔是
+// symlink、或路徑經過 symlink 時照樣跟著讀。
 // 有檔讀不到時，讀得到的檔照掃、命中照印，rc 仍是 2。
 //
 // **判準**：非註解行（去掉行首空白之後不以 `#` 開頭）裡，`$` 加一個 shell 名字（`[A-Za-z_][A-Za-z0-9_]*`）後面緊接一個非 ASCII 的
@@ -33,7 +35,8 @@
 //     裡面的 `$X，` 這裡看不見，方向是漏報。
 //   · 逐行看，不接回續行：雙引號字串裡 `$X` 後面是反斜線加換行、下一行以非 ASCII 字元開頭時，bash 接起來讀，這裡看不見，方向是漏報。
 //     2026-12-25 在 #778 的分支上量：例外 1 的檔裡名字後面以反斜線結尾的行 0 個。
-//   · 只看例外 1 列名的檔。Swift 字串裡寫給 bash 跑的腳本（例如測試裡的 here-string）不在掃描範圍。
+//   · 只看例外 1 列名的檔。Swift 字串裡寫給 bash 跑的腳本（例如測試裡的 here-string）與 workflow 的 `run:` 不在掃描範圍；`ci.yml` 有兩處
+//     這種形狀（`$MIN`），由 #922 追蹤。
 //   · CI：`census-parity.yml` 的 `paths` 涵蓋六個檔所在的 `.githooks/**`、`plugin/**`，以及為這支守衛加的 `scripts/*.sh`（#914 verify 第 5 項；
 //     先前 `scripts/` 兩支不在任何 workflow 的 `paths`，只改它們時 CI 不跑這支）。`scripts/` 兩支不在受保護集合，`trigger-coverage` 不看這一對，
 //     例外 1 日後加一個不在這三條路徑底下的檔時，要一起加進 `paths`，那支守衛不會報。
@@ -76,12 +79,12 @@ func shellNameBoundaryFiles(ruleText: String) -> Result<(files: [String], stated
         return .failure(.init(text: "\(shellNameBoundaryRulePath) 例外 1 那一句的檔數寫法認不出（要「目前恰為<數>個檔」）"))
     }
     var files: [String] = []
-    for token in captures(sentence, "`([^`\\n]+)`") where token.contains("/") {
+    for token in captures(sentence, "`([^`\\n]+)`") where token.unicodeScalars.contains("/") {
+        guard token.unicodeScalars.allSatisfy(\.isASCII), !token.hasPrefix("/"), !token.split(separator: "/").contains("..") else {
+            return .failure(.init(text: "\(shellNameBoundaryRulePath) 例外 1 那一句列的 `\(token)` 不是 repo 裡的相對路徑（以 `/` 開頭、含 `..` 或含非 ASCII 字元），不照著它讀檔"))
+        }
         let last = (token as NSString).lastPathComponent
         guard !last.contains(".") || last.hasSuffix(".sh") else { continue }
-        guard !token.hasPrefix("/"), !token.split(separator: "/").contains("..") else {
-            return .failure(.init(text: "\(shellNameBoundaryRulePath) 例外 1 那一句列的 `\(token)` 不是 repo 裡的相對路徑（以 `/` 開頭或含 `..`），不照著它讀檔"))
-        }
         if !files.contains(token) { files.append(token) }
     }
     guard !files.isEmpty else {

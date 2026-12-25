@@ -122,7 +122,7 @@ final class PublishersDecember6ObservationsTests: XCTestCase {
         }
     }
 
-    /// plugin 規則第 3 條：量到的事實碰到處置規則時指出是哪一條。這一批有兩處沒有照停止規則停下，寫明是哪一條、為什麼沒有停。
+    /// plugin 規則第 3 條：量到的事實碰到處置規則時指出是哪一條。這裡釘 Statistica Sinica 與 SAGE 兩處沒有照停止規則停下的，寫明是哪一條、為什麼沒有停（13 篇 `pdf-shown` 的 `unknown` 寫在節首）。
     func testDeviationsFromStopRulesAreNamed() throws {
         let s = try section()
         let row = try XCTUnwrap(SkillText.line(in: s, startingWith: "| Statistica Sinica（`www3.stat.sinica.edu.tw`"))

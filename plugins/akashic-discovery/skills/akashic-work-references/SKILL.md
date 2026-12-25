@@ -198,7 +198,7 @@ warnings：
 - 建檔：把 DOI 清單交給 `akashic-bootstrap`，照它自己的驗證與乾跑流程走。它拒絕的 DOI 移到報告。建完檢查新 citekey：若某個 citekey 去掉年份後的那個字母尾碼（`b`、`c`……）就是寫入前已有的 citekey，那是撞號，表示漏了一筆重複——停下來回報。
 - 連結：`akashic_link(citekey: <種子>, kind: "cites", add: [<citekeys>])`。
 - library（D5）：**一律不自動掛**。用 `akashic_libraries(action: "list")`（CLI `akashic library list`）讀出種子所屬每個 library 的名稱、描述、性質（`kind`）與規則，在乾跑裡一起列給使用者，由他逐一指定要掛哪個 library、掛哪幾筆（每次執行問一次）；種子屬於 0 個 → 不掛、不問。描述只給使用者看，**不拿它猜性質**：使用者指定之後照 `kind` 走（工具的四個值；理由見 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md)）。掛的動作是 `akashic_libraries(action: "add", key: …, citekey: …)`，一次一筆（CLI `akashic library add <key> <citekey>...` 可以多筆），排在上一點的 `cites` 寫完之後。
-  1. `rule`（成員由規則決定，例如某期刊的全量）→ 使用者指定的那幾筆交給 `add`：工具逐筆拿規則比對，不符的不寫，回 `written: false` 與原因（`skipped`）。照原樣進報告，不要繞過。原因是「venue 只有未歸戶的字面值」時不是不符，是查不出（剛建的條目常是這樣）：先走 `resolve-venues` 歸戶，再重新 `add`。
+  1. `rule`（成員由規則決定，例如某期刊的全量）→ 使用者指定的那幾筆交給 `add`：工具逐筆拿規則比對，不符的不寫，回 `written: false` 與原因（`skipped`）。照原樣進報告，不要繞過。原因是「沒有 venue 邊」（`create-entry` 不寫 venue 邊，剛建的條目都是這樣）或「venue 只有未歸戶的字面值」時不是不符，是查不出，報告照這樣寫。前一種先用 CLI `akashic migrate-venues --library <store>` 從刊名欄位補上字面值：它掃整個 store、只改寫 git 追蹤中的檔（剛建的條目要先 commit），乾跑給使用者看過才加 `--apply`。兩種都再走 `resolve-venues` 歸戶，然後重新 `add`；做不到時列進報告，不掛。
   2. `document`（成員是某一份文件的文獻）→ 同樣交給 `add`，工具拿那份文件的 `cites` 比對。那份文件自己還沒登記 `cites` 時，工具會把每一筆都判成不符：那是查不到依據，列進報告請使用者確認，不寫。
   3. `topic`（成員由人依主題挑選）→ 工具不檢查，使用者的選擇就是依據：列出來讓他勾選，照他勾的 `add`，不代他挑。
   4. `unmarked`（還沒標性質）→ `add` 會整批拒絕。**停下來問使用者**這個 library 收什麼，請他用 `akashic library set-kind`（MCP `action: "set-kind"`）標；不代他分類，也**不要標成 `topic` 來解鎖**（`topic` 不檢查成員）。標好之前這一次不掛，列進報告。`rule` 與 `document` 需要 store format ≥ 21，標不上時照工具的訊息回報。

@@ -152,7 +152,7 @@ akashic_resolve_people reject:["<citekey>:<index>:<personKey>", …]  # 查過�
 
 ## 邊界
 
-- **歧義列（同 literal 對到 2+ person）不可 apply**。出口（#303 R2/R3 定案）：**補區辨欄位不會改變提名**（resolver 只比 names——ORCID／隸屬是給你判斷用的）。查證確定歸屬後：(a) 是清單中某人 → 把該寫法補成其 **variant alias 並帶 provenance reference** → 該列升 exact 候選 → 顯式 apply；(b) 是**第三個人** → `add-person` 以該寫法為 name 建檔 → exact 單命中優先於寬鬆碰撞 → 顯式 apply。⚠ alias 補寫用 `update_person` 時 `names` 是**整組替換**——先讀出現有 names、附加後整組回寫，直接送單一 alias 會刪光其他名字。
+- **歧義列（同 literal 對到 2+ person）不可 apply**。出口（#303 R2/R3 定案）：**補區辨欄位不會改變提名**（resolver 只比 names——ORCID／隸屬是給你判斷用的）。查證確定歸屬後：(a) 是清單中某人 → 把該寫法補成其 **variant alias 並帶 provenance reference** → 該列升 exact 候選 → 顯式 apply；(b) 是**第三個人** → `add-person` 以該寫法為 name 建檔 → exact 單命中優先於寬鬆碰撞 → 顯式 apply；建完還要指定對外名字（`authorized`），否則 `akashic doctor` 會報 `no authorized name`：照 [akashic-bootstrap](../akashic-bootstrap/SKILL.md) 第 5 步〈建完 person 之後指定對外名字〉。⚠ alias 補寫用 `update_person` 時 `names` 是**整組替換**——先讀出現有 names、附加後整組回寫，直接送單一 alias 會刪光其他名字。
   **⚠ 補 alias 是全庫動作，作用面比你查證過的那一批大**：它會把**所有**正規化後相同的寫法
   一起升成 exact。改完必須重跑 `resolve_people` 並**逐筆解釋歧義集合的每一個增減**——
   實測（2026-08-20）補兩個 alias 後歧義少了 28 筆而非預期的 27，多出來的那筆是第三種拼法

@@ -55,10 +55,11 @@ akashic_person(key: "cheng-che")      # 確定的人 → 著作 + 合著者
 
 **`akashic_search` 沒有標題或 DOI 條件**（#638）。建檔之前這樣查：
 
-- **DOI**：`akashic_enrich`（`dry_run` 預設就是 true）或 `akashic enrich --from <提案檔>`（不帶 `--apply` 就是乾跑），提案只帶 `doi`。零寫入，回的是命中的 citekey、`ambiguous`（多筆命中）或 `notFound`。CLI 另外可以用 `akashic create-entry --dry-run`：它會列出 DOI 已在庫的那幾筆（#637）。
+- **DOI**：`akashic create-entry --library <store> --dry-run --file <檔>`。輸入就是這一批要建的 JSON（每筆至少有 `type` 與 `title`，DOI 放 `doi` 陣列），零寫入；DOI 已在庫的那幾筆以 `⚠ … 的 DOI … 已在：<citekey>` 列出（#637），DOI 之間只差大小寫或 `https://doi.org/` 前綴也比得到，雙斜線的舊寫法（`10.1037//…`）與單斜線的比不到（#795），所以 `10.1037` 的兩種寫法都要查。同一批裡兩筆 DOI 相同也會印 ⚠，那時〈已在〉後面是這一批稍早那一筆的 citekey，不是在庫的記錄。沒有 ⚠ 只代表庫裡沒有登著同一個寫法的 DOI，不代表那篇不在庫；沒有 DOI 的那幾筆它查不了。
+  - **`enrich` 不能拿來只查 DOI**：只帶 `doi` 的提案沒有東西可補，整批被拒、零寫入（#731、#843、#887）。**也不要塞假欄位繞過**：同一份提案被加上 `--apply` 重跑時，假欄位會寫進每一筆命中的 work。只有 MCP、沒有 CLI 時，`akashic_create_entry` 沒有乾跑；等第 2 步驗證過、手上有真的要寫的欄位時，才用 `akashic_enrich`（`dry_run` 預設就是 true）送出帶 `doi` 與**那些核對過的欄位**的提案，回的是命中的 citekey、`ambiguous`（多筆命中）或 `notFound`。
   - **命中了就不要再建**：DOI 相等表示指的是同一篇。例外是 erratum 這類與原文共用 DOI 的另一份文件，它才該另建一筆。
   - 真的建了重複的，`create-entry` 事後也會以 `doiHits`／⚠ 回報，那時走攣生合併。
-- **標題**：`akashic export-tables`（只有 CLI 面）的 `publication` 表逐筆比對標題與年份；同一張表的 `doi` 欄只放每筆的第一個 DOI，全部的 DOI 在 `publication_doi` 表（一個 DOI 一列，#657）。
+- **標題（建檔前必做，不論 DOI 查到什麼）**：在庫的那一筆可能沒有登 DOI，作者搜尋回空也不代表不在庫。`akashic export-tables --library <store> --output <暫存目錄>`（只有 CLI 面）之後，逐筆拿標題與年份比對 `publication.csv`；同一張表的 `doi` 欄只放每筆的第一個 DOI，全部的 DOI 在 `publication_doi.csv`（一個 DOI 一列，#657）。MCP 沒有對應的工具：沒有 CLI 可用時這一項做不到，在第 4 步的乾跑報告寫明「標題沒有比對」，由使用者決定要不要先建。標題只差大小寫、標點、連字號或副標題的也算候選，列出來判斷是不是同一篇。
 
 `akashic_person(name:)` 會回兩種候選：
 
@@ -205,6 +206,8 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
 使用者明確同意後才寫。寫入的機制與安全網見 [`references/writing-to-the-store.md`](references/writing-to-the-store.md)——那份記錄了哪些操作有正規入口、哪些沒有、以及沒有時的正確繞法。
 
 **動手前先確認 store 有退路**（`git status` 乾淨，或先 commit）。批次寫入沒有內建的復原。
+
+**建完 work 之後看回傳的 citekey**（#843）。citekey 是「姓＋年＋標題首個實詞」；年份後面多出一個字母（`tweed2002b…`、`…2002c…`）表示不帶那個字母的 citekey 已經有人用了（`c` 就是不帶字母的與 `b` 都有人用了，往後類推）。當下停下來，把不帶字母的與前面每一個字母的那幾筆都讀出來（`akashic_get_entry`），逐一核對是不是同一篇：是的話不要把新的加進 library，走攣生合併；查過確實是同一年的另一篇，才繼續。
 
 **建完 person 之後指定對外名字（`authorized`）**（#762）。`akashic add-person <key> --name … --name …`（MCP `akashic_add_person`）把給的名字全部放進 `names.variant`、不設 `authorized`；`akashic bootstrap-people --apply` 建的也一樣。這是有意的：#227 起建檔不替人指定對外名字，指定是判斷，要附理由、每個名字留一筆「指定：理由」的記錄（#564）。所以建完、還沒指定之前，`akashic doctor --library <store>` 會把它列在 `no authorized name`。對外名字選哪一個是「挑出來的」（步驟 4）：**每個書寫系統各一個**（漢字、拉丁字母、其他各至多一個）：中英雙名的人兩個都要指定，只指定一個時，`export-bib` 會對英文期刊文章印出另一種書寫系統的名字，而 `doctor` 與 `authorize-names` 都不再提示（PR #911 verify 在暫存 store 量到）。指定一般的寫法（`Su-Yun Huang`），不指定「姓, 名」這種引用形（`Huang, Su-Yun`）；那個書寫系統只有引用形時先不指定，列給使用者問。對外名字和新建的 person 一起列進步驟 4 的乾跑報告（範本「新建 person」每一列下面的「對外名字」），使用者同意後才寫。指定需要 store format ≥ 22：較舊的 store 寫入時整批被拒、不會寫壞（`--dry-run` 以 `blockedByNameClassificationGate` 回報）；這時不要自己改 `store.yaml` 的 `format:`，把訊息轉給使用者。以下的 `<W>` 是暫存目錄（`mktemp -d`，同 [`references/web-access.md`](references/web-access.md)），`<store>` 是這次寫入的 store，每一條命令都帶 `--library <store>`，乾跑、讀回與實跑才是同一份。指定有兩條路：
 

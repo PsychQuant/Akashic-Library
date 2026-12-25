@@ -164,7 +164,7 @@ ambiguities 帶 tier：`initials`／`reorder` 碰撞＝縮寫／重排共鍵，*
 
 1. **在 ambiguities 裡嗎？**（同 literal 對到 2+ person）→ 走歧義出口（查證後補 variant alias 帶 provenance、升 exact 再 apply——見上），**不建檔**
 2. **被截斷了嗎？**（MCP `truncated`／`candidateTotal` 大於列出數）→ 用 CLI 全列表或 `--citekey` 收窄重看，**不建檔**
-3. **真的無任何命中**（CLI 全列表與 ambiguities 都沒有）→ 先 `akashic_people query:` 按名字搜一次確認店裡沒有近似記錄，才走 `bootstrap-people`／`add-person` 建檔，重跑 resolve 讓配對成為候選
+3. **真的無任何命中**（CLI 全列表與 ambiguities 都沒有）→ 先 `akashic_people query:` 按名字搜一次確認店裡沒有近似記錄，才走 `bootstrap-people`／`add-person` 建檔，重跑 resolve 讓配對成為候選。這兩個命令（上面第 2 步 R3+ 與異寫分組用的也是）建完還要指定對外名字（`authorized`），否則 `akashic doctor` 會報 `no authorized name`：照 [akashic-bootstrap](../akashic-bootstrap/SKILL.md) 第 5 步〈建完 person 之後指定對外名字〉
 
 ### 4. 每輪收尾：進度落地
 

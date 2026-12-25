@@ -60,7 +60,10 @@
 
 **現行取法（未實測——批次前先以 1 筆 PsycNet DOI 試跑）**：照 web-access.md 的〈讀渲染後的頁面〉——在使用者自己 profile
 開一個帶一次性 fragment 的分頁、以 `--profile`＋`--url-endswith` 鎖定；同一分頁重用，逐筆導航到帶新碼的網址，再探測渲染後的
-節點。這條路**沒有量過**：PsycNet 的跳轉鏈（`doi.org → doi.apa.org → psycnet.apa.org/doiLanding → record`，外加 Incapsula
+節點。**例外**：上一筆的分頁要留給使用者看時（落地主機不合、讀不到、讀回是空的、不是對的那一頁），下一筆另開一個分頁、不在那個分頁導航
+（web-access.md〈會轉址的頁面〉，#769）；多一筆這樣的失敗就多留一個分頁，回報時照通用紀律第 4 條列出。記 `none-verified` 的（頁面讀得到、
+只是沒有摘要節點）不在例外裡，照樣重用。
+這條路**沒有量過**：PsycNet 的跳轉鏈（`doi.org → doi.apa.org → psycnet.apa.org/doiLanding → record`，外加 Incapsula
 擋截頁）保不保留 fragment、`open --new-tab` 現在是不是仍必前景、~9 秒/筆的節奏在這條路下是否成立，三件都沒有量。**保留不了
 fragment 的話，這個鎖法讀不了這一站**（web-access.md：鎖不到就停、不退回子字串或視窗編號），而中止條款不許換工具——所以**批次前
 先用 1 筆 PsycNet DOI 試跑**；試跑不通就停下來回報使用者，不要開批次。上表 safari-browser 那一列的 front-tab 漂移是**未鎖分頁**
@@ -103,9 +106,9 @@ do JavaScript "…" in current tab of window id WID
    第一版腳本把所有記錄過的 DOI 都算完成，failed 永遠不會重試（實測踩到）。
 3. 結果檔用 `store-source` 存進內容定址的 sources/（digest 可引用、blob 不進
    git remote）。
-4. 批次結束關掉自己開的分頁——第一版累積了 79 個分頁在使用者的 Safari 裡。現行做法：整批沒有觸發中止條款時，用同一把
-   鎖關掉（web-access.md 的〈其他〉；`safari-browser close --help` 列出 `--profile`／`--url-endswith`，沒有實跑）；關不掉或
-   觸發中止條款時不關，把分頁列給使用者。
+4. 批次結束不關分頁，把自己開的分頁列給使用者（#769）。第一版累積了 79 個分頁在使用者的 Safari 裡，之後改成整批沒有觸發中止條款時以同一把
+   鎖關分頁；#769 起不關：`close` 關的可能是使用者的分頁（safari-browser#348）。現行做法照 web-access.md〈其他〉的「用完的分頁」：回報時列出
+   每個分頁的 profile、網址結尾的碼與主機，請使用者自己關；觸發中止條款時也一樣列。
 5. 取得途中出現懷疑是自動化的訊號（含 Incapsula 擋截頁）：整批停，見 web-access.md。
 
 ## 誠實邊界

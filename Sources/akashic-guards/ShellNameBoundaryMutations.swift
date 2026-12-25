@@ -13,16 +13,16 @@
 //      或「每行只看第一個 `$名字`」時，第 2 格照樣紅，只有這一格會綠（#914 verify 第 3 項）。
 //   2c. **沒有引號的行**（heredoc 內文的樣子）：`契約 $X，` 必須紅。其餘的紅格都是 `echo "…"`，守衛被改壞成「只看有雙引號的行」時只有這一格會綠。
 //   2d. **CRLF 行尾**：整份檔換成 CRLF 再注入，必須紅（切行的寫法在 Linux 不切 CRLF 時，整份檔會被當成一行註解而綠）。
-//   3. **不該開火的五種**（各注入第一個列名的檔）：註解行（以 TAB 縮排、`#` 後不空白）`#說明 $X，`、`${X}，`、`$X,`（ASCII 逗號）、
-//      `\$X，`、`\\\$X，`（三個反斜線，錢號仍被跳脫），都必須綠。
+//   3. **不該開火的六種**（各注入第一個列名的檔）：註解行（以 TAB 縮排、`#` 後不空白）`#說明 $X，`、`${X}，`、`$X,`（ASCII 逗號）、`$1，`
+//      （特殊參數不是名字）、`\$X，`、`\\\$X，`（三個反斜線，錢號仍被跳脫），都必須綠。
 //   4. **非 ASCII 但不是標點**：`$X中` 必須紅（判準是「非 ASCII」，不是「全形標點」的清單）。
 //      **界線上的兩個字元**：`$Xé`（U+00E9）、`$X` 接 U+0080（第一個非 ASCII 的 scalar）都必須紅。只有 `，`、`中` 時，
 //      把 `> 0x7F` 改成 `> 0xFF`（或 `> 0x80`）的突變活得下來。
 //   4b. **偶數個反斜線**：`\\$X，`（反斜線本身被跳脫，`$X` 照樣展開）必須紅；與第 3 格的 `\$X，` 成對。
 //   5. **清單對不上**：副本的規則檔裡把第一個列名的檔從那一句拿掉（句子的檔數不改），必須紅，訊息說檔數對不上；
 //      反過來多列一個在場的檔而數字不改，也必須紅。
-//   6. **輸入不在**（rc 必須是 2，不是 0）：第一個列名的檔被刪掉，而最後一個列名的檔裡的命中照樣要印；規則檔裡「目前恰為」那一句被改寫；
-//      規則檔不在；清單裡有一個含 `..` 的路徑。
+//   6. **輸入不在**（rc 必須是 2，不是 0）：第一個列名的檔被刪掉、其餘乾淨（最可能誤綠的一種）；同樣刪掉，而最後一個列名的檔裡的命中照樣要印；
+//      規則檔裡「目前恰為」那一句被改寫；那一句的檔數寫法認不出；規則檔不在；清單裡有一個含 `..`、以 `/` 開頭、或 `../` 後面接組合字元的路徑。
 //
 // **清單取自守衛的讀法**（`shellNameBoundaryFiles`）：issue 要求清單只有一個來源。讀法本身對不對由第 1 格（讀出的數等於句子的數，
 // 否則基準就紅）與第 5 格驗。路徑一律從規則檔讀出來，這裡不寫任何一個殼層檔的字面路徑（六個檔裡只有 `.githooks/run-guards.sh`
@@ -125,6 +125,7 @@ func shellNameBoundaryMutations() -> Int32 {
         (first, BoundaryCell(label: "註解行的 `#說明 $X，`（TAB 縮排）", line: "\t#說明 $X，不展開", expectRed: false)),
         (first, BoundaryCell(label: "`${X}，`", line: "echo \"x ${X}，y\"", expectRed: false)),
         (first, BoundaryCell(label: "`$X,`（ASCII 逗號）", line: "echo \"x $X,y\"", expectRed: false)),
+        (first, BoundaryCell(label: "`$1，`（特殊參數不是名字）", line: "echo \"x $1，y\"", expectRed: false)),
         (first, BoundaryCell(label: "`\\$X，`（跳脫的錢號）", line: "echo \"x \\$X，y\"", expectRed: false)),
         (first, BoundaryCell(label: "`\\\\\\$X，`（三個反斜線，錢號仍被跳脫）", line: "echo \"x \\\\\\$X，y\"", expectRed: false)),
         (first, BoundaryCell(label: "`$X中`（非 ASCII 的文字，不是標點）", line: "echo \"$X中\"", expectRed: true)),
@@ -189,13 +190,18 @@ func shellNameBoundaryMutations() -> Int32 {
     // ── 6. 輸入不在：rc 都要是 2 ───────────────────────────────────────────
     let last = files[files.count - 1]
     let outside = "../" + (first as NSString).lastPathComponent
+    let combining = "../\u{0301}" + (first as NSString).lastPathComponent   // `/` 接組合字元是一個 Character：以 Character 切時看不見 `..`
     let inputCells: [(label: String, needles: [String], edit: (String) -> Bool)] = [
+        ("副本裡刪掉 \(first)，其餘乾淨", ["讀不到 \(first)"], { (try? fm.removeItem(atPath: $0 + "/" + first)) != nil }),
         ("副本裡刪掉 \(first)，\(last) 裡有一個命中", ["讀不到 \(first)", "\(last):"], { root in
             (try? fm.removeItem(atPath: root + "/" + first)) != nil && append(root, last, "echo \"x $X，y\"") != nil
         }),
         ("規則檔的「目前恰為」被改寫", ["找不到「目前恰為…個檔：」"], { editRule($0, "目前恰為", "目前是") }),
+        ("那一句的檔數寫法認不出", ["檔數寫法認不出"], { editRule($0, "目前恰為", "目前恰為約") }),
         ("規則檔不在", ["讀不到 \(shellNameBoundaryRulePath)"], { (try? fm.removeItem(atPath: $0 + "/" + shellNameBoundaryRulePath)) != nil }),
         ("清單裡有一個含 `..` 的路徑", ["`\(outside)` 不是 repo 裡的相對路徑"], { editRule($0, "`\(first)`", "`\(outside)`") }),
+        ("清單裡有一個以 `/` 開頭的路徑", ["`/\(first)` 不是 repo 裡的相對路徑"], { editRule($0, "`\(first)`", "`/\(first)`") }),
+        ("清單裡有一個 `../` 後面接組合字元的路徑", ["`\(combining)` 不是 repo 裡的相對路徑"], { editRule($0, "`\(first)`", "`\(combining)`") }),
     ]
     for c in inputCells {
         total += 1

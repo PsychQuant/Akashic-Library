@@ -8,7 +8,7 @@ The repository's guards protect test scripts and rule references from silent del
 
 ### Requirement: Single source of plugin roots
 
-The guard binary SHALL compute the plugin roots in one function: `plugin`, plus every immediate child directory of `plugins/` that contains `.claude-plugin/plugin.json`. The subcommand `akashic-guards plugin-roots` SHALL print these roots as repository-relative paths, one per line, sorted, and exit 0. Shell scripts MUST obtain plugin roots from this subcommand and MUST NOT keep their own list.
+The guard binary SHALL compute the plugin roots in one function: `plugin`, plus every immediate child directory of `plugins/` that contains `.claude-plugin/plugin.json`. The subcommand `akashic-guards plugin-roots` SHALL print these roots as repository-relative paths, one per line, sorted, and exit 0. When any root's name contains whitespace, a control character, `*`, `?` or `[`, it SHALL instead print no root, name every such root on standard error with control characters escaped, and exit non-zero: the guard entry point reads the list as an unquoted `for root in $plugin_roots`, so whitespace would split such a name, `*`, `?` and `[` would be expanded as a path pattern, and an escaped name is no longer the directory's name. Shell scripts MUST obtain plugin roots from this subcommand and MUST NOT keep their own list.
 
 #### Scenario: Roots printed for shell consumers
 
@@ -20,6 +20,17 @@ The guard binary SHALL compute the plugin roots in one function: `plugin`, plus 
 - **GIVEN** directories `plugin/`, `plugins/akashic-discovery/` containing `.claude-plugin/plugin.json`, and `plugins/scratch/` without a manifest
 - **WHEN** `akashic-guards plugin-roots` runs
 - **THEN** the output is exactly `plugin` and `plugins/akashic-discovery`, in that order
+
+#### Scenario: A root name the shell cannot read back is refused
+
+- **WHEN** `akashic-guards plugin-roots` runs and some root's name contains whitespace, a control character, `*`, `?` or `[`
+- **THEN** it prints nothing on standard output, names that root on standard error, and exits non-zero
+
+##### Example: a root name that is a path pattern
+
+- **GIVEN** `plugins/a[bc]/` containing `.claude-plugin/plugin.json`
+- **WHEN** `akashic-guards plugin-roots` runs
+- **THEN** standard output is empty, standard error names `plugins/a[bc]`, and the exit code is non-zero
 
 
 <!-- @trace
@@ -219,6 +230,9 @@ The subcommand `akashic-guards plugin-roots-mutations` SHALL copy the repository
 | Add `plugins/foo/` with a manifest and no marketplace entry | marketplace-consistency |
 | Point the `akashic-discovery` entry's source at a missing directory | marketplace-consistency |
 | Add a skill under `plugins/akashic-discovery/skills/` with no rule reference | rule-coverage for that root |
+| Add a root whose name contains a space (`plugins/a b/`) | plugin-roots |
+| Add a root whose name contains `[`, `*` or `?` (`plugins/a[bc]/`, `plugins/a*/`, `plugins/a?c/`, one mutation each) | plugin-roots |
+| Add a root whose name contains terminal control characters | plugin-roots, and separately marketplace-consistency; neither prints the raw control characters |
 
 <!-- @trace
 source: akashic-plugin-marketplace

@@ -25,15 +25,22 @@ final class WrapperDownloadTests: XCTestCase {
         try writeExecutable("home/bin/akashic-mcp", "#!/bin/bash\necho OLD\n")
         try "0.12.0\n".write(to: root.appendingPathComponent("home/bin/.akashic-mcp.version"),
                              atomically: true, encoding: .utf8)
-        // 假 gh：`release download <TAG> …` 依 STUB_TAG_OK 成敗；不帶 tag（latest）預設成功並給 LATEST，STUB_LATEST_OK=0 時失敗
+        // 假 gh：`release download <TAG> …` 依 STUB_TAG_OK 成敗；不帶 tag（latest）預設成功並給 LATEST，STUB_LATEST_OK=0 時失敗。
+        // `--pattern akashic-mcp.sha256`（#714）給 NEW 的真 SHA-256；STUB_DIGEST 設了就給它的值，設成 none 時失敗，設成 upper 時給
+        // 大寫的真 SHA-256。
         try writeExecutable("stubs/gh", """
             #!/bin/bash
             [ -n "${CALL_LOG:-}" ] && echo "gh $*" >> "$CALL_LOG"
             [ "$1 $2" = "release download" ] || exit 1
             shift 2
             tagged=true; case "$1" in --*) tagged=false ;; *) shift ;; esac
-            dir=""; while [ $# -gt 0 ]; do [ "$1" = "--dir" ] && dir="$2"; shift; done
-            if $tagged; then
+            dir=""; pat=""; while [ $# -gt 0 ]; do [ "$1" = "--dir" ] && dir="$2"; [ "$1" = "--pattern" ] && pat="$2"; shift; done
+            if $tagged && [ "$pat" = akashic-mcp.sha256 ]; then
+              [ "${STUB_DIGEST:-}" = none ] && exit 1
+              if [ "${STUB_DIGEST:-}" = upper ]; then printf '#!/bin/bash\\necho NEW\\n' | shasum -a 256 | cut -d' ' -f1 | tr a-f A-F > "$dir/akashic-mcp.sha256"
+              elif [ -n "${STUB_DIGEST:-}" ]; then echo "$STUB_DIGEST" > "$dir/akashic-mcp.sha256"
+              else printf '#!/bin/bash\\necho NEW\\n' | shasum -a 256 | cut -d' ' -f1 > "$dir/akashic-mcp.sha256"; fi
+            elif $tagged; then
               [ "${STUB_TAG_OK:-0}" = 1 ] || exit 1
               printf '#!/bin/bash\\necho NEW\\n' > "$dir/akashic-mcp"
             else
@@ -52,21 +59,30 @@ final class WrapperDownloadTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: u.path)
     }
 
-    private func runWrapper(tagOK: Bool) throws -> (out: String, version: String) {
+    private func runWrapper(tagOK: Bool, digest: String? = nil) throws -> (out: String, version: String) {
+        try runWrapperWithStderr(tagOK: tagOK, digest: digest).result
+    }
+
+    private func runWrapperWithStderr(tagOK: Bool, digest: String? = nil,
+                                      extraEnv: [String: String] = [:]) throws -> (result: (out: String, version: String), err: String) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [root.appendingPathComponent("plugin/bin/akashic-mcp-wrapper.sh").path]
-        p.environment = ["HOME": root.appendingPathComponent("home").path,
-                         "PATH": root.appendingPathComponent("stubs").path + ":/usr/bin:/bin",
-                         "STUB_TAG_OK": tagOK ? "1" : "0"]
-        let o = Pipe(); p.standardOutput = o; p.standardError = Pipe()
+        var env = ["HOME": root.appendingPathComponent("home").path,
+                   "PATH": root.appendingPathComponent("stubs").path + ":/usr/bin:/bin",
+                   "STUB_TAG_OK": tagOK ? "1" : "0", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
+        if let digest { env["STUB_DIGEST"] = digest }
+        for (k, v) in extraEnv { env[k] = v }
+        p.environment = env
+        let o = Pipe(), e = Pipe(); p.standardOutput = o; p.standardError = e
         p.standardInput = FileHandle.nullDevice
         try p.run(); p.waitUntilExit()
         let out = String(data: o.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let err = String(data: e.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         let version = (try? String(contentsOf: root.appendingPathComponent("home/bin/.akashic-mcp.version"),
                                    encoding: .utf8)) ?? ""
-        return (out.trimmingCharacters(in: .whitespacesAndNewlines),
-                version.trimmingCharacters(in: .whitespacesAndNewlines))
+        return ((out.trimmingCharacters(in: .whitespacesAndNewlines),
+                 version.trimmingCharacters(in: .whitespacesAndNewlines)), err)
     }
 
     /// 沒有現成的 binary、兩條下載路徑都失敗：訊息要說出兩次嘗試（gh release download、再 curl 公開網址）、網址、真正可能的原因
@@ -176,5 +192,138 @@ final class WrapperDownloadTests: XCTestCase {
         let r = try runWrapper(tagOK: true)
         XCTAssertEqual(r.version, "0.12.1")
         XCTAssertEqual(r.out, "NEW")
+    }
+
+    // MARK: - 完整性檢查（#714，只有 SHA-256；codesign 是第 2 項，沒有做）
+
+    /// 下載的檔與 tag 公布的 `akashic-mcp.sha256` 不符：不裝、版本檔不動、沿用現有的 binary（#630 的語意），stderr 說出不符。
+    func testAMismatchedDigestKeepsTheExistingBinaryAndVersionFile() throws {
+        let r = try runWrapperWithStderr(tagOK: true, digest: String(repeating: "0", count: 64))
+        XCTAssertEqual(r.result.out, "OLD", "不符的下載不得被執行：\(r.err)")
+        XCTAssertEqual(r.result.version, "0.12.0", "版本檔要留在實際擁有的版本，下次啟動才會重試")
+        XCTAssertTrue(r.err.contains("SHA-256 不符"), r.err)
+        XCTAssertFalse(r.err.contains("unbound variable"), r.err)
+    }
+
+    /// 讀不到 digest（gh 與 curl 都拿不到 `.sha256`）：同樣不裝。
+    func testAMissingDigestKeepsTheExistingBinary() throws {
+        let r = try runWrapperWithStderr(tagOK: true, digest: "none")
+        XCTAssertEqual(r.result.out, "OLD", r.err)
+        XCTAssertEqual(r.result.version, "0.12.0")
+        XCTAssertTrue(r.err.contains("讀不到 akashic-mcp-v0.12.1 公布的 akashic-mcp.sha256"), r.err)
+    }
+
+    /// digest 不是 64 位十六進位：同樣不裝。
+    func testAMalformedDigestKeepsTheExistingBinary() throws {
+        let r = try runWrapperWithStderr(tagOK: true, digest: "not-a-digest")
+        XCTAssertEqual(r.result.out, "OLD", r.err)
+        XCTAssertEqual(r.result.version, "0.12.0")
+        XCTAssertTrue(r.err.contains("不是 64 位十六進位"), r.err)
+    }
+
+    /// 沒有現成的 binary 而 digest 不符：結束碼 1，什麼都沒裝、下載的檔沒有被執行。
+    func testAMismatchedDigestWithoutABinaryInstallsAndRunsNothing() throws {
+        try FileManager.default.removeItem(at: root.appendingPathComponent("home/bin/akashic-mcp"))
+        try FileManager.default.removeItem(at: root.appendingPathComponent("home/bin/.akashic-mcp.version"))
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/bash")
+        p.arguments = [root.appendingPathComponent("plugin/bin/akashic-mcp-wrapper.sh").path]
+        p.environment = ["HOME": root.appendingPathComponent("home").path,
+                         "PATH": root.appendingPathComponent("stubs").path + ":/usr/bin:/bin",
+                         "STUB_TAG_OK": "1", "STUB_DIGEST": String(repeating: "0", count: 64),
+                         "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
+        let o = Pipe(), e = Pipe(); p.standardOutput = o; p.standardError = e
+        p.standardInput = FileHandle.nullDevice
+        try p.run(); p.waitUntilExit()
+        let out = String(data: o.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let err = String(data: e.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        XCTAssertEqual(p.terminationStatus, 1, err)
+        XCTAssertFalse(out.contains("NEW"), "不符的下載被執行了：\(err)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("home/bin/akashic-mcp").path), err)
+        XCTAssertTrue(err.contains("完整性檢查") && err.contains("SHA-256 不符"), err)
+    }
+
+    /// 換掉預設的假 curl（一律失敗）：`-o OUT URL`，網址以 `.sha256` 結尾時寫 NEW 的真 SHA-256（`CURL_DIGEST` 設了就寫它的值），
+    /// 其餘寫 NEW 這支 binary。另放一支假 `file`，說它是 Mach-O：curl 那條路要 `file` 認得 Mach-O 才算下載成功，Linux 與 macOS
+    /// 上都沒有哪個測試檔真的是 Mach-O。
+    private func installServingCurlAndFile() throws {
+        try writeExecutable("stubs/curl", """
+            #!/bin/bash
+            [ -n "${CALL_LOG:-}" ] && echo "curl $*" >> "$CALL_LOG"
+            out=""; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; --max-time) shift ;; -*) ;; *) url="$1" ;; esac; shift; done
+            case "$url" in
+              *.sha256) if [ -n "${CURL_DIGEST:-}" ]; then echo "$CURL_DIGEST" > "$out"
+                        else printf '#!/bin/bash\\necho NEW\\n' | shasum -a 256 | cut -d' ' -f1 > "$out"; fi ;;
+              *) printf '#!/bin/bash\\necho NEW\\n' > "$out" ;;
+            esac
+            """)
+        try writeExecutable("stubs/file", "#!/bin/bash\necho \"$1: Mach-O 64-bit executable arm64\"\n")
+    }
+
+    /// gh 下載到了 binary、卻拿不到 `.sha256`：digest 改用 curl 從同一個 release 的公開網址取，核對通過就裝（#714）。
+    func testADigestThatGhCannotGetIsFetchedWithCurl() throws {
+        try installServingCurlAndFile()
+        let log = root.appendingPathComponent("calls.log")
+        let r = try runWrapperWithStderr(tagOK: true, digest: "none", extraEnv: ["CALL_LOG": log.path])
+        XCTAssertEqual(r.result.out, "NEW", r.err)
+        XCTAssertEqual(r.result.version, "0.12.1", r.err)
+        let calls = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+        XCTAssertTrue(calls.contains("--pattern akashic-mcp.sha256"), "要先試 gh：\(calls)")
+        XCTAssertTrue(calls.contains("curl ") && calls.contains("/releases/download/akashic-mcp-v0.12.1/akashic-mcp.sha256"),
+                      "gh 拿不到時要改用 curl 取 digest：\(calls)")
+    }
+
+    /// gh 兩樣都拿不到：binary 與 digest 都從 curl 取，下載的檔照樣與 digest 核對；digest 不符時同樣不裝（#714）。
+    func testACurlDownloadIsCheckedAgainstTheDigestCurlFetched() throws {
+        try installServingCurlAndFile()
+        let ok = try runWrapperWithStderr(tagOK: false, digest: "none")
+        XCTAssertEqual(ok.result.out, "NEW", ok.err)
+        XCTAssertEqual(ok.result.version, "0.12.1", ok.err)
+        try writeExecutable("home/bin/akashic-mcp", "#!/bin/bash\necho OLD\n")
+        try "0.12.0\n".write(to: root.appendingPathComponent("home/bin/.akashic-mcp.version"), atomically: true, encoding: .utf8)
+        let bad = try runWrapperWithStderr(tagOK: false, digest: "none", extraEnv: ["CURL_DIGEST": String(repeating: "a", count: 64)])
+        XCTAssertEqual(bad.result.out, "OLD", bad.err)
+        XCTAssertEqual(bad.result.version, "0.12.0", bad.err)
+        XCTAssertTrue(bad.err.contains("SHA-256 不符"), bad.err)
+    }
+
+    /// 假 stub 的 `printf '#!/bin/bash\necho NEW\n'` 那個檔的 SHA-256（`sha256sum` 實算）。下面兩支把 PATH 上的 `shasum` 換成會失敗的
+    /// 假程式，假 gh 自己用 shasum 算的 digest 也會跟著失敗，所以 digest 直接給這個值。
+    private static let newDigest = "5f377859189c91ffbee4779b2a9d1d8b1ee1d27d33b44dcd1d9e3d889ddb6423"
+
+    /// PATH 上的 `shasum` 在但執行失敗（PR #919 verify 第 1 列）：改試 `sha256sum`，算得出來就照常核對、安裝。這裡的 `sha256sum`
+    /// 是轉給真的 `sha256sum`（Linux）或 `shasum -a 256`（macOS 沒有 sha256sum）的假程式，所以兩個平台走的都是「shasum 失敗、
+    /// 改試 sha256sum」那一條。
+    func testAShasumThatFailsFallsBackToSha256sum() throws {
+        try writeExecutable("stubs/shasum", "#!/bin/bash\nexit 1\n")
+        try writeExecutable("stubs/sha256sum", """
+            #!/bin/bash
+            if [ -x /usr/bin/sha256sum ]; then exec /usr/bin/sha256sum "$@"; else exec /usr/bin/shasum -a 256 "$@"; fi
+            """)
+        let r = try runWrapperWithStderr(tagOK: true, digest: Self.newDigest)
+        XCTAssertEqual(r.result.out, "NEW", r.err)
+        XCTAssertEqual(r.result.version, "0.12.1", r.err)
+        XCTAssertFalse(r.err.contains("算不出"), r.err)
+    }
+
+    /// `shasum` 與 `sha256sum` 都在 PATH 上、都執行失敗：照樣不裝，但訊息說的是執行失敗，不是「PATH 上沒有」。
+    func testWhenBothDigestToolsFailTheMessageSaysTheyFailedNotThatTheyAreMissing() throws {
+        try writeExecutable("stubs/shasum", "#!/bin/bash\nexit 1\n")
+        try writeExecutable("stubs/sha256sum", "#!/bin/bash\nexit 1\n")
+        let r = try runWrapperWithStderr(tagOK: true, digest: Self.newDigest)
+        XCTAssertEqual(r.result.out, "OLD", r.err)
+        XCTAssertEqual(r.result.version, "0.12.0", r.err)
+        XCTAssertTrue(r.err.contains("算不出下載檔的 SHA-256") && r.err.contains("執行失敗"), r.err)
+        XCTAssertTrue(r.err.contains("shasum、sha256sum"), "要說出試過的兩支：\(r.err)")
+        XCTAssertFalse(r.err.contains("PATH 上沒有"), r.err)
+        XCTAssertFalse(r.err.contains("unbound variable"), r.err)
+    }
+
+    /// tag 公布的 digest 是大寫十六進位：`shasum`／`sha256sum` 印小寫，比之前先轉成小寫，照樣算相符（#714）。
+    func testAnUpperCaseDigestIsAccepted() throws {
+        let r = try runWrapperWithStderr(tagOK: true, digest: "upper")
+        XCTAssertEqual(r.result.out, "NEW", r.err)
+        XCTAssertEqual(r.result.version, "0.12.1", r.err)
+        XCTAssertFalse(r.err.contains("不是 64 位十六進位") || r.err.contains("SHA-256 不符"), r.err)
     }
 }

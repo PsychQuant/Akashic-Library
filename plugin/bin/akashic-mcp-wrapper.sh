@@ -114,10 +114,21 @@ if $NEED_DOWNLOAD; then
         [[ -n "${VERIFY_ERR}" ]] && OK=false
     fi
     if $OK && [[ -s "$TMP_DIR/$ASSET_NAME" ]]; then
-        chmod +x "$TMP_DIR/$ASSET_NAME"
-        mv "$TMP_DIR/$ASSET_NAME" "$BINARY"
-        echo "$DESIRED_VERSION" > "$VERSION_FILE"
-        echo "$BINARY_NAME: installed v${DESIRED_VERSION}" >&2
+        # 設執行權限與搬移都成功，才寫版本檔、才說 installed（#924）。先前不看搬移的結果：搬移失敗而版本檔寫得進去時，版本檔記成新版、
+        # binary 還是舊的，之後每次啟動都以為已經是新版，不再重試——與 #630 是同一種後果。失敗時版本檔不動，下次啟動重試。
+        # `$BINARY` 是目錄時 `mv` 會把檔搬進那個目錄裡而回成功，所以先排除。
+        if [[ ! -d "$BINARY" ]] && chmod +x "$TMP_DIR/$ASSET_NAME" && mv "$TMP_DIR/$ASSET_NAME" "$BINARY"; then
+            echo "$DESIRED_VERSION" > "$VERSION_FILE"
+            echo "$BINARY_NAME: installed v${DESIRED_VERSION}" >&2
+        else
+            rm -rf "$TMP_DIR"
+            if [[ -f "$BINARY" && -x "$BINARY" ]]; then
+                echo "${BINARY_NAME}: WARNING — 下載了 v${DESIRED_VERSION}，但設定執行權限或搬進 ${INSTALL_DIR} 失敗，沒有安裝；沿用現有的 binary，版本檔不動，下次啟動重試。" >&2
+            else
+                echo "${BINARY_NAME}: ERROR — 下載了 v${DESIRED_VERSION}，但設定執行權限或搬進 ${INSTALL_DIR} 失敗，沒有安裝；${INSTALL_DIR} 沒有現成可執行的 ${BINARY_NAME}。請確認這個目錄可以寫入、裡面沒有同名的目錄；下次啟動會重試。" >&2
+                exit 1
+            fi
+        fi
     else
         rm -rf "$TMP_DIR"
         if [[ -n "${VERIFY_ERR}" ]]; then

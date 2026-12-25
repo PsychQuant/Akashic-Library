@@ -64,7 +64,7 @@ final class WrapperDownloadTests: XCTestCase {
     }
 
     private func runWrapperWithStderr(tagOK: Bool, digest: String? = nil,
-                                      extraEnv: [String: String] = [:]) throws -> (result: (out: String, version: String), err: String) {
+                                      extraEnv: [String: String] = [:]) throws -> (result: (out: String, version: String), err: String, status: Int32) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [root.appendingPathComponent("plugin/bin/akashic-mcp-wrapper.sh").path]
@@ -82,7 +82,7 @@ final class WrapperDownloadTests: XCTestCase {
         let version = (try? String(contentsOf: root.appendingPathComponent("home/bin/.akashic-mcp.version"),
                                    encoding: .utf8)) ?? ""
         return ((out.trimmingCharacters(in: .whitespacesAndNewlines),
-                 version.trimmingCharacters(in: .whitespacesAndNewlines)), err)
+                 version.trimmingCharacters(in: .whitespacesAndNewlines)), err, p.terminationStatus)
     }
 
     /// 沒有現成的 binary、兩條下載路徑都失敗：訊息要說出兩次嘗試（gh release download、再 curl 公開網址）、網址、真正可能的原因
@@ -325,5 +325,50 @@ final class WrapperDownloadTests: XCTestCase {
         XCTAssertEqual(r.result.out, "NEW", r.err)
         XCTAssertEqual(r.result.version, "0.12.1", r.err)
         XCTAssertFalse(r.err.contains("不是 64 位十六進位") || r.err.contains("SHA-256 不符"), r.err)
+    }
+
+    /// 下載與核對都過了、搬進 `~/bin` 卻失敗（#924）：版本檔不動、不說 installed、照舊跑現有的 binary。先前不看 `mv` 的結果，版本檔記成
+    /// 新版而 binary 還是舊的，之後每次啟動都不再重試。第二段讓搬移恢復：同一個 HOME 再跑一次就裝上，證明「下次啟動重試」成立。
+    func testAFailedMoveKeepsTheVersionFileAndIsRetriedNextTime() throws {
+        try writeExecutable("stubs/mv", "#!/bin/bash\nexit 1\n")
+        let failed = try runWrapperWithStderr(tagOK: true, digest: Self.newDigest)
+        XCTAssertEqual(failed.result.out, "OLD", failed.err)
+        XCTAssertEqual(failed.result.version, "0.12.0", "版本檔不得記成沒裝上的版本：\(failed.err)")
+        XCTAssertFalse(failed.err.contains("installed v"), failed.err)
+        XCTAssertTrue(failed.err.contains("搬進") && failed.err.contains("失敗") && failed.err.contains("版本檔不動"), failed.err)
+        XCTAssertFalse(failed.err.contains("unbound variable"), failed.err)
+
+        try FileManager.default.removeItem(at: root.appendingPathComponent("stubs/mv"))
+        let retried = try runWrapperWithStderr(tagOK: true, digest: Self.newDigest)
+        XCTAssertEqual(retried.result.out, "NEW", retried.err)
+        XCTAssertEqual(retried.result.version, "0.12.1", retried.err)
+    }
+
+    /// 搬移失敗而 `~/bin` 沒有現成的 binary（#924）：以結束碼 1 停下、說出原因，不寫版本檔。先前會寫下版本檔、說 installed，再 exec 一個
+    /// 不存在的檔。
+    func testAFailedMoveWithoutABinaryStopsAndWritesNoVersionFile() throws {
+        try FileManager.default.removeItem(at: root.appendingPathComponent("home/bin/akashic-mcp"))
+        try FileManager.default.removeItem(at: root.appendingPathComponent("home/bin/.akashic-mcp.version"))
+        try writeExecutable("stubs/mv", "#!/bin/bash\nexit 1\n")
+        let r = try runWrapperWithStderr(tagOK: true, digest: Self.newDigest)
+        XCTAssertEqual(r.status, 1, r.err)
+        XCTAssertEqual(r.result.out, "", r.err)
+        XCTAssertEqual(r.result.version, "", "沒有裝上就不得有版本檔：\(r.err)")
+        XCTAssertFalse(r.err.contains("installed v"), r.err)
+        XCTAssertTrue(r.err.contains("搬進") && r.err.contains("沒有現成可執行的"), r.err)
+        XCTAssertFalse(r.err.contains("No such file"), "不得 exec 一個不存在的檔：\(r.err)")
+    }
+
+    /// `~/bin/akashic-mcp` 是目錄時，`mv` 會把檔搬進那個目錄而回成功（#924）：不得當成裝上了，以結束碼 1 停下、不寫版本檔。
+    func testADirectoryInTheBinarysPlaceIsNotTakenAsInstalled() throws {
+        let place = root.appendingPathComponent("home/bin/akashic-mcp")
+        try FileManager.default.removeItem(at: place)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("home/bin/.akashic-mcp.version"))
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        let r = try runWrapperWithStderr(tagOK: true, digest: Self.newDigest)
+        XCTAssertEqual(r.status, 1, r.err)
+        XCTAssertEqual(r.result.version, "", r.err)
+        XCTAssertFalse(r.err.contains("installed v"), r.err)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: place.path), [], "檔被搬進那個目錄了")
     }
 }

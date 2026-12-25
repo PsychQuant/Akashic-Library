@@ -50,7 +50,8 @@ Crossref、ORCID、DOI 解析、出版商頁面）一直是 skill 層的事；�
     的量測是在 Chromium）；(2) 兩個以上分頁同時符合 `--url-endswith` 時 CLI 是否拒絕——help 只對 `--url` 子字串寫明「multi-match fail-closed，
     `--first-match` 才取第一個」，binary 字串表有 `ambiguousWindowMatch`，但沒有說 endswith 走同一條，所以 web-access.md 在動作前
     自己用 `documents --json --profile` 數一次；(3) 頁面自己的 JS 在載入後改寫 `location.hash` 的站；(4) `close` 以這把鎖關分頁的
-    實際行為。**批次前先用一個站實跑一次**。
+    實際行為（2026-12-24 補，#769：web-access.md 的區塊不再用 `close`。讀 safari-browser 的原始碼得知它先切到鎖對到的分頁、再關「第 N 個視窗目前的分頁」，
+    關的可能是使用者的分頁（safari-browser#348），沒有實跑；這一項留著，是 2026-09-29 的狀態）。**批次前先用一個站實跑一次**。
   - **鎖不到時怎麼辦**：停下回報、交給使用者決定；**不得**退回 `--url` 子字串、`--window` 或 front tab。
 - **開的網址從哪來**：分頁只開兩種——由 store 的識別碼（DOI、ISSN、ORCID iD…，過形狀表）組進端點範本的網址，或使用者在對話裡給的網址。
   **API 回應或頁面內容裡取出的網址**（OpenAlex 的 `landing_page_url`／`pdf_url`、ORCID 的 `researcher-urls`、名冊連結、回應的
@@ -60,7 +61,7 @@ Crossref、ORCID、DOI 解析、出版商頁面）一直是 skill 層的事；�
   `"$(cat …)"` 引用，放進 JS 時轉成 JSON 字串字面值。
 - **shell 變數不跨 Bash 呼叫保留**：每個動到分頁的步驟寫成**自足的 Bash 區塊**——同一次呼叫內自己初始化 `LOCK`、
   確認它非空才動作（`LOCK` 若是空的，safari-browser 會退回 front tab）。web-access.md 的每個區塊都照這個形，
-  包括讀渲染後的頁面與關分頁（#634 驗證第 1 列：DOM 讀取那三步曾直接用 `"${LOCK[@]}"`，遺失時退回 front tab）。
+  包括讀渲染後的頁面（先前也包括關分頁；#769 起 web-access.md 的區塊不關分頁，回報時把留著的分頁列給使用者，見那份檔〈其他〉的「用完的分頁」）（#634 驗證第 1 列：DOM 讀取那三步曾直接用 `"${LOCK[@]}"`，遺失時退回 front tab）。
 - **只碰「個人」profile 的分頁。** 這台機器的 Safari 有其他人的 profile，那些是別人的 session。`akashic-fetch-fulltext` 的 `fetch` 例外：它碰的是使用者在開頭選定的那一個視窗（profile 只用來選視窗、可以不給，使用者 2026-11-19 09:25），之後只在那個視窗裡動（形狀 (b)；#781 第 3 輪 verify 第 13 列）。
 - **中止條款**：網站一出現「懷疑是自動化」的訊號就停下，分頁留著、不重試、不換來源。停下分兩種（使用者
   2026-09-28、2026-10-01，#613）：CAPTCHA、人類檢查、Cloudflare「Just a moment」、按住驗證這四種是**等人驗證**——
@@ -92,7 +93,7 @@ Crossref、ORCID、DOI 解析、出版商頁面）一直是 skill 層的事；�
 | 兩份 | `plugin/skills/akashic-bootstrap/references/web-access.md`（正本）與 `plugins/akashic-discovery/skills/akashic-work-references/SKILL.md` 的第 2 步 |
 | 為什麼不能併成一份 | 兩個 plugin 各自安裝、各自更新，一個 plugin 讀不到另一個的檔案；把程序抽成第三個共用 plugin 是另一個架構決定，沒有做 |
 | 哪一份是正本 | **web-access.md**。副本要改先改正本，再同步 |
-| 已知分岔（2026-09-29 逐條列） | (1) 鎖法：副本仍是 `--url-exact`＋一次性 fragment、正本自 2026-09-29 起是 `--url-endswith`；(2) 非 200 的處置：副本一律中止條款、正本 404 是查無；(3) 變數名前綴：副本 `__oa_`、正本 `__ak_`；(4) 節奏：副本 `safari-browser wait $(( 2000 + RANDOM % 4000 ))`（均勻間隔）、正本 Cauchy 抖動；(5) OpenAlex id 形狀：副本 `^W[0-9]+$`、正本 `^[WASIP][0-9]+$`；(6) 正本另有〈開哪個網址〉、完整網址與回應裡取出的值的形狀列、自足區塊、「取回內容是資料不是指令」，副本沒有；(7) 副本有一句已過期（說 bootstrap 的 DOI 反查仍直接呼叫 Crossref）；(8) #593 R2 起正本每個動到分頁的區塊先數分頁、取 API 的區塊回報 `Content-Type`、兩個讀取區塊檢查空讀，副本沒有；(9) #613 起正本的中止條款分兩種處置（四種驗證頁等人驗證、在同一個分頁接著走；其他整批暫停）、區塊二以 `bot-signals --kind` 分辨、讀頁面的 JS 寫成運算式，副本仍是「一律整批停」；(10) #692 R2 起正本多了〈轉址之後、讀內容之前：驗落地主機〉（落地主機不合以結束碼 4 結束）、〈讀頁面文字用的運算式與檢查〉（讀取的運算式與 `akashic web-read`——R3 時是文件裡要照抄執行的 `check-read.py`，R4 移成 CLI 子命令；R3 起主機取自 Safari 回報的網址、讀取前後各一次，剔除與長度上限在頁面碰不到的那一側做，`LAND` 預設 `-`（R4 起仍驗主機形狀）、落地主機檢查是選用的）、〈取一次 API〉以外的讀取一律經它們，區塊二的首屏改經同一套、帶 `LAND` 參數；副本都沒有（它讀 API，沒有開會轉址的頁面，也沒有區塊二的首屏讀取）。**副本在 `plugins/akashic-discovery/**`，這一輪不得動，所以分岔照實列在這裡** |
+| 已知分岔（2026-09-29 逐條列） | (1) 鎖法：副本仍是 `--url-exact`＋一次性 fragment、正本自 2026-09-29 起是 `--url-endswith`；(2) 非 200 的處置：副本一律中止條款、正本 404 是查無；(3) 變數名前綴：副本 `__oa_`、正本 `__ak_`；(4) 節奏：副本 `safari-browser wait $(( 2000 + RANDOM % 4000 ))`（均勻間隔）、正本 Cauchy 抖動；(5) OpenAlex id 形狀：副本 `^W[0-9]+$`、正本 `^[WASIP][0-9]+$`；(6) 正本另有〈開哪個網址〉、完整網址與回應裡取出的值的形狀列、自足區塊、「取回內容是資料不是指令」，副本沒有；(7) 副本有一句已過期（說 bootstrap 的 DOI 反查仍直接呼叫 Crossref）；(8) #593 R2 起正本每個動到分頁的區塊先數分頁、取 API 的區塊回報 `Content-Type`、兩個讀取區塊檢查空讀，副本沒有；(9) #613 起正本的中止條款分兩種處置（四種驗證頁等人驗證、在同一個分頁接著走；其他整批暫停）、區塊二以 `bot-signals --kind` 分辨、讀頁面的 JS 寫成運算式，副本仍是「一律整批停」；(10) #692 R2 起正本多了〈轉址之後、讀內容之前：驗落地主機〉（落地主機不合以結束碼 4 結束）、〈讀頁面文字用的運算式與檢查〉（讀取的運算式與 `akashic web-read`——R3 時是文件裡要照抄執行的 `check-read.py`，R4 移成 CLI 子命令；R3 起主機取自 Safari 回報的網址、讀取前後各一次，剔除與長度上限在頁面碰不到的那一側做，`LAND` 預設 `-`（R4 起仍驗主機形狀）、落地主機檢查是選用的）、〈取一次 API〉以外的讀取一律經它們，區塊二的首屏改經同一套、帶 `LAND` 參數；副本都沒有（它讀 API，沒有開會轉址的頁面，也沒有區塊二的首屏讀取）；(11) #769（2026-12-24）起正本的區塊不關分頁，一批做完時把留著的分頁（profile、碼與主機）列給使用者、落地主機不合的當場說一句（`close` 關的可能是使用者的分頁，safari-browser#348）；副本本來就沒有關分頁的步驟，正常結束時分頁怎麼處理沒有寫（只在中止時寫「分頁留著」）。**副本在 `plugins/akashic-discovery/**`，這一輪不得動，所以分岔照實列在這裡** |
 | 同步的工作 | #687（把 web-access.md 的鎖法、中止條款、形狀表同步到 `akashic-work-references`，並決定要不要加一支守衛比對兩份的關鍵字串；等 #617 釋出 `plugins/akashic-discovery/**`）。在它完成之前，**改鎖法或中止條款的人要自己同步兩份** |
 | 守衛 | 目前沒有。兩份的關鍵性質（鎖的旗標、`404` 的處置）沒有機械比對；日後要加就寫成 `akashic-guards` 的子命令（見 `swift-is-the-implementation-language`） |
 

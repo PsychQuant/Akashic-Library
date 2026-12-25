@@ -1,5 +1,11 @@
 # Changelog
 
+## #924 — `akashic-mcp` wrapper 搬移失敗時不寫新版本號（2026-12-25）：plugin 殼 0.13.27 → 0.13.28
+
+binary 與契約版本不變，不需要重建 CLI。只改 `bin/akashic-mcp-wrapper.sh`（加上 repo 裡的測試）。
+
+- 下載與核對都通過之後，設執行權限與搬進 `~/bin` 都成功，才寫版本檔、才印 `installed`。先前不看搬移的結果：搬移失敗而版本檔寫得進去時，版本檔記成新版、binary 還是舊的，之後每次啟動都不再重試。現在失敗時版本檔不動、下次啟動重試（#630 的語意）：有現成的 binary 就沿用，沒有就以結束碼 1 停下，stderr 說出是設定執行權限或搬移失敗。`~/bin/akashic-mcp` 是目錄時也算失敗（`mv` 會把檔搬進去而回成功）。
+
 ## #714 — `akashic-mcp` wrapper 下載後先核對 SHA-256（2026-12-24）：plugin 殼 0.13.26 → 0.13.27
 
 binary 與契約版本不變，不需要重建 CLI。只改 `bin/akashic-mcp-wrapper.sh`（加上 repo 裡的測試）。

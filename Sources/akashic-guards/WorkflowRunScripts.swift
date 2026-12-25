@@ -112,7 +112,7 @@ func workflowRunScriptsGuard() -> Int32 {
         let wfs = globFiles(".github/workflows/*.yml")
         let why = wfs.isEmpty ? "`.github/workflows/*.yml` 一個檔都沒有"
                               : "\(wfs.count) 個 workflow 檔在，卻掃不到任何腳本引用——掃描壞了"
-        FileHandle.standardError.write(Data("══ 1 個宣稱不成立 ══\n  ✗ \(why)\n".utf8))
+        writeStderrShown("══ 1 個宣稱不成立 ══\n  ✗ \(why)\n")
         return 1
     }
     let missing = refs.filter { !fileExists($0.path) }
@@ -122,7 +122,7 @@ func workflowRunScriptsGuard() -> Int32 {
             out += "  ✗ \(base(r.wf)):\(r.line) 跑 \(r.path)，而那個檔不在"
                  + "——該 step 會掛掉並擋住其後全部步驟\n"
         }
-        FileHandle.standardError.write(Data(out.utf8))
+        writeStderrShown(out)
         return 1
     }
     print("══ workflow `run:` 引用的 \(refs.count) 個腳本全部存在 ══")

@@ -8,11 +8,11 @@ The repository's guards protect test scripts and rule references from silent del
 
 ### Requirement: Single source of plugin roots
 
-The guard binary SHALL compute the plugin roots in one function: `plugin`, plus every immediate child directory of `plugins/` that contains `.claude-plugin/plugin.json`. The subcommand `akashic-guards plugin-roots` SHALL print these roots as repository-relative paths, one per line, sorted, and exit 0. When any root's name contains whitespace, a control character, `*`, `?` or `[`, it SHALL instead print no root, name every such root on standard error with every control character except TAB escaped, and exit non-zero: the guard entry point reads the list as an unquoted `for root in $plugin_roots`, so whitespace would split such a name, `*`, `?` and `[` would be expanded as a path pattern, and an escaped name is no longer the directory's name. Shell scripts MUST obtain plugin roots from this subcommand and MUST NOT keep their own list.
+The guard binary SHALL compute the plugin roots in one function: `plugin`, plus every immediate child directory of `plugins/` that contains `.claude-plugin/plugin.json`. The subcommand `akashic-guards plugin-roots` SHALL print these roots as repository-relative paths, one per line, sorted, and exit 0. When any root's name contains whitespace (any Unicode `White_Space` character), a control character (Unicode category Cc), `*`, `?` or `[`, it SHALL instead print nothing on standard output, name every such root on standard error with every control character except TAB escaped, and exit non-zero. Such a name does not survive the ways the list is read. The guard entry point reads it as an unquoted `for root in $plugin_roots`: space, TAB and newline split a name, and `*`, `?` and `[` may expand to another directory. The protected inventory builds glob patterns from it, in which `*`, `?` and `[` match other names. Control characters are refused because printing them would send them to the terminal, and an escaped name is no longer the directory's name. Bidirectional and zero-width characters are not refused. Shell scripts MUST obtain plugin roots from this subcommand and MUST NOT keep their own list.
 
 #### Scenario: Roots printed for shell consumers
 
-- **WHEN** `akashic-guards plugin-roots` runs
+- **WHEN** `akashic-guards plugin-roots` runs and no root's name contains whitespace, a control character, `*`, `?` or `[`
 - **THEN** it prints each plugin root on its own line in sorted order
 
 ##### Example: directory without a manifest is not a root
@@ -127,7 +127,7 @@ code:
 ---
 ### Requirement: Rule coverage runs per plugin root
 
-`akashic-guards rule-coverage` (formerly the script `plugin/tests/rule-coverage.sh`; same call shape and same verdicts since the #629 port to Swift) SHALL accept an optional plugin root argument, defaulting to `plugin`. The guard entry point SHALL run it once for every root printed by `akashic-guards plugin-roots`. A root with no `skills/` directory, or with zero skill directories, SHALL print a line stating that it has 0 skills and is vacuously covered, and SHALL pass.
+`akashic-guards rule-coverage` (formerly the script `plugin/tests/rule-coverage.sh`; same call shape and same verdicts since the #629 port to Swift) SHALL accept an optional plugin root argument, defaulting to `plugin`. The guard entry point SHALL run it once for every root printed by `akashic-guards plugin-roots`, and SHALL stop with a non-zero exit when that subcommand exits non-zero or prints no root. A root with no `skills/` directory, or with zero skill directories, SHALL print a line stating that it has 0 skills and is vacuously covered, and SHALL pass.
 
 #### Scenario: Plugin with no skills passes visibly
 
@@ -219,6 +219,7 @@ The subcommand `akashic-guards plugin-roots-mutations` SHALL copy the repository
 
 - **WHEN** `akashic-guards plugin-roots-mutations` runs
 - **THEN** each mutation below makes its guard exit non-zero, and the subcommand exits 0
+- **AND** each mutation whose guard is `plugin-roots` leaves that guard's standard output empty
 
 ##### Example: mutation table
 
@@ -230,10 +231,10 @@ The subcommand `akashic-guards plugin-roots-mutations` SHALL copy the repository
 | Add `plugins/foo/` with a manifest and no marketplace entry | marketplace-consistency |
 | Point the `akashic-discovery` entry's source at a missing directory | marketplace-consistency |
 | Add a skill under `plugins/akashic-discovery/skills/` with no rule reference | rule-coverage for that root |
-| Add a root whose name contains a space (`plugins/a b/`) | plugin-roots |
+| Add a root whose name contains a space, a TAB or U+3000 (one mutation each) | plugin-roots |
 | Add a root whose name contains `[`, `*` or `?` (`plugins/a[bc]/`, `plugins/a*/`, `plugins/a?c/`, one mutation each) | plugin-roots |
-| Add a root whose name contains a newline | plugin-roots; the name is printed on one line, with the newline escaped |
-| Add a root whose name contains terminal control characters | plugin-roots, and separately marketplace-consistency; neither prints the raw control characters |
+| Add a root whose name contains a newline, ESC, or DEL and U+009B, and no other character of the refused kinds (one mutation each) | plugin-roots; the message names the root with those characters escaped |
+| Add a root with no marketplace entry whose name holds a terminal control sequence with ESC and BEL | plugin-roots, and separately marketplace-consistency; neither prints a raw ESC or BEL |
 
 <!-- @trace
 source: akashic-plugin-marketplace

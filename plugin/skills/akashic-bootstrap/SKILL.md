@@ -175,7 +175,10 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
   …
 
 ### 新建 person（745 筆）
-  lin-mao-hsin        ← "Lin, Mao-Hsin"        出現 3 次
+  lin-mao-hsin        ← "Mao-Hsin Lin"、"Lin, Mao-Hsin"   出現 3 次
+                        對外名字 latn「Mao-Hsin Lin」（每個書寫系統各一個；這個人只有拉丁字母的名字），"Lin, Mao-Hsin" 留在 variant
+  chang-hsiao-ming    ← "Chang, Hsiao-Ming"    出現 1 次
+                        對外名字 latn 先不指定：來源只有引用形，請你決定（給一個一般的寫法，或先留空）
   …
 
 ### 作者歸戶（1021 個作者槽）
@@ -204,6 +207,11 @@ DOI 識別「註冊的物件」，篇名識別「作品」，store 的 work 記�
 使用者明確同意後才寫。寫入的機制與安全網見 [`references/writing-to-the-store.md`](references/writing-to-the-store.md)——那份記錄了哪些操作有正規入口、哪些沒有、以及沒有時的正確繞法。
 
 **動手前先確認 store 有退路**（`git status` 乾淨，或先 commit）。批次寫入沒有內建的復原。
+
+**建完 person 之後指定對外名字（`authorized`）**（#762）。`akashic add-person <key> --name … --name …`（MCP `akashic_add_person`）把給的名字全部放進 `names.variant`、不設 `authorized`；`akashic bootstrap-people --apply` 建的也一樣。這是有意的：#227 起建檔不替人指定對外名字，指定是判斷，要附理由、每個名字留一筆「指定：理由」的記錄（#564）。所以建完、還沒指定之前，`akashic doctor --library <store>` 會把它列在 `no authorized name`。對外名字選哪一個是「挑出來的」（步驟 4）：**每個書寫系統各一個**（漢字、拉丁字母、其他各至多一個）：中英雙名的人兩個都要指定，只指定一個時，`export-bib` 會對英文期刊文章印出另一種書寫系統的名字，而 `doctor` 與 `authorize-names` 都不再提示（PR #911 verify 在暫存 store 量到）。指定一般的寫法（`Su-Yun Huang`），不指定「姓, 名」這種引用形（`Huang, Su-Yun`）；那個書寫系統只有引用形時先不指定，列給使用者問。對外名字和新建的 person 一起列進步驟 4 的乾跑報告（範本「新建 person」每一列下面的「對外名字」），使用者同意後才寫。指定需要 store format ≥ 22：較舊的 store 寫入時整批被拒、不會寫壞（`--dry-run` 以 `blockedByNameClassificationGate` 回報）；這時不要自己改 `store.yaml` 的 `format:`，把訊息轉給使用者。以下的 `<W>` 是暫存目錄（`mktemp -d`，同 [`references/web-access.md`](references/web-access.md)），`<store>` 是這次寫入的 store，每一條命令都帶 `--library <store>`，乾跑、讀回與實跑才是同一份。指定有兩條路：
+
+- **只指定這次建的人（優先走這一條）**：用 MCP `akashic_update_person`，`key`、`fields.names`、`judgement` 都是結構化參數，不經 shell。寫之前先讀出這個人現有的每一個名字（MCP `akashic_person`；CLI `akashic person --library <store> <key> --json` 的 `person.names`）：`names` 是整份替換，每一個現有的名字都要放進 `authorized` 或 `variant`，漏掉的就被拿掉，而 `--dry-run` 只回 `wouldChange: ["names"]`，不列哪些名字會被拿掉，漏列從乾跑看不出來。讀到的名字含 `\u{`、或以「…（已截斷）」結尾時停下，不照抄寫回：那是顯示用的字串，不是 store 裡的原名（反斜線、不換行空格、全形空格這類字元印成字面的 `\u{XXXX}`，超過 200 個字元的截斷），寫回去就取代了原名，乾跑同樣看不出來；把這個人與讀到的字串列給使用者。`fields` 寫成 `{"names":{"authorized":["<漢字對外名字>","<拉丁字母對外名字>"],"variant":[<其餘每一個名字>]}}`（這個人沒有的書寫系統就不放）。沒有 MCP 時走 CLI：姓名與理由是自由文字，不經 shell 引號（同 web-access.md〈插值前先驗形狀〉的自由文字那一條；含撇號的姓名會讓單引號裡的命令壞掉，刻意構造的姓名會執行別的命令）：用 Write 工具把 `fields` 的 JSON 寫進 `<W>/names-<序號>.json`、理由寫進 `<W>/why-<序號>.txt`，key 先過 `^[a-z0-9][a-z0-9-]*$`（store 的 key 形狀），再跑 `akashic update-person --library <store> --key <key> --judgement "$(cat "<W>/why-<序號>.txt")" --dry-run < "<W>/names-<序號>.json"`（不給 `--fields` 時從 stdin 讀；`$(…)` 的輸出不會被 shell 再展開）。乾跑沒有 `blockedBy…`、`judgementsToRecord` 等於這次新放進 `authorized` 的名字數，才去掉 `--dry-run` 實跑。寫完讀回：`person.names` 與寫之前的清單逐一相同（一個不少；使用者替只有引用形的人另外給了名字時，多出的恰好是那一個）；實跑回應的 `judgementsRecorded` 等於這次新放進 `authorized` 的名字數；`akashic doctor --library <store>` 的 `no authorized name` 人數少了這次指定的人數。`akashic person` 不分 `authorized` 與 `variant`，對外名字指定了沒有，靠後兩項核對。
+- **`akashic authorize-names`**：**只在使用者同意由工具替他挑名字時用**。工具逐書寫系統挑：唯一候選就採用，不看寫法，**「姓, 名」引用形也照樣採用**；候選多於一個時才消去引用形與縮寫形，恰剩一個就提名。乾跑（不帶 `--apply`：`akashic authorize-names --library <store>`）只印各類的計數與仍有歧義的 key，**不逐人列出要指定哪個名字**，所以這條路寫進去的名字，使用者寫之前看不到，與上面「列進乾跑報告、同意後才寫」不同；某個書寫系統只有一個名字、而且是引用形時，那個引用形會成為對外名字，與上面「只有引用形時先不指定」不同。先把這兩點告訴使用者，他同意了才走。它掃**整個 store**：`--apply` 寫入所有能採用或提名的 person，不只這次建的，整批共用一句理由。所以還要以下兩種之一：這次建的人恰好就是 store 裡全部還沒指定的人（乾跑印的 `person 總數` 減 `已指定（不動）` 等於這次建的人數；或 `akashic doctor --library <store>` 的 `no authorized name: N person` 的 N 等於這次建的人數），或使用者同意整批。理由同樣用 Write 工具寫進 `<W>/why-<序號>.txt`，確認之後跑 `akashic authorize-names --library <store> --apply --judgement "$(cat "<W>/why-<序號>.txt")"`。`--apply` 沒有 `--library` 時要帶 `--yes` 才執行，但 `--yes` 的意思是「確認目標就是設定解析到的那個 store」，不是指名，所以這裡一律帶 `--library`。寫完以 `akashic person --library <store> <key> --json` 逐一讀回這次建的每個人，把每個人的名字列給使用者，並告訴他：哪一個成了對外名字由工具挑，`akashic person` 不分 `authorized` 與 `variant`，只能從 `akashic doctor --library <store>` 的兩個人數看（寫之前先記下來，寫完再比）：`no authorized name` 少了幾個，就是指定了幾個人；`authorized only by citation form: N person` 多了幾個，就是有幾個人的對外名字全是引用形，他們不再列在 `no authorized name`。另有漢字對外名字、拉丁字母只有引用形的人不算在第二個數裡，要從他的名字清單看。
 
 ## 紀律
 

@@ -82,6 +82,9 @@ on:
       # trigger-coverage 讀這兩處——**改觸發點本身就該重跑它**（#407 R19）。
       - ".github/workflows/**"
       - ".githooks/**"
+      # #778（#914 verify 第 5 項）：`shell-name-boundary` 掃例外 1 的殼層檔，其中 `scripts/release-signed.sh`、`scripts/stamp-version.sh`
+      #  不在上面任何一條路徑底下；只改它們的 push 先前不跑這支守衛（pre-push 照跑）。
+      - "scripts/*.sh"
       # decision-matrix-drift 的輸入是 CLAUDE.md 的決策矩陣（#407 R27）。
       - "CLAUDE.md"
       # measured-numbers-audit 讀 .claude/rules 與 plugin/rules 兩處（#407 R36）。

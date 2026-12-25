@@ -44,7 +44,8 @@ func pluginRootsCommand() -> Int32 {
         r.unicodeScalars.contains { $0.properties.isWhitespace || "*?[".unicodeScalars.contains($0) } || shownFromTree(r) != r
     }
     guard unusable.isEmpty else {
-        writeStderrShown("✗ plugin 根的名字含空白、控制字元或 `*`、`?`、`[`：\(unusable.joined(separator: "、"))——"
+        // 名字各自先過 `shownFromTree`：`writeStderrShown` 逐行逸出，名字裡的換行對它是訊息自己的換行，會讓名字的後半自己佔一行（顯示偽造）
+        writeStderrShown("✗ plugin 根的名字含空白、控制字元或 `*`、`?`、`[`：\(unusable.map(shownFromTree).joined(separator: "、"))——"
             + "run-guards.sh 以未加引號的 `for root in $plugin_roots` 讀這份清單（以空白分開、把 `*?[` 當成路徑樣式展開），這種名字讀不回原來的目錄（逸出之後也不是）：改名\n")
         return 1
     }

@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 import AkashicMCPKit
 import AkashicStoreIO
 import AkashicCore
@@ -22,13 +22,15 @@ actor AkashicMCPServer {
             capabilities: .init(tools: .init()))
         // #152：深度預檢包在 SDK transport 外——撞毀在 SDK 解 Value 的遞迴，
         // 必須擋在 bytes 進 decoder 之前
-        transport = DepthGuardedTransport(wrapping: StdioTransport())
+        // 不限訊息長度：超過 SDK 預設的 16 MiB，server 會直接結束、不回覆
+        transport = DepthGuardedTransport(wrapping: StdioTransport(maximumMessageLength: .max))
     }
 
     func run() async throws {
         await registerHandlers()
-        try await server.start(transport: transport)
-        await server.waitUntilCompleted()
+        // 輸入結束後，先等已讀到的請求都有回覆，至多 30 秒。它也會解碼訊息，所以包在深度預檢之外
+        try await server.start(transport: AnsweringTransport(transport))
+        try await server.waitUntilFinished()
     }
 
     /// `akashic_enrich` 的 items 上限（#236 的預算形：輸出進 LLM context，呼叫端無法在收到後
@@ -458,12 +460,12 @@ actor AkashicMCPServer {
     // MARK: - Dispatch
 
     private func registerHandlers() async {
-        await server.withMethodHandler(ListTools.self) { _ in
+        await server.setHandler(for: ListTools.self) { _, _ in
             ListTools.Result(tools: AkashicMCPServer.tools)
         }
-        await server.withMethodHandler(CallTool.self) { [weak self] params in
+        await server.setHandler(for: CallTool.self) { [weak self] params, _ in
             guard let self else {
-                return CallTool.Result(content: [.text(text: "server unavailable", annotations: nil, _meta: nil)], isError: true)
+                return CallTool.Result(content: [.text("server unavailable")], isError: true)
             }
             // #664：S2 需要網路、必須 async——另走一條路；其他工具照舊走同步的 handleToolCall。
             if params.name == "akashic_s2" { return await AkashicMCPServer.callS2(params) }
@@ -475,8 +477,8 @@ actor AkashicMCPServer {
     static func callS2(_ params: CallTool.Parameters) async -> CallTool.Result {
         func refuse(_ key: String, _ expected: String) -> CallTool.Result {
             CallTool.Result(content: [.text(
-                text: "Error: \(displaySafeInvisible(key, max: 60)) 必須是\(expected)——收到別的型別（null 也算）；要省略就不要給這個鍵。拒絕整個呼叫",   // display-safe-exempt: expected 是本檔的編譯期字面
-                annotations: nil, _meta: nil)], isError: true)
+                "Error: \(displaySafeInvisible(key, max: 60)) 必須是\(expected)——收到別的型別（null 也算）；要省略就不要給這個鍵。拒絕整個呼叫"   // display-safe-exempt: expected 是本檔的編譯期字面
+            )], isError: true)
         }
         let a = params.arguments ?? [:]
         var parsed = S2ToolArguments(endpoint: "")
@@ -504,7 +506,7 @@ actor AkashicMCPServer {
             if key == "offset" { parsed.offset = n } else { parsed.limit = n }
         }
         let outcome = await S2Tool.run(parsed)
-        return CallTool.Result(content: [.text(text: outcome.text, annotations: nil, _meta: nil)], isError: outcome.isError)
+        return CallTool.Result(content: [.text(outcome.text)], isError: outcome.isError)
     }
 
     /// #705：每一次工具呼叫都在一個收集範圍裡跑。範圍內「寫進 entities/、搬移後的 legacy 拷貝沒刪掉」的那一筆寫入照常回傳
@@ -516,17 +518,17 @@ actor AkashicMCPServer {
         // dispatchToolCall 不擲錯（它自己的 catch 是本檔唯一的 Error → 文字出口）；`.failure` 這一格只為了型別完整——收到的照樣帶上
         // （#705 R1 verify 第 36 列：分派是最外層，這裡丟掉就沒有別處報）
         guard case .success(let outcome) = result else {
-            return CallTool.Result(content: [.text(text: AkashicService.reportingWrittenWithLegacyCopy("Error: 工具分派失敗", written, isError: true),
-                                                   annotations: nil, _meta: nil)], isError: true)
+            return CallTool.Result(
+                content: [.text(AkashicService.reportingWrittenWithLegacyCopy("Error: 工具分派失敗", written, isError: true))], isError: true)
         }
         guard !written.isEmpty else { return outcome }
         let text = outcome.content.compactMap { content -> String? in
             if case .text(let t, _, _) = content { return t }
             return nil
         }.joined(separator: "\n")
-        let isError = outcome.isError ?? false
-        return CallTool.Result(content: [.text(text: AkashicService.reportingWrittenWithLegacyCopy(text, written, isError: isError),
-                                               annotations: nil, _meta: nil)], isError: outcome.isError)
+        let isError = outcome.isError
+        return CallTool.Result(
+            content: [.text(AkashicService.reportingWrittenWithLegacyCopy(text, written, isError: isError))], isError: isError)
     }
 
     private func dispatchToolCall(_ params: CallTool.Parameters) -> CallTool.Result {
@@ -876,13 +878,12 @@ actor AkashicMCPServer {
                     guard let fieldsValue = params.arguments?["fields"],
                           case .object = fieldsValue else {
                         return CallTool.Result(
-                            content: [.text(text: "fields 必須是 object（刪名字的 remove_names 單獨呼叫時才可省略）", annotations: nil, _meta: nil)],
+                            content: [.text("fields 必須是 object（刪名字的 remove_names 單獨呼叫時才可省略）")],
                             isError: true)
                     }
                     guard let any = valueToAny(fieldsValue) as? [String: Any] else {
                         return CallTool.Result(
-                            content: [.text(text: "fields 的巢狀深度超過 64——不是任何可更新欄位的形狀",
-                                            annotations: nil, _meta: nil)],
+                            content: [.text("fields 的巢狀深度超過 64——不是任何可更新欄位的形狀")],
                             isError: true)
                     }
                     fieldsAny = any
@@ -937,11 +938,9 @@ actor AkashicMCPServer {
                 output = try service.importWoS(path: arg("path") ?? "",
                                                csv: csvFlag, dryRun: dryRunFlag)
             default:
-                return CallTool.Result(content: [.text(
-                    text: "Unknown tool: \(displaySafe(params.name, max: 200))",
-                    annotations: nil, _meta: nil)], isError: true)
+                return CallTool.Result(content: [.text("Unknown tool: \(displaySafe(params.name, max: 200))")], isError: true)
             }
-            return CallTool.Result(content: [.text(text: output, annotations: nil, _meta: nil)], isError: false)
+            return CallTool.Result(content: [.text(output)], isError: false)
         } catch {
             // **MCP 的單一錯誤出口**（#162）——它與 CLI 的頂層 sink（`CLI.swift`）是同一條邊界的兩個面。
             // **這裡自 #554 R29（D81）起只做分流，不再自己逃脫**：R28 把 `StoreYAMLError` 的 127 個擲出站點、`invalidInput` 的兩個
@@ -951,9 +950,7 @@ actor AkashicMCPServer {
             // 真 binary 兩面實測不同字串）。`displaySafeErrorMultiline` 對自帶消毒的錯誤（`SanitizedErrorDescription`）只截、其餘
             // （Yams／I/O）逐行逃一次；`SanitizationBoundaryTests` 掃全樹釘住「Error → 文字只走這個入口」。
             // 前綴進 `displaySafeErrorMultiline` 再截（R30；R29 verify 第 9 列：先截再加 `Error: ` 讓兩面對被截的訊息差 7 個字元）。
-            return CallTool.Result(content: [.text(
-                text: displaySafeErrorMultiline(error, prefix: "Error: "),
-                annotations: nil, _meta: nil)], isError: true)
+            return CallTool.Result(content: [.text(displaySafeErrorMultiline(error, prefix: "Error: "))], isError: true)
         }
     }
 }
@@ -970,7 +967,6 @@ func valueToAny(_ v: Value, depth: Int = 0) -> Any? {
     case .int(let i): return i
     case .double(let d): return d
     case .string(let s): return s
-    case .data(_, let d): return d
     case .array(let arr):
         var out: [Any] = []
         for x in arr {

@@ -1,9 +1,9 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
     name: "AkashicKit",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(name: "AkashicKit", targets: [
             "AkashicCore", "AkashicStoreIO", "AkashicEntity", "AkashicZoteroImport",
@@ -17,7 +17,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/jpsim/Yams.git", "5.0.0"..<"7.0.0"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.3.0"),
-        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", .upToNextMinor(from: "0.12.0")),
+        .package(url: "https://github.com/PsychQuant/che-mcp-kit-swift.git", .upToNextMinor(from: "0.3.0")),
         .package(path: "repos/biblatex-apa-swift"),
     ],
     targets: [
@@ -68,8 +68,8 @@ let package = Package(
         .executableTarget(name: "akashic-mcp", dependencies: [
             "AkashicMCPKit", "AkashicStoreIO",
             "AkashicS2",       // #664：`akashic_s2` 直接呼叫 AkashicS2，不經 AkashicService
-            .product(name: "MCP", package: "swift-sdk"),
-        ]),
+            .product(name: "CheMCPKit", package: "che-mcp-kit-swift"),
+        ], swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "TractatusDocs", dependencies: [
             "AkashicCore",
             .product(name: "Yams", package: "Yams"),
@@ -117,5 +117,7 @@ let package = Package(
         .testTarget(name: "TractatusDocsTests", dependencies: [
             "TractatusDocs", "tractatus-doc", "AkashicTestGuard",
         ], resources: [.copy("Fixtures")]),
-    ]
+    ],
+    // 只有 akashic-mcp 用 Swift 6 語言模式；其餘 target 照舊是 Swift 5。
+    swiftLanguageModes: [.v5]
 )

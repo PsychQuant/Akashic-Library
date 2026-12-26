@@ -24,6 +24,9 @@ if [[ -f "$PLUGIN_JSON" ]]; then
             | head -1 | cut -d'"' -f4 || true)
     fi
 fi
+# 0.14.0 起需要 macOS 15；更舊的系統留在 0.13.0，那是最後一個在那裡能執行的版本（#944）。
+OS_MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1 || true)
+if [[ "$OS_MAJOR" =~ ^[0-9]+$ ]] && (( OS_MAJOR < 15 )); then DESIRED_VERSION="0.13.0"; fi
 INSTALLED_VERSION=""
 [[ -f "$VERSION_FILE" ]] && INSTALLED_VERSION=$(tr -d '[:space:]' < "$VERSION_FILE" 2>/dev/null || true)
 

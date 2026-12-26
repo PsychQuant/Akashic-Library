@@ -44,7 +44,7 @@ final class ISSNRemovalTests: XCTestCase {
         XCTAssertEqual(removed.first?["issn"] as? String, "0035-9254")
         XCTAssertTrue((removed.first?["reason"] as? String)?.contains("Series C") == true, "\(removed)")
         let yaml = try String(contentsOf: try XCTUnwrap(
-            FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("entities"), includingPropertiesForKeys: nil).first))
+            FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("entities"), includingPropertiesForKeys: nil).first), encoding: .utf8)
         XCTAssertFalse(yaml.contains("Series C 的號"), "理由不寫進 store（使用者 2026-09-27 裁決）")
     }
 

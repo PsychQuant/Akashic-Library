@@ -2,7 +2,7 @@ name: AkashicApp
 options:
   bundleIdPrefix: com.psychquant
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "15.0"
 packages:
   AkashicKit:
     path: ..

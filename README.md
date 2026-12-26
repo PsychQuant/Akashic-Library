@@ -694,7 +694,7 @@ swift test
 
 ### 工具鏈可移植性
 
-`Package.swift` 宣告 `swift-tools-version: 5.9`，**程式碼就必須在那個範圍內編得過**，不能只在
+需要 macOS 15 與 Swift 6.2.3 以上（swift-sdk 1.0 的要求）。**程式碼必須在 6.2.3 上編得過**，不能只在
 本機的最新 toolchain 上編得過。
 
 實例（#57，CI 第一次啟用即抓到）：`switch` 對 `Bool?` 用 `case true / case false / case nil`

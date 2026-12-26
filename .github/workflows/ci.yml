@@ -50,7 +50,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       # **submodules 必須一起 checkout。** Package.swift 用 path-based 依賴指向
       # repos/biblatex-apa-swift；沒有它 swift build 直接失敗。本機看不到這個問題

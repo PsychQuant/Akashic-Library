@@ -147,7 +147,7 @@ public enum StoreIOError: Error, LocalizedError, Equatable, SanitizedErrorDescri
 /// （自帶消毒的 `StoreYAMLError` 只截、Yams／I/O 錯誤逃脫一次）。三個 sink（CLI `quarantineLines`、MCP doctor、App `displayReason`）
 /// 只截不逃；`file` 是目錄列舉來的原始檔名，**未消毒**——sink 對它 `displaySafeInvisible`。每個建構點由
 /// `SanitizationBoundaryTests.testQuarantineAndFormatFailureReasonsAreSanitizedAtConstruction` 掃。
-public struct QuarantinedFile: Equatable {
+public struct QuarantinedFile: Equatable, Sendable {
     public var file: String
     public var reason: String
 
@@ -1849,10 +1849,7 @@ public final class LibraryStore {
 ///
 /// 相鄰的 `verdictsCollapsed` 仍是字串，這**不是不一致**：那是一串句子（「…——丟棄 …」），
 /// 本型別是一筆記錄的身分。記錄身分值得一個型別，句子不值得。
-// 刻意不加 `Sendable`：`EntityKind` 住在 AkashicCore 且未宣告該 conformance，跨 module
-// 加上去會讓嚴格建置要求 `@preconcurrency import`（pre-push 的 -warnings-as-errors 實測擋下）。
-// 相鄰的 `RenameReport`／`PersonRenameReport` 同樣沒有——要加就整族一起加，不是這裡先偷跑。
-public struct HolderRecord: Equatable, Hashable, Comparable {
+public struct HolderRecord: Equatable, Hashable, Comparable, Sendable {
     /// 只會是 `.person`／`.organization`／`.venue`——三種持得住 verdict 的記錄形狀
     /// （`entity-backlink-completeness` 第 13 條邊）。用 `EntityKind` 而不是自己開一個
     /// 三值 enum：形狀的值域已經有唯一來源，第二份會分岔。
@@ -1880,7 +1877,7 @@ public struct HolderRecord: Equatable, Hashable, Comparable {
 /// **欄位與 `RenameReport` 不同，刻意不共用型別**——兩者的參照集合不同
 /// （見 `renamePerson` 的對照表），共用一個型別會逼出「這個欄位對另一邊是什麼意思」
 /// 這種答不出來的問題。
-public struct PersonRenameReport: Equatable {
+public struct PersonRenameReport: Equatable, Sendable {
     /// `authors[].key` 有被改寫的 work citekeys。
     public var authorEdgesRewritten: [String]
     /// verdict value 的 `person:<key>` 有被改寫的**持有記錄**（person、organization 或 venue——#463 起 venue 也在列）。
@@ -1930,7 +1927,7 @@ public struct PersonRenameReport: Equatable {
     }
 }
 
-public struct RenameReport: Equatable {
+public struct RenameReport: Equatable, Sendable {
     /// relations 有引用被改寫的 citekeys。
     ///
     /// **只有 citekey。** 歧異候選的遷移另計於 `divergenceCandidatesRewritten`——

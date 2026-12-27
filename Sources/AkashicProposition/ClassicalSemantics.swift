@@ -47,7 +47,7 @@ public enum ClassicalSemanticsError:
 ///
 /// Public initializer 刻意只接受 entry list。它在任何 hashing 前先檢查 count、驗證
 /// atom，再以 bounded comparison 排除 duplicates，最後才建立 library-owned index。
-public struct ClassicalValuation: Equatable {
+public struct ClassicalValuation: Equatable, Sendable {
     private struct Entry: Equatable {
         let atom: Proposition
         let value: Bool
@@ -242,7 +242,7 @@ struct EnumerationWorkspaceProbe {
         self.onAllocate = onAllocate
     }
 
-    static let noOp = EnumerationWorkspaceProbe(onAllocate: { _ in })
+    static var noOp: Self { EnumerationWorkspaceProbe(onAllocate: { _ in }) }
 
     func recordAllocation(elementCount: Int) {
         onAllocate(elementCount)

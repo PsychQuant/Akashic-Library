@@ -9,7 +9,7 @@ import Foundation
 ///
 /// 進庫紀律見 `.claude/rules/literal-first-then-key.md`：匯入端只產生 `.literal`，
 /// 升格為 `.key` 是顯式消歧動作。
-public enum VenueRef: Equatable, Comparable {
+public enum VenueRef: Equatable, Comparable, Sendable {
     /// 指向一筆 venue 記錄的 key。
     case key(String)
     /// 尚未歸戶的載體名稱原文（WoS 全大寫形等）。**這是合法狀態**，不是髒資料。
@@ -74,7 +74,7 @@ public enum VenueRef: Equatable, Comparable {
 /// 依 `.claude/rules/apa7-is-the-work-floor.md`：專案的值域**可以更細、不能更粗**。
 /// 本列舉目前與 APA7 的六類一一對應，但將來若要把 `periodical` 再拆（例如
 /// `newspaper` 另立），只要它仍對映回 §9.25 即合法。
-public enum VenueType: String, CaseIterable, Equatable {
+public enum VenueType: String, CaseIterable, Equatable, Sendable {
     case periodical
     case conference
     case publisher

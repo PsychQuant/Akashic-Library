@@ -77,14 +77,14 @@ final class EntrySurfaceTests: XCTestCase {
     ///
     /// 每個面的慣用寫法不同，所以判準逐面給：service 與 App 讀 `entry.<欄位>`，
     /// CLI 讀 JSON payload 的鍵。
-    struct Surface {
+    struct Surface: Sendable {
         let name: String
         let path: String
         /// 檔案搬家時的候選路徑。**擇一存在者**——兩個都不在才是真的失敗
         /// （那時錯誤訊息要列出全部候選,而不是只說第一個不見了）。
         var alternates: [String] = []
         /// 給定欄位名，回傳「這個面若有讀到它，原始碼裡會出現的字串」候選。
-        let patterns: (String) -> [String]
+        let patterns: @Sendable (String) -> [String]
     }
 
     static let surfaces: [Surface] = [

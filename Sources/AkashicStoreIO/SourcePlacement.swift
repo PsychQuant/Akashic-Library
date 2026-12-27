@@ -270,11 +270,12 @@ extension LibraryStore {
 internal enum InFlightSourceFiles {
     private struct Entry { let path: String }
     private static let lock = NSLock()
-    private static var entries: [Int: Entry] = [:]
-    private static var nextID = 0
+    // 以下四個（`nonisolated(unsafe)`）都只在持有 `lock` 時讀寫；編譯器看不出來，由這裡保證。
+    private nonisolated(unsafe) static var entries: [Int: Entry] = [:]
+    private nonisolated(unsafe) static var nextID = 0
     /// 這一次接管的訊號（原本是預設處置的那幾個）——還原時只動它們；也是「我們現在正在忽略它」的事實。
-    private static var taken: [Int32] = []
-    private static var sources: [Int32: DispatchSourceSignal] = [:]
+    private nonisolated(unsafe) static var taken: [Int32] = []
+    private nonisolated(unsafe) static var sources: [Int32: DispatchSourceSignal] = [:]
     static let signals: [Int32] = [SIGINT, SIGTERM, SIGHUP]
 
     /// 一個訊號當下的處置。

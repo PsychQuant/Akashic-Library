@@ -10,7 +10,7 @@ public protocol SafariBrowser {
     func run(_ args: [String]) -> SafariRun
 }
 
-public struct SafariRun {
+public struct SafariRun: Sendable {
     public var status: Int32
     public var stdout: String
     public var stderr: String

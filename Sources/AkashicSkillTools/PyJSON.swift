@@ -11,7 +11,7 @@ import Foundation
 /// - 無縮排時分隔符是 `, ` 與 `: `；有縮排時項目分隔符是 `,`＋換行、鍵分隔符仍是 `: `；空陣列／物件是 `[]`／`{}`；
 /// - 字串只跳脫 `"`、`\`、`\b \f \n \r \t` 與其餘 U+0000–U+001F（`\u00xx`，小寫十六進位）；DEL 與非 ASCII 原樣輸出；
 /// - 浮點數用 `float.__repr__`（最短來回表示，`1.0` 不縮成 `1`）——Swift 的 `Double.description` 同一規則。
-public enum PyJSON: Equatable {
+public enum PyJSON: Equatable, Sendable {
     case null
     case bool(Bool)
     case int(Int)

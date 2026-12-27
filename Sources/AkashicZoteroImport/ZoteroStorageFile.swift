@@ -115,7 +115,7 @@ public enum ZoteroStorageFile {
     private static func kernelPath(_ fd: Int32) -> String? {
         var buf = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
         guard fcntl(fd, F_GETPATH, &buf) != -1 else { return nil }
-        return String(cString: buf)
+        return String(decoding: buf.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
     }
 
     /// 由副檔名推 media type；認不得的是 `application/octet-stream`。Zotero 的 `itemAttachments.contentType` 不在附件記錄裡

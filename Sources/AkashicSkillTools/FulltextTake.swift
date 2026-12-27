@@ -234,7 +234,7 @@ public final class FulltextTake {
     /// `cd dir && pwd -P`：解開全部 symlink 的實體路徑（`realpath(3)`）。解不開時原樣回傳。
     static func physicalPath(_ path: String) -> String {
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-        return realpath(path, &buffer) != nil ? String(cString: buffer) : path
+        return realpath(path, &buffer) != nil ? String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self) : path
     }
 
     /// 驗證步驟：回（判定 JSON 一行，是否通過）。讀不到 PDF 或外部工具失敗時判定是 `{"error": …, "is_article": false}`。

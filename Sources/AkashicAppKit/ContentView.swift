@@ -33,7 +33,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 public struct ContentView: View {
     /// 健康區塊「sources 殘留暫存檔」的說明（b31 W5 LOW 3、8、15：與 CLI 的 doctor 同一種說法——時間不可信的檔判不出是中斷留下的、
     /// 還是正在進行的存檔，不能斷言它一小時沒動）。抽成常數讓測試讀得到。
-    static let strayTemporaryFilesHelp = "存檔留下的暫存檔（每個可以到 256 MiB）：數一小時沒動的，加上修改時間不可信（在未來或讀不到）、"
+    nonisolated static let strayTemporaryFilesHelp = "存檔留下的暫存檔（每個可以到 256 MiB）：數一小時沒動的，加上修改時間不可信（在未來或讀不到）、"
         + "判不出還在不在動的。不斷言它們是中斷留下的——確認沒有 store-source／copy-zotero-attachments 在跑之後才可以刪；"
         + "akashic doctor 會列出路徑、大小與最後修改的時間。"
     @Environment(AppState.self) private var state

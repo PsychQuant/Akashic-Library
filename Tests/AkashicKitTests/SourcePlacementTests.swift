@@ -15,7 +15,8 @@ import Darwin
 ///    （R2 verify 第 4、5、6 則：R2 之前回「沒寫、但成功」並寫 index）。位址上的名字只經原子動作出現，所以讀到的永遠是完整內容。
 /// 3. 存檔進行中登記的暫存檔，訊號來時刪掉（R2 verify 第 27 則）——以名字認、不比 inode；暫存檔 token 要是 UUID（第 20 則）。
 /// 4. `syncFile`：`F_FULLFSYNC` 的真錯誤不被後面的 `fsync` 成功蓋掉（b26 F6）；「不支援」是封閉的六個 errno（b29 V5）。
-final class SourcePlacementTests: XCTestCase {
+// `@unchecked`：放置的替身是 `@Sendable` 閉包，在同一個測試裡、被測的那次存檔期間執行；`root` 與 `store` 只在 setUp 設定。
+final class SourcePlacementTests: XCTestCase, @unchecked Sendable {
     var root: URL!
     var store: LibraryStore!
 
@@ -546,7 +547,7 @@ final class SourcePlacementTests: XCTestCase {
 }
 
 /// 主機自己的訊號 handler（C 呼叫慣例，不捕捉）。
-private var hostHandlerCalls = 0
+private nonisolated(unsafe) var hostHandlerCalls = 0
 private func hostSignalHandler(_ sig: Int32) { hostHandlerCalls += 1 }
 
 /// 放置前被呼叫時看到的狀態。

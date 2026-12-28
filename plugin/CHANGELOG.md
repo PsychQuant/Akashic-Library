@@ -1,5 +1,16 @@
 # Changelog
 
+## #925、#724、#955 — 作者歸屬以作品全文為依據，來源可靠度依問題排序，期刊篇目看期刊網站（2026-12-28）：plugin 殼 0.13.28 → 0.13.29，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
+
+使用者 2026-12-28 裁決。沒有改 `akashic` CLI、契約與 store format。
+
+- `rules/source-of-truth-over-consent.md`：「身分判定」一列拆出「作者歸屬」，依據是作品自己的全文。新增〈作者歸屬的兩種狀態〉：有線索指名是誰就先歸戶、標「未核對」（`resolve-people --apply`），看過全文才是「已由全文核對」（`--judge`，理由以 `全文核對：` 開頭）。線索有七種，封閉列舉只寫在這裡。〈每一種情況怎麼寫〉一張表寫六種情況各用哪個指令，其他檔指過來；已歸戶而被全文推翻的，要先以 `update-entry --replace-authors` 的 `release` 退回姓名文字，才能 `--refute`（單一入口見 #962）。規則第 4 條的例外寫明只有兩個。
+- `akashic-verify-person`：決定性證據從三類收成一類。庫內的 CV 匯入標記、資料庫登記的論文機構、ORCID 裡本人登錄的條目都降為線索。ORCID 條目是不是本人登錄，比 `source-orcid.path` 與他的 iD，不比顯示名稱。線索要對得到唯一一個作者位才算指名。〈邊界〉不再用補 alias 來歸戶，改成逐篇判定。
+- `akashic-bootstrap` 的 `person-sources.md`、`akashic-promote-literals`：指到上面那一節；`akashic-promote-literals` 原本自己寫的三個逐筆出口刪掉，照那張表。只靠首字母當姓命中的候選（#760）也一樣：全文證實才逐筆 `--judge`，只有線索的以 MCP 三段 id `apply`（`akashic-disambiguate` 同步）。
+- 同一個規則檔新增〈來源可靠度的排序〉（#724）：依問題分四類，各寫依據與其他來源的先後，沒寫到的來源只用來找候選；Google Scholar 與 Semantic Scholar 在最低層，只用來找候選；查重與存在性的結論都要附覆蓋範圍，缺一項就寫還沒查完。
+- `akashic-venue-works`（#955）：篇目改從期刊自己的網站逐期讀，程序在新檔 `references/journal-toc.md`（先看現行條款、接上落地主機檢查、進度檔放固定位置、每期四種狀態、多頁要全部讀完、對照的兩份清單要取完）；OpenAlex 與 Crossref 改成事後對照；收錄邊界看內容，欄目名稱是線索；目錄 library 的 `source` 記網站的網址；目錄頁的值可以先寫，之後逐篇以全文核對，核對過的加標籤 `checked:fulltext`。`site-access.md` 新增 Cambridge Core 一節。`web-access.md`〈開哪個網址〉多放行一種：與使用者給的「所有卷期」頁同一個主機的目錄連結；逐期讀目錄接上落地主機檢查。
+- `akashic-discovery` 0.2.21：它的 `rules/` 連到 `plugin/rules`，規則改了就是它的殼內容變了；它的 skill 沒有改。
+
 ## #760 — 只靠首字母當姓命中的候選：怎麼認、為什麼不進批次（2026-12-28）：plugin 殼 0.13.27 → 0.13.28，契約版本不變（14）
 
 細節在 `changelog/2026-12-28-initial-as-family-name-760.md`。**標記與排除在 `akashic` CLI 與 akashic-mcp 裡**：CLI 要重建、akashic-mcp 要等下一次發布（0.14.0 沒有）才看得到；在那之前，篩選式 `--apply --tier initials` 仍會套用這類候選。

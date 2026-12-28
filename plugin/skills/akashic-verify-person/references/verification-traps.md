@@ -62,9 +62,10 @@ ID，再用 ID 過濾作者／著作；隸屬史看 `authors` 端點的 affiliat
 程毅豪 0000-0003-4038-9439 → Scopus 71、本人 20、Crossref 14、MDPI 1
 ```
 
-Scopus／Crossref 那些是廠商按名字聚合出來的。**只有 `source` 是本人姓名的條目算自報。**
+Scopus／Crossref 那些是廠商按名字聚合出來的。**本人登錄的是 `source-orcid.path` 等於他的 iD 的條目**，不看顯示名稱；上面的計數是當時依顯示名稱數的。
 
-**處置**：把 ORCID works 當證據前先看 `source`；要當**決定性**證據，只採本人那一批。
+**處置**：用 ORCID works 之前先比 iD；只有本人登錄的那一批算線索（`orcid-self`），
+廠商灌的不算指名。線索都不是決定性證據，歸屬以作品全文為準（#925，見規則的〈作者歸屬的兩種狀態〉）。
 （`employment` 是另一回事——那個確實是自報，但只列現職、不回填歷史。）
 
 ### OpenAlex 的作者實體會把 CJK 縮寫名過度合併
@@ -75,14 +76,14 @@ Scopus／Crossref 那些是廠商按名字聚合出來的。**只有 `source` �
 
 **分界很乾淨**：
 
-| 欄位 | 來源 | 可信？ |
+| 欄位 | 來源 | 可以當線索？ |
 |---|---|---|
-| `authorships[i].institutions`／`.raw_affiliation_strings` | **論文自己**登記的 affiliation | ✅ |
-| `authorships[i].author.orcid`／`.id` | OpenAlex **自己的**作者消歧 | ❌ 對 CJK 縮寫名不可單獨採信 |
+| `authorships[i].raw_affiliation_strings` | 抄自**論文**的 affiliation | ✅ `openalex` 線索；什麼時候算指名，見規則的〈線索的種類〉 |
+| `authorships[i].author.orcid`／`.id` | OpenAlex **自己的**作者消歧 | ❌ 不算指名 |
 
 **處置**：有 DOI 時走
-`https://api.openalex.org/works/doi:<DOI>` 取該作者位的機構。用索引取之前先驗位置沒錯位
-——該位置的作者名，其「姓＋首字母」必須與 literal 相同。
+`https://api.openalex.org/works/doi:<DOI>` 取該作者位的 `raw_affiliation_strings`。先確認是這一位，
+做法見 [SKILL.md](../SKILL.md)。
 
 ## 通用紀律
 

@@ -56,24 +56,23 @@ final class JournalCatalogProseTests: XCTestCase {
         for needle in ["每一頁都讀完", "篇數 0"] { XCTAssertTrue(row.contains(needle), row) }
     }
 
-    // spectra-scenario: journal-catalog / The run stops halfway / The progress file has a fixed place and the trial is done once
-    func testTheProgressFileHasAFixedPlaceAndTheTrialIsDoneOnce() throws {
+    // spectra-scenario: journal-catalog / The run stops halfway / The progress file has a fixed place
+    func testTheProgressFileHasAFixedPlace() throws {
         let text = try reference()
         let list = SkillText.section(text, "## 期別清單")
-        for needle in ["~/.cache/akashic-venue-works/<venue-key>/", "讀第一期之前就建好", "含主機", "每次重跑先重讀一次"] { XCTAssertTrue(list.contains(needle), "〈期別清單〉缺：\(needle)") }
-        XCTAssertTrue(SkillText.section(text, "## 開始前").contains("已經有三期（或全部）是 `read`，就不再試"))
+        for needle in ["~/.cache/akashic-venue-works/<venue-key>/", "讀第一期之前就建好", "含主機", "每次重跑先重新取一次清單", "每一頁都讀"] { XCTAssertTrue(list.contains(needle), "〈期別清單〉缺：\(needle)") }
     }
 
-    // spectra-scenario: journal-catalog / The terms of the website changed / The first step is the present terms
-    func testTheFirstStepIsThePresentTerms() throws {
+    // spectra-scenario: journal-catalog / The terms of the website changed / The present terms are read before the first issue
+    func testThePresentTermsAreReadBeforeTheFirstIssue() throws {
         let start = SkillText.section(try reference(), "## 開始前")
-        let first = try XCTUnwrap(SkillText.line(in: start, startingWith: "1. "))
-        for needle in ["使用條款", "現在", "停下來問使用者"] { XCTAssertTrue(first.contains(needle), first) }
-        XCTAssertTrue(start.contains("主機沒有確認過的，都不開"))
-        XCTAssertTrue(first.contains("第一次開一個主機之前，先列給使用者確認"), first)
+        let steps = start.split(separator: "\n").filter { $0.first?.isNumber ?? false }
+        XCTAssertEqual(steps.map { $0.split(separator: "*", omittingEmptySubsequences: true).dropFirst().first.map(String.init) ?? "" }, ["網站", "使用條款", "主機"])
+        for needle in ["讀第一期之前", "現在", "停下來問使用者"] { XCTAssertTrue(steps[1].contains(needle), String(steps[1])) }
+        XCTAssertTrue(steps[2].contains("落地主機檢查"), String(steps[2]))
         // 開網址的總規則也要放行目錄頁上的連結，不然這份程序照規則做不下去
         let which = SkillText.section(try file("plugin/skills/akashic-bootstrap/references/web-access.md"), "## 開哪個網址")
-        XCTAssertTrue(which.contains("只開三種") && which.contains("使用者確認過的主機上"), which)
+        XCTAssertTrue(which.contains("只開三種") && which.contains("使用條款，而且與使用者給的「所有卷期」頁在同一個主機上"), which)
         XCTAssertTrue(try file(".claude/rules/web-access-via-safari-browser.md").contains("分頁只開三種"))
         // 三種上限分開寫：目錄頁沒有另訂（使用者 2026-12-28）、網站條款的照條款、全文取檔的不變
         let reading = SkillText.section(try reference(), "## 逐期讀")
@@ -83,7 +82,7 @@ final class JournalCatalogProseTests: XCTestCase {
     // spectra-scenario: journal-catalog / Only one side has a DOI / The comparison nominates without a DOI
     func testTheComparisonNominatesWithoutADOI() throws {
         let section = SkillText.section(try reference(), "## 對照")
-        for needle in ["沒有 DOI，或只有一邊有 DOI", "不自動配對", "在匯入之前回期刊網站查完", "total-results", "查不到或對不上的列出來", "differences.ndjson"] { XCTAssertTrue(section.contains(needle), "〈對照〉缺：\(needle)") }
+        for needle in ["沒有 DOI，或只有一邊有 DOI", "不自動配對", "在匯入之前回期刊網站查完", "total-results", "標題、作者與起始頁"] { XCTAssertTrue(section.contains(needle), "〈對照〉缺：\(needle)") }
         XCTAssertFalse(try file("plugin/skills/akashic-venue-works/references/site-access.md").contains("永遠先試"))
     }
 
@@ -91,7 +90,7 @@ final class JournalCatalogProseTests: XCTestCase {
     func testBothWaysToCreateItTakeTheAddressOfThePageOfAllIssues() throws {
         let text = try skill()
         for needle in ["source:\"<「所有卷期」頁的網址>\"", "--source '<「所有卷期」頁的網址>'"] { XCTAssertTrue(text.contains(needle), "SKILL.md 缺：\(needle)") }
-        XCTAssertTrue(SkillText.section(try reference(), "## 存檔").contains("去掉「那一格的文字」的 `progress.ndjson` 副本"))
+        XCTAssertTrue(SkillText.section(try reference(), "## 存檔").contains("akashic store-source"))
     }
 
     // spectra-scenario: journal-catalog / A journal has a section called Report / The boundary goes by content
@@ -105,7 +104,7 @@ final class JournalCatalogProseTests: XCTestCase {
     // spectra-scenario: journal-catalog / A run over several hundred issues / The reference names the pause and the stop rule
     func testTheReferenceNamesThePauseAndTheStopRule() throws {
         let section = SkillText.section(try reference(), "## 逐期讀")
-        for needle in ["--jitter cauchy", "一次一頁", "中止條款"] {
+        for needle in ["--jitter cauchy", "一次一頁", "中止條款", "再看頁碼"] {
             XCTAssertTrue(section.contains(needle), "〈逐期讀〉缺：\(needle)")
         }
     }

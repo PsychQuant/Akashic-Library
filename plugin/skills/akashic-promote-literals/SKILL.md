@@ -57,7 +57,7 @@ candidates 依 tier 信心降冪。讀法：
 
 - **apply 的 id 是三段形 `citekey:authorIndex:personKey`**（釘 person）——提名改指時 apply 顯式失敗，重新列出再決定，不要改手拼 id
 - **MCP 面的 apply 沒有 tier 閘**（per-id 顯式；閘只在 CLI 的篩選式批次）——LLM 走 MCP 批次時**自律等同 --tier**：一次呼叫只送同一 tier 的 id，initials 逐筆附查證；`eliminatedPairings > 0` 的列不放進批次（CLI 會自動排除它們，MCP 不會），查證後逐筆送
-- CLI 批次套用**必帶 `--tier`**（裸 `--apply` 面對寬鬆 tier 會拒絕）：`akashic resolve-people --apply --tier exact` 是安全的第一刀——前提是範圍內沒有查過未決的配對（工具看不到它，#619；見下方第三出口）。淘汰而得的唯一候選它會自動排除、另列；範圍內只剩這種候選時零寫入、以非零結束（#624）
+- CLI 批次套用**必帶 `--tier`**（裸 `--apply` 面對寬鬆 tier 會拒絕）：`akashic resolve-people --apply --tier exact` 是安全的第一刀——前提是以 `--citekey` 收窄之後，列出的每個作者位都有線索指名，而且沒有查過未決的配對（工具看不到它，#619；見下方第三出口）。淘汰而得的唯一候選它會自動排除、另列；範圍內只剩這種候選時零寫入、以非零結束（#624）
 - reason 帶「已被否決」字樣的候選是**淘汰而得的唯一命中**——不是天然唯一，查證標準從嚴。CLI 的篩選式 `--apply` 不套用它（另列、指路 `--judge`）；MCP 列表以 `eliminatedPairings > 0` 標出它；以三段 id 點名的 apply 照寫，兩段 id 會被拒（#624）
 
 **apply 寫下的是「未核對」（#925）**：tier 說的是姓名對得多準，不是有沒有看過作品。要有線索指名這個人才 apply，並替作品加 `clue:` 標籤；看過全文之後再 `--judge`，才算已核對。線索的種類與兩種狀態的寫法見 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。本 campaign 做到 literal 歸零為止；未核對的由另外的流程查核（#957）。
@@ -157,7 +157,7 @@ resolver 只比 `names`——補 ORCID／隸屬**不會**改變提名（區辨�
 
 **exact／reorder／confirmed-elsewhere**：同 distinct literal 查一次身分，**但 apply 前逐 entry 掃一眼脈絡**（年代／領域明顯不合的 entry 抽出來單獨判斷）——「same literal in a different entry is a distinct observation」（spec 原文），批次是效率手段不是同一性宣稱。
 
-**initials**：**不做 per-distinct 批次**。`Y Wang` 跨 20 篇可能是 3 個人——逐 entry 判斷、每筆 apply 都要有該 entry 自己的證據（合著者、機構、主題）。
+**initials**：**不做 per-distinct 批次**。`Y Wang` 跨 20 篇可能是 3 個人——逐 entry 判斷、每筆 apply 都要有指名這個人的線索，屬於該 entry 自己的。
 
 每一筆用哪一條腿，照規則的〈[每一種情況怎麼寫](../../rules/source-of-truth-over-consent.md)〉，這裡不另外寫一份。只補三件工具的事：
 
@@ -167,7 +167,7 @@ resolver 只比 `names`——補 ORCID／隸屬**不會**改變提名（區辨�
 
 **候選不在列時，先分辨三種原因再行動**（順序固定，跳過任一步都可能鑄造重複身分）：
 
-1. **在 ambiguities 裡嗎？**（同 literal 對到 2+ person）→ 走歧義出口（見上），**不建檔**
+1. **在 ambiguities 裡嗎？**（同 literal 對到 2+ person）→ 走歧義出口（見上），**不建檔**；全文證實是列上沒有的人才建
 2. **被截斷了嗎？**（MCP `truncated`／`candidateTotal` 大於列出數）→ 用 CLI 全列表或 `--citekey` 收窄重看，**不建檔**
 3. **真的無任何命中**（CLI 全列表與 ambiguities 都沒有）→ 先 `akashic_people query:` 按名字搜一次確認店裡沒有近似記錄，才走 `bootstrap-people`／`add-person` 建檔，重跑 resolve 讓配對成為候選
 

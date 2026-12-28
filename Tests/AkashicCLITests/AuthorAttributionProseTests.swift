@@ -81,8 +81,8 @@ final class AuthorAttributionProseTests: XCTestCase {
     func testTheTableCoversSixCasesAndSaysHowToTakeAnAttributionBack() throws {
         let section = SkillText.section(try file(rulePath), "### 每一種情況怎麼寫")
         XCTAssertEqual(SkillText.firstColumn(section),
-                       ["有線索指名他，全文還沒看", "全文證實是他", "全文證實不是他",
-                        "沒有線索指名他，年代或領域明顯不合", "查過仍判不出來：看過全文還是分不出，或拿不到全文、也沒有線索指名他", "沒有線索指名他，也還沒查"])
+                       ["全文證實是他", "全文證實不是他", "有線索指名他，全文還沒證實也沒推翻",
+                        "沒有線索指名他，年代或領域明顯不合", "沒有線索指名他，查過仍判不出來", "沒有線索指名他，也還沒查"])
         let wrong = try XCTUnwrap(SkillText.line(in: section, startingWith: "| 全文證實不是他"))
         XCTAssertTrue(wrong.contains("先退回姓名文字，再 `--refute`"), wrong)
         for needle in ["--replace-authors", "release", "只有這六種情況", "不得依性質相似類推", "用第一個符合的", "作者位已經歸給別人時", "升不上去"] {
@@ -93,8 +93,9 @@ final class AuthorAttributionProseTests: XCTestCase {
     // spectra-scenario: author-attribution / A clue names a person on an ambiguous row / The first case keeps the literal and still records the clue
     func testAnAmbiguousRowKeepsTheLiteralAndStillRecordsTheClue() throws {
         let section = SkillText.section(try file(rulePath), "### 每一種情況怎麼寫")
-        let row = try XCTUnwrap(SkillText.line(in: section, startingWith: "| 有線索指名他，全文還沒看"))
-        for needle in ["歧義列", "留姓名文字", "照樣加線索標籤"] { XCTAssertTrue(row.contains(needle), row) }
+        let row = try XCTUnwrap(SkillText.line(in: section, startingWith: "| 有線索指名他，全文還沒證實也沒推翻"))
+        for needle in ["歧義列", "留姓名文字"] { XCTAssertTrue(row.contains(needle), row) }
+        XCTAssertTrue(section.contains("不論落在哪一列"), "線索標籤要在每一列都加")
     }
 
     // spectra-scenario: author-attribution / A skill is about to write the result of a check / The skills no longer give their own way out
@@ -131,16 +132,17 @@ final class AuthorAttributionProseTests: XCTestCase {
         let facts = SkillText.section(try file(verifyPersonPath), "### 兩則來源可靠性事實")
         XCTAssertTrue(facts.contains("只有 `source-orcid.path` 等於本人 iD 的條目算自報"))
         XCTAssertFalse(facts.contains(".institutions"), "OpenAlex 自己整理的機構不是論文印的單位")
-        for (path, old) in [("plugin/skills/akashic-verify-person/references/verification-traps.md", "只有 `source` 是本人姓名的條目算自報"),
-                            ("plugin/skills/akashic-bootstrap/references/person-sources.md", "限 `source` 是本人的條目")] {
-            XCTAssertFalse(try file(path).contains(old), "\(path) 還以姓名認本人登錄")
+        for path in ["plugin/skills/akashic-verify-person/references/verification-traps.md", "plugin/skills/akashic-bootstrap/references/person-sources.md"] {
+            // 每一行提到本人登錄的，都要寫出判準是 iD；換句話寫成比名稱的也擋得住
+            let lines = try file(path).split(separator: "\n").filter { $0.contains("本人登錄") }
+            XCTAssertFalse(lines.isEmpty, "\(path) 沒有寫本人登錄怎麼認")
+            for line in lines { XCTAssertTrue(line.contains("iD"), "\(path)：\(line)") }
         }
     }
 
     // spectra-scenario: author-attribution / Two authors of one work share a family name and initials / The clue needs exactly one matching author
     func testTheClueNeedsExactlyOneMatchingAuthor() throws {
-        let clue = try XCTUnwrap(SkillText.line(in: SkillText.section(try file(rulePath), "### 線索的種類"), startingWith: "| `openalex`"))
-        XCTAssertTrue(clue.contains("和這個作者位同姓、同首字母的剛好一位"), clue)
+        XCTAssertTrue(SkillText.section(try file(rulePath), "### 線索的種類").contains("這一篇有兩個作者位都可能是他時，不算指名"))
         XCTAssertTrue(SkillText.section(try file(verifyPersonPath), "### 兩則來源可靠性事實").contains("相同的要剛好一位"))
     }
 

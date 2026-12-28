@@ -166,8 +166,8 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
 目錄頁回答「有哪些文章」，不回答「每個欄位的值對不對」：期刊網站自己也會印錯（*Psychometrika* 1936 年第 1 期把
 Thurstone 印成「Thurstonb」，2026-12-28 看到）。標題、作者、單位、頁碼的值以文章本身為準（使用者 2026-12-28）。
 
-- 每一篇有 DOI 或文章頁網址的，都交給 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 試著取回、存進 store。目錄頁上的權限標示只用來排先後，不用來決定要不要試：有的要點進文章頁才看得到。次數上限與停止規則照那一份。
-- 取回之後以 [`akashic-verify-work`](../akashic-verify-work/SKILL.md) 核對欄位：拿**庫裡存的值**和全文比，不同時以全文為準：作者列照那一份更正；卷、期、頁碼、標題與日期目前記不下「出自哪份全文第幾頁」，列進報告，等 #745。庫裡的值和全文全部相同（不同的已經更正）才加上標籤 `checked:fulltext`（`akashic tag <citekey> --add checked:fulltext`）。
+- 每一篇有 DOI 的，都交給 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 試著取回、存進 store。目錄頁上的權限標示只用來排先後，不用來決定要不要試：有的要點進文章頁才看得到。次數上限與停止規則照那一份。
+- 取回之後以 [`akashic-verify-work`](../akashic-verify-work/SKILL.md) 核對欄位：拿**庫裡存的值**和全文比，不同時以全文為準：作者列照那一份更正；卷、期、頁碼、標題與日期目前記不下「出自哪份全文第幾頁」，列進報告，等 #745。全文有印的書目欄位，庫裡的值都和它相同（不同的已經更正）才加上標籤 `checked:fulltext`（`akashic tag <citekey> --add checked:fulltext`）。
 - 作者歸屬照 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。
 - 拿不到全文的留著目錄頁的值、不加那個標籤，在報告裡寫「未以全文核對」與篇數。沒有 `checked:fulltext` 就是還沒核對，不必另外標。
 

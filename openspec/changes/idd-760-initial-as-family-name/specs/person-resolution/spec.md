@@ -8,7 +8,7 @@ The mark SHALL NOT change nomination: initials keys are generated exactly as bef
 
 #### Scenario: A different family name reached through an initial is marked
 
-- **WHEN** resolution runs on a literal whose only shared initials keys with a person are initial-as-family keys
+- **WHEN** an occurrence is evaluated at the initials tier and every initials key it shares with a person is an initial-as-family key
 - **THEN** that person's initials-tier candidate carries `initialAsFamilyOnly` as true and its reason discloses the class
 
 ##### Example: Which shared keys mark a candidate
@@ -64,7 +64,7 @@ A two-segment identifier resolving to such a candidate SHALL be refused for MCP 
 
 #### Scenario: Bulk apply at the initials tier leaves the marked candidate unapplied
 
-- **WHEN** `resolve-people --apply --tier initials` runs on an apply set containing a marked and an unmarked initials-tier candidate
+- **WHEN** `resolve-people --apply --tier initials` runs on a store whose initials-tier candidates include a marked and an unmarked one
 - **THEN** only the unmarked candidate is applied, and the marked one is listed as excluded with a pointer to per-row judgement while its author slot stays a literal
 
 ##### Example: Only the Chen row is applied

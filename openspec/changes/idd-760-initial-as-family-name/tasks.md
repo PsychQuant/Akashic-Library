@@ -25,5 +25,5 @@
 
 ## 5. 驗證
 
-- [ ] 5.1 `swift build -Xswiftc -warnings-as-errors`、全套 `swift test`、`bash .githooks/run-guards.sh`、`spectra validate idd-760-initial-as-family-name` 全部通過；規格差異裡只有 `## ADDED Requirements`。驗證：四個指令的輸出與 spec 檔的標題
+- [x] 5.1 `swift build -Xswiftc -warnings-as-errors`、全套 `swift test`、`bash .githooks/run-guards.sh`、`spectra validate idd-760-initial-as-family-name` 全部通過；規格差異裡只有 `## ADDED Requirements`。驗證：四個指令的輸出與 spec 檔的標題
 - [x] 5.2 在一個實際的 store 上，改動前與改動後各跑一次 `resolve-people`（CLI 沒有 `--json`，比文字輸出；`--rows` 放大到歧義列全部列出）：去掉標記與新增的 reason 文字後，提名配對集合與歧義集合逐筆相同；被標記的配對全在 initials 層；`bootstrap-people` 的分組數不變。驗證：比對腳本的輸出；數字寫進 #760 的 comment，不寫進 repo

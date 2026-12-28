@@ -9,7 +9,7 @@
 維護者 2026-11-02 的決定：標記，不收窄——提名的集合不動。
 
 - `LooseNameKey.isInitialAsFamilyKey(_:)`：一把 initials 鍵的姓那一段，每個以空白或連字號分開的部分都恰好一個字母（數字不算：`J-2 Stone` 的 `j-2 s` 不屬於這一類）。只有這一個定義。
-- `PersonResolver` 的 initials 層逐人記下共用的是哪幾把鍵；**全部**都屬於這一類時，候選的 `initialAsFamilyOnly` 是 true、
+- `PersonResolver` 的 initials 層逐人判定共用的鍵是不是**全部**都屬於這一類；是的話，候選的 `initialAsFamilyOnly` 是 true、
   歧義的 `initialAsFamilyOnlyKeys` 列出那幾位。只要有一把鍵的姓是真的姓就不標。兩個欄位都是必填，沒有預設值（理由同 `tier`）。
 - CLI：候選列與歧義名單標出；篩選式 `--apply` 排除並逐筆列出、指路 `--judge`；全被排除時零寫入、非零結束。
   四種排除合成一個判斷，一列只進一個清單，優先序是無法唯一定位 > 淘汰而得 > 首字母當姓 > 查過未決。標首字母當姓的列同時查過未決時，行尾一併寫出次數。

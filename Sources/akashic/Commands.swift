@@ -2445,18 +2445,20 @@ struct ResolvePeople: ParsableCommand {
             if shownTiers.contains(.exact) {
                 print("  〔exact〕兩種可能，處置相反：同名的不同人＝各自歸屬（永不合併）；同一人兩筆＝該合併。")
             }
+            // #760：「補 alias」不適用於被標的人——那會把一篇的判定變成全庫的 exact 提名，標記也跟著消失
+            let hasInitialAsFamily = capped.contains { !$0.initialAsFamilyOnlyKeys.isEmpty }
             if !shownTiers.subtracting([.exact]).isEmpty {
                 // R2-fix R3-2（DA probe：補 ORCID／隸屬對 resolver 無效——鍵空間只有
                 // names）。設計的出口：查證後把正確寫法補成 variant alias（帶
                 // provenance），該列升 exact 候選再顯式 apply。
                 print("  〔寬鬆層〕縮寫／重排共鍵通常是**不同的人**——不歸戶也不合併。"
-                      + "出口：查證後——是清單中某人 → 補 variant alias（帶 provenance；"
+                      + "出口：查證後——是清單中某人"
+                      + (hasInitialAsFamily ? "（被標首字母當姓的除外，見下）" : "") + " → 補 variant alias（帶 provenance；"
                       + "⚠ update-person 的 names 是整組替換，先讀出現有 names 附加後回寫）"
                       + "→ 該列升 exact 再 apply；是第三個人 → add-person 以該寫法為 name 建檔"
                       + "（exact 單命中優先於寬鬆碰撞）再 apply。")
             }
-            // #760：上面的「補 alias」不適用於被標的人——那會把一篇的判定變成全庫的 exact 提名，標記也跟著消失
-            if capped.contains(where: { !$0.initialAsFamilyOnlyKeys.isEmpty }) {
+            if hasInitialAsFamily {
                 print("  〔首字母當姓〕被標的人多半只是首字母相同。查證這一篇確實是他 → 用 --judge 逐篇判定，不要補 alias"
                       + "（別篇的同一個寫法會直接升成 exact）；確定不是 → --refute（#760）。")
             }

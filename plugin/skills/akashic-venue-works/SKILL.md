@@ -149,7 +149,7 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
      只有 `rule` 且規則的 venue 就是 `<venue-key>` 才繼續（現有成員不符規則的，`library check` 列出、先停下來回報，不代使用者移除）
    - **撞 store format 閘**（create 回「規則型與文件型的成員性質需要 store format ≥ 21」）→ **停下來回報**：store 的 format 由使用者確認
      所有 CLI／MCP／App 都升級後手動升。**不得改標 `topic` 解鎖**——那等於在升級之前把規則型保護換成沒有保護；第 6 步不做，報告寫明
-6. **一次** `library add <venue-key>-catalog <citekey>...`（#455；冪等：已是成員即 no-op——
+6. **一次** `library add <venue-key>-catalog <citekey>...`，新建的與第 1 步跳過的既有作品都掛（#455；冪等：已是成員即 no-op——
    重跑安全，中斷後重跑會補上漏掉的 membership；任一 citekey 不存在即整批拒絕）。
    規則型 library 只收 venue 已歸戶到 `<venue-key>` 的 `periodical-article`：第 4 步沒歸戶的
    （歧義、未命中）這一步會列成「不符規則、未寫」——**那是對的**，照原樣進報告，不要繞過。
@@ -166,8 +166,8 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
 目錄頁回答「有哪些文章」，不回答「每個欄位的值對不對」：期刊網站自己也會印錯（*Psychometrika* 1936 年第 1 期把
 Thurstone 印成「Thurstonb」，2026-12-28 看到）。標題、作者、單位、頁碼的值以文章本身為準（使用者 2026-12-28）。
 
-- 每一篇有 DOI 的，都交給 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 試著取回、存進 store。目錄頁上的權限標示只用來排先後，不用來決定要不要試：有的要點進文章頁才看得到。次數上限與停止規則照那一份。
-- 取回之後以 [`akashic-verify-work`](../akashic-verify-work/SKILL.md) 核對欄位：拿**庫裡存的值**和全文比，不同時以全文為準：作者列照那一份更正；卷、期、頁碼、標題與日期目前記不下「出自哪份全文第幾頁」，列進報告，等 #745。全文有印的書目欄位，庫裡的值都和它相同（不同的已經更正）才加上標籤 `checked:fulltext`（`akashic tag <citekey> --add checked:fulltext`）。
+- 庫內有 DOI 的，每一篇都交給 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 試著取回、存進 store。目錄頁上的權限標示只用來排先後，不用來決定要不要試：有的要點進文章頁才看得到。次數上限與停止規則照那一份。庫內沒有 DOI 的（目錄頁的 DOI 沒通過確認，或只有文章頁）目前沒有取全文的路（#782），列進報告。
+- 取回之後以 [`akashic-verify-work`](../akashic-verify-work/SKILL.md) 核對欄位：拿**庫裡存的值**和全文比，不同時以全文為準：作者列照那一份更正；卷、期、頁碼、標題與日期目前記不下「出自哪份全文第幾頁」，列進報告，等 #745。全文有印的書目欄位（不含 DOI 與 PMID），庫裡的值都和它相同（不同的已經更正）才加上標籤 `checked:fulltext`（`akashic tag <citekey> --add checked:fulltext`）。
 - 作者歸屬照 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。
 - 拿不到全文的留著目錄頁的值、不加那個標籤，在報告裡寫「未以全文核對」與篇數。沒有 `checked:fulltext` 就是還沒核對，不必另外標。
 

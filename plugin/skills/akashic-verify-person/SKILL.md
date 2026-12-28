@@ -32,7 +32,7 @@ akashic_people（query:）               # 找 key／確認實體存在——回
 akashic_person（key:）                 # 單人聚合：names / affiliations / 著作（現算）
 ```
 
-要查證的配對通常來自這裡：candidates 列的 `id`（三段形 `citekey:authorIndex:personKey`——釘 person）就是之後 apply/reject 的把手。**先確認配對還在**——resolver 已排除的（已否決）不會重列。
+要查證的配對通常來自這裡：candidates 列的 `id`（三段形 `citekey:authorIndex:personKey`——釘 person）就是之後 apply/reject 的把手。**先確認配對還在**——resolver 已排除的（已否決）不會重列。已經歸戶的作者位也不在這裡：從 `akashic_get_entry` 讀，照 Step 3 的三段形寫。
 
 ### 0.5 先查**庫內**的出處訊號（在打任何外部 API 之前）
 
@@ -70,7 +70,7 @@ CV」，**不是**「這篇裡的**每個** literal 都是他」。同一篇裡�
 ### 什麼算「決定性」（封閉列舉——只有 1 類，不得依性質相似類推第 2 類）
 
 決定性證據只有 1 類：**作品自己的全文**。首頁或文末印的署名、單位與通訊資料，與該候選的隸屬時間窗相符，其餘候選不符。
-全文以 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 取得。看過之後以 `judge` 寫，理由以 `全文核對：` 開頭，寫頁碼、印的署名與單位、全文的 `sha256:` digest。
+全文用手上已有的（使用者給的、庫內存過的），沒有才以 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 取得。看過之後以 `judge` 寫，理由以 `全文核對：` 開頭，寫頁碼、印的署名與單位、全文的 `sha256:` digest。
 
 其他都是**線索**（#925，使用者 2026-12-28）。線索有七種，高低與「什麼時候算指名這個人」只寫在
 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。有線索時怎麼寫照那裡的〈每一種情況怎麼寫〉；沒有就繼續查。
@@ -150,7 +150,7 @@ akashic_resolve_people reject:["<citekey>:<index>:<personKey>", …]     # 只�
 - 線索標籤是 `clue:<種類>:<personKey>`（`akashic_tag`），什麼時候加照那張表。`judge`、`refute`、`undecided` 各自單獨呼叫，不與其他腿組合
 - apply 與 reject **可同一次呼叫**（#272 起兩段式：reject 腿先完整提交、apply 腿在新快照重解析、按腿回報）；CLI 面維持分兩次
 - reject 之後該配對不再被提名；**同 literal 在別的 entry 是另一次觀察**，照提、照查
-- **第三個出口——查不出來**：照那張表的「查過仍判不出來」：不 apply、不 reject，literal 留著，**記一筆未決**（已歸戶的作者位不收，只寫報告）：`akashic_resolve_people` 的 `undecided`（CLI `--undecided`）收 `citekey:authorIndex:personKey=查了什麼、為何判不出來`（store format ≥ 19；可附 `--rests-on`／`rests_on`：承重頁面先 `store-source` 存檔取 digest，一次呼叫的每一筆共用同一組 digest，證據不同就分次送），報告同時寫查過的來源（URL＋取得日期）再停手（#619）；送 apply 的 id 清單不要含判不出來的配對（#624）。只有查到兩筆以上 person 記錄本身可能是同一個人時，才用 `akashic_record_divergence` 記下，且先在回報裡建議，使用者確認後才記——divergence 記了沒有面刪得掉（#586）（candidates＝那幾筆 person 的 key；judgement 與 rests_on 成對，rests_on 只收 `sha256:` digest（#507），沒有 digest 就兩者都不帶）
+- **第三個出口——查不出來**：照那張表；落在「沒有線索指名他，查過仍判不出來」而作者位還是姓名文字的，**記一筆未決**：`akashic_resolve_people` 的 `undecided`（CLI `--undecided`）收 `citekey:authorIndex:personKey=查了什麼、為何判不出來`（store format ≥ 19；可附 `--rests-on`／`rests_on`：承重頁面先 `store-source` 存檔取 digest，一次呼叫的每一筆共用同一組 digest，證據不同就分次送），報告同時寫查過的來源（URL＋取得日期）再停手（#619）；送 apply 的 id 清單不要含判不出來的配對（#624）。只有查到兩筆以上 person 記錄本身可能是同一個人時，才用 `akashic_record_divergence` 記下，且先在回報裡建議，使用者確認後才記——divergence 記了沒有面刪得掉（#586）（candidates＝那幾筆 person 的 key；judgement 與 rests_on 成對，rests_on 只收 `sha256:` digest（#507），沒有 digest 就兩者都不帶）
 - verdict 需要 store format ≥ 8；format 不足時 reject 會硬擋指路、apply 照常歸戶但跳過 verdict 並明說（**不必預查 format**——兩個失敗模式都會自己說話，直接動手即可）
 - 四態計數（confirmed／rejected／undecided／pending）從 verdict 現算——**只報計數不報比率**，pending（沒有任何 verdict 的；查過未決的另計 undecided，#619）永遠可見
 

@@ -66,10 +66,11 @@ final class JournalCatalogProseTests: XCTestCase {
     // spectra-scenario: journal-catalog / The terms of the website changed / The present terms are read before the first issue
     func testThePresentTermsAreReadBeforeTheFirstIssue() throws {
         let start = SkillText.section(try reference(), "## 開始前")
-        let steps = start.split(separator: "\n").filter { $0.first?.isNumber ?? false }
+        let steps = start.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.first?.isNumber ?? false }
         XCTAssertEqual(steps.map { $0.split(separator: "*", omittingEmptySubsequences: true).dropFirst().first.map(String.init) ?? "" }, ["網站", "使用條款", "主機"])
-        for needle in ["讀第一期之前", "現在", "停下來問使用者"] { XCTAssertTrue(steps[1].contains(needle), String(steps[1])) }
-        XCTAssertTrue(steps[2].contains("落地主機檢查"), String(steps[2]))
+        guard steps.count == 3 else { return }
+        for needle in ["讀第一期之前", "現在", "停下來問使用者"] { XCTAssertTrue(steps[1].contains(needle), steps[1]) }
+        XCTAssertTrue(steps[2].contains("落地主機檢查") && steps[2].contains("EXPECT"), steps[2])
         // 開網址的總規則也要放行目錄頁上的連結，不然這份程序照規則做不下去
         let which = SkillText.section(try file("plugin/skills/akashic-bootstrap/references/web-access.md"), "## 開哪個網址")
         XCTAssertTrue(which.contains("只開三種") && which.contains("使用條款，而且與使用者給的「所有卷期」頁在同一個主機上"), which)
@@ -97,14 +98,14 @@ final class JournalCatalogProseTests: XCTestCase {
     func testTheBoundaryGoesByContent() throws {
         let section = SkillText.section(try skill(), "## 收錄邊界")
         XCTAssertEqual(SkillText.firstColumn(section).count, 3, "要剛好三類")
-        XCTAssertFalse(SkillText.firstColumn(section).contains { $0.contains("Report") }, "`Report` 不該整欄排除")
+        XCTAssertFalse(section.split(separator: "\n").contains { $0.hasPrefix("|") && $0.contains("Report") }, "`Report` 不該整欄排除")
         for needle in ["依內容分類", "對不上的問使用者，不猜"] { XCTAssertTrue(section.contains(needle), "〈收錄邊界〉缺：\(needle)") }
     }
 
     // spectra-scenario: journal-catalog / A run over several hundred issues / The reference names the pause and the stop rule
     func testTheReferenceNamesThePauseAndTheStopRule() throws {
         let section = SkillText.section(try reference(), "## 逐期讀")
-        for needle in ["--jitter cauchy", "一次一頁", "中止條款", "再看頁碼"] {
+        for needle in ["--jitter cauchy", "一次一頁", "停下這一批，包括等人驗證的那幾種", "再看頁碼"] {
             XCTAssertTrue(section.contains(needle), "〈逐期讀〉缺：\(needle)")
         }
     }

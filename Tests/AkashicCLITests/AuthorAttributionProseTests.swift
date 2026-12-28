@@ -133,7 +133,7 @@ final class AuthorAttributionProseTests: XCTestCase {
         XCTAssertTrue(facts.contains("只有 `source-orcid.path` 等於本人 iD 的條目算自報"))
         XCTAssertFalse(facts.contains(".institutions"), "OpenAlex 自己整理的機構不是論文印的單位")
         for path in ["plugin/skills/akashic-verify-person/references/verification-traps.md", "plugin/skills/akashic-bootstrap/references/person-sources.md"] {
-            // 每一行提到本人登錄的，都要寫出判準是 iD；換句話寫成比名稱的也擋得住
+            // 每一行提到本人登錄的，都要寫出判準是 iD。只認得「本人登錄」這個詞，換個說法的看不到
             let lines = try file(path).split(separator: "\n").filter { $0.contains("本人登錄") }
             XCTAssertFalse(lines.isEmpty, "\(path) 沒有寫本人登錄怎麼認")
             for line in lines { XCTAssertTrue(line.contains("iD"), "\(path)：\(line)") }

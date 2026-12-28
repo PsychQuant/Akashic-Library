@@ -51,7 +51,7 @@
 
 2026-12-28 量，*Psychometrika*，經使用者自己的 Safari，網路在中研院：
 
-- **使用條款**（`/core/legal-notices/terms`）：「Metadata」一節說 Cambridge 建立的書目資料以 CC0 開放；「Machine Analysis」一節准許非商業的文字與資料探勘，並說會監看下載量、保留限制的權利；「Restrictions」一節不准以每小時 500 份 PDF 以上的速率下載。受限的是全文，不是書目資料。
+- **使用條款**（`/core/legal-notices/terms`）：「Metadata」一節說 Cambridge 建立的書目資料以 CC0 開放；「Machine Analysis」一節准許非商業的文字與資料探勘，並說會監看下載量、保留限制的權利；「Restrictions」一節不准以每小時 500 份 PDF 以上的速率下載。
 - **所有卷期**：`/core/journals/<期刊>/all-issues`。一頁就有全部 368 期的連結（1936 年第 1 期到 2026 年第 4 期），收合的年代也在頁面裡：`a[href*="/journals/<期刊>/issue/"]`。
 - **一期的目錄頁**：文章是 `a.part-link[href*="/article/"]`；欄目是它前面最近的 `h4`；卷期標題是以 `Volume` 開頭的 `h2`；頁碼 `.pages`；作者 `.author a`；DOI 在 `[data-doi]`。
 - **權限**：每一格寫「Open access」「You have access」或「Get access」。最後一種是目前的網路沒有權限。

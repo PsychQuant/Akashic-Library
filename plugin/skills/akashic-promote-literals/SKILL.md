@@ -50,9 +50,9 @@ candidates 依 tier 信心降冪。讀法：
 
 | tier | 證據強度 | 處置 |
 |---|---|---|
-| `exact` | alias 完全命中 | 查證後成批 apply |
+| `exact` | alias 完全命中 | 有線索指名的成批 apply |
 | `confirmed-elsewhere` | 同 literal 已於他處人工 confirmed | 高信心，但**仍要確認脈絡**（同字串跨 entry 可能是不同人——縮寫形尤其）再 apply |
-| `reorder` | token 重排（`Yung-Fong Hsu`↔`Hsu, Yung-Fong`） | 查證後 apply；同名重排碰撞留意 ambiguities |
+| `reorder` | token 重排（`Yung-Fong Hsu`↔`Hsu, Yung-Fong`） | 有線索指名的 apply；同名重排碰撞留意 ambiguities |
 | `initials` | 姓＋首字母（`Chen, Y.-H.`） | **逐 entry 判斷、逐筆查證**——初雜訊率近半（R2 verify 獨立量測：50/114 ≈ 44% 為 full↔full 形——兩個全寫名靠首字母共鍵，零證據），單命中只是店裡「今天」只有一個同鍵者 |
 
 - **apply 的 id 是三段形 `citekey:authorIndex:personKey`**（釘 person）——提名改指時 apply 顯式失敗，重新列出再決定，不要改手拼 id

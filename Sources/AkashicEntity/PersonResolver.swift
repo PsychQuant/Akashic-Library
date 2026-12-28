@@ -290,15 +290,18 @@ public enum PersonResolver {
                 //
                 // 沒有任何 tier 命中＝合法長期狀態，**不回報**——報出來會讓報告被
                 // 噪音淹沒，而被淹沒的報告等於沒有報告。
+                // initials 層逐人記下共用的是哪幾把鍵（#760）：命中集合就是這張表的 key，提名不受影響
+                var initialsShared: [String: Set<String>] = [:]
+                for k in LooseNameKey.initialsKeys(literal) {
+                    for person in initialsMap[k] ?? [] { initialsShared[person, default: []].insert(k) }
+                }
                 let tiers: [(ResolutionTier, Set<String>, String)] = [
                     (.exact, exactMap[norm] ?? [], "alias 完全命中"),
                     (.confirmedElsewhere, Set(confirmedByLiteral[norm]?.keys ?? [:].keys),
                      "同 literal 已於他處 confirmed"),
                     (.reorder, reorderMap[LooseNameKey.reorderKey(literal)] ?? [],
                      "token 重排命中"),
-                    (.initials,
-                     Set(LooseNameKey.initialsKeys(literal).flatMap { initialsMap[$0] ?? [] }),
-                     "姓＋首字母命中"),
+                    (.initials, Set(initialsShared.keys), "姓＋首字母命中"),
                 ]
                 // 跨 tier 淘汰累計（R2-fix R3-6，spec R7 後果 b）：高 tier 的命中
                 // 被否決**清空**而 fall-through 時，低 tier 的提名同樣要留痕——
@@ -314,6 +317,9 @@ public enum PersonResolver {
                     }
                     eliminated.formUnion(rawHits.subtracting(hits))
                     guard !hits.isEmpty else { continue }
+                    let initialAsFamily: Set<String> = tier != .initials ? [] : hits.filter { key in
+                        initialsShared[key]?.allSatisfy(LooseNameKey.isInitialAsFamilyKey) == true
+                    }
                     if hits.count == 1, let key = hits.first {
                         var reason = baseReason
                         // R3-7：confirmed-elsewhere 的弱血統可見——exact 血統不加噪音
@@ -332,6 +338,9 @@ public enum PersonResolver {
                                 reason += "（rule: \(weak.joined(separator: "、"))）"
                             }
                         }
+                        if initialAsFamily.contains(key) {
+                            reason += "（共用的鍵只來自首字母當姓的讀法）"
+                        }
                         // **淘汰而得的唯一命中要留痕**（R1-fix B7）：同 tier 餘一
                         // 與高 tier 全滅 fall-through 兩種來源都算——去重後計人
                         if !eliminated.isEmpty {
@@ -340,11 +349,12 @@ public enum PersonResolver {
                         candidates.append(ResolutionCandidate(
                             citekey: entry.citekey, authorIndex: i, literal: literal,
                             personKey: key, reason: reason, tier: tier,
-                            eliminatedPairings: eliminated.count, initialAsFamilyOnly: false))
+                            eliminatedPairings: eliminated.count,
+                            initialAsFamilyOnly: initialAsFamily.contains(key)))
                     } else if let m = AmbiguousMatch(entryID: entry.id, citekey: entry.citekey,
                                                      authorIndex: i, literal: literal,
                                                      personKeys: hits, tier: tier,
-                                                     initialAsFamilyOnlyKeys: []) {
+                                                     initialAsFamilyOnlyKeys: initialAsFamily) {
                         ambiguities.append(m)
                     }
                     break   // 最高命中 tier 之後全部抑制——同配對不重複出現

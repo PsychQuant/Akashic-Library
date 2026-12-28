@@ -59,6 +59,8 @@ candidates 依 tier 信心降冪。讀法：
 - **MCP 面的 apply 沒有 tier 閘**（per-id 顯式；閘只在 CLI 的篩選式批次）——LLM 走 MCP 批次時**自律等同 --tier**：一次呼叫只送同一 tier 的 id，initials 逐筆附查證；`eliminatedPairings > 0` 的列不放進批次（CLI 會自動排除它們，MCP 不會），查證後逐筆送
 - CLI 批次套用**必帶 `--tier`**（裸 `--apply` 面對寬鬆 tier 會拒絕）：`akashic resolve-people --apply --tier exact` 是安全的第一刀——前提是範圍內沒有查過未決的配對（工具看不到它，#619；見下方第三出口）。淘汰而得的唯一候選它會自動排除、另列；範圍內只剩這種候選時零寫入、以非零結束（#624）
 - reason 帶「已被否決」字樣的候選是**淘汰而得的唯一命中**——不是天然唯一，查證標準從嚴。CLI 的篩選式 `--apply` 不套用它（另列、指路 `--judge`）；MCP 列表以 `eliminatedPairings > 0` 標出它；以三段 id 點名的 apply 照寫，兩段 id 會被拒（#624）
+- **只靠首字母當姓命中的候選**（#760）：無逗號的名字也會照「姓在前」讀一次，`J. Stone` 於是與 `J. Smith` 共用 `j s` 這把鍵——共用的只有首字母，**沒有比到姓，多半是不同的人**。怎麼認：CLI 列表標「⟨首字母當姓：--apply 不套用，要逐筆 --judge⟩」，MCP 候選列的 `initialAsFamilyOnly` 是 true，兩面的 reason 都帶「共用的鍵只來自首字母當姓的讀法」。CLI 的篩選式 `--apply` 不套用它、另列；兩段 id 會被拒。MCP 的逐 id apply 照寫，所以**不要把它放進批次**，查證是同一人才逐筆 `--judge`（姓真的只有一個字母的人，例如 `O, Jin`，也會被標，查證方式相同），確定不是就 `--refute`
+- **沒有標記不代表安全**：沒有分隔符號的首字母（`HH Liu` → `HH Lu`）同樣沒有比到姓，但不會被標（#953）。initials 層的批次套用仍要先逐筆查證
 
 ambiguities 帶 tier：`initials`／`reorder` 碰撞＝縮寫／重排共鍵，**通常是不同的人**；`exact` 同名才是「各自歸屬 vs 該合併」的兩難判斷（person-verify 的兩種相反處置）。
 

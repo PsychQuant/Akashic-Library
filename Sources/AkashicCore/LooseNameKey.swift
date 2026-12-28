@@ -50,8 +50,16 @@ public enum LooseNameKey {
     }
 
     /// 這把 initials 鍵的姓那一段是不是**只由首字母組成**（#760）：姓的每個 token 以連字號切段，每一段都恰好一個字母。
+    ///
+    /// `J. Stone` 姓在前的讀法得到 `j s`，與 `J. Smith` 的同一把鍵相撞——共鍵只說明兩人名字的首字母相同，沒有比到姓。
+    /// 只看鍵字串：鍵是 literal 與別名共用的那一段，看它就對兩邊對稱。
+    ///
+    /// 分不出來的兩種，都偏向不改變提名：真的只有一個字母的姓（`O, Jin`）會回 true；沒有分隔的首字母（`HH Liu` 的
+    /// `hh l`）會回 false，因為 `hh` 在這裡與 `lu`、`wu` 沒有差別（#953）。
     public static func isInitialAsFamilyKey(_ key: String) -> Bool {
-        false   // 骨架：#760 的下一個 commit 實作
+        guard let gap = key.lastIndex(of: " ") else { return false }
+        let segments = key[..<gap].split(whereSeparator: { $0 == " " || $0 == "-" })
+        return !segments.isEmpty && segments.allSatisfy { $0.count == 1 }
     }
 
     // MARK: - 內部

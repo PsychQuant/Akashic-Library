@@ -1,5 +1,11 @@
 # Changelog
 
+## #760 — 只靠首字母當姓命中的候選：怎麼認、為什麼不進批次（2026-12-28）：plugin 殼 0.13.27 → 0.13.28，契約版本不變（14）
+
+細節在 `changelog/2026-12-28-initial-as-family-name-760.md`。**標記與排除在 `akashic` CLI 與 akashic-mcp 裡**：CLI 要重建、akashic-mcp 要等下一次發布（0.14.0 沒有）才看得到；在那之前，篩選式 `--apply --tier initials` 仍會套用這類候選。
+
+- `akashic-promote-literals`、`akashic-disambiguate`、`akashic-bootstrap` 的 `references/writing-to-the-store.md`：寫明 `J. Stone` → `J. Smith` 這類候選的 CLI 標記與 MCP 鍵（`initialAsFamilyOnly`、`initialAsFamilyOnlyRefs`），批次不套用、查證後逐筆 `--judge`；沒有標記不代表安全（`HH Liu`，#953）。
+
 ## #944 — 改用 akashic-mcp 0.14.0（2026-12-26）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
 
 - `binary_version` 0.13.0 → 0.14.0：伺服器閒置時不再每 10 毫秒醒來一次；支援 MCP 2026-07-28，舊版本照常可用；swift-sdk 1.x。

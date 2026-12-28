@@ -24,7 +24,7 @@ The table of `plugin/rules/source-of-truth-over-consent.md` SHALL have a row for
 ---
 ### Requirement: The rule SHALL define two states of an author attribution and how each is written
 
-The section 〈作者歸屬的兩種狀態〉 of the rule SHALL define exactly two states. 未核對: the position is attributed to the person on the strength of a clue, and the full text has not confirmed it; it is written with `resolve-people --apply`. 已由全文核對: the full text was read and the printed name and affiliation match; it is written with `resolve-people --judge`, with a reason that begins with `全文核對：` and carries the page, the printed name and affiliation, and the `sha256:` digest of the full text. A `judged` record whose reason does not begin with `全文核對：` SHALL count as 未核對. A literal that no clue names and that the full text does not confirm SHALL stay a literal. A literal that `--apply` refuses (it matches several people, or the person is not a candidate) SHALL stay a literal too, and the work SHALL still carry the tag of the clue; it SHALL NOT be written with `--judge` on the strength of a clue, because a later judgement with another reason is skipped and the state could not be raised.
+The section 〈作者歸屬的兩種狀態〉 of the rule SHALL define exactly two states. 未核對: the position is attributed to the person on the strength of a clue, and the full text has not confirmed it; it is written with `resolve-people --apply`. 已由全文核對: the full text was read and the printed name and affiliation match; it is written with `resolve-people --judge`, with a reason that begins with `全文核對：` and carries the page, the printed name and affiliation, and the `sha256:` digest of the full text. A work that only a clue leads to MAY be created with the bibliographic values of that source, to be checked against the full text later: this is part of the second exception in rule 4. A `judged` record whose reason does not begin with `全文核對：` SHALL count as 未核對. A literal that no clue names and that the full text does not confirm SHALL stay a literal. A literal that `--apply` refuses (it matches several people, or the person is not a candidate) SHALL stay a literal too, and the work SHALL still carry the tag of the clue; it SHALL NOT be written with `--judge` on the strength of a clue, because a later judgement with another reason is skipped and the state could not be raised.
 
 #### Scenario: A work is attributed before its full text is available
 
@@ -45,13 +45,13 @@ The section 〈作者歸屬的兩種狀態〉 of the rule SHALL define exactly t
 ##### Example: The first case keeps the literal and still records the clue
 
 - **GIVEN** the section 〈每一種情況怎麼寫〉 of the rule
-- **WHEN** the row that begins with `| 有線索指名他，全文還沒看` is read
-- **THEN** it SHALL contain `歧義列`, `留姓名文字` and `照樣加線索標籤`
+- **WHEN** the row that begins with `| 有線索指名他，全文還沒證實也沒推翻` is read
+- **THEN** it SHALL contain `歧義列` and `留姓名文字`, and the section SHALL contain `不論落在哪一列`
 
 ---
 ### Requirement: The kinds of clue SHALL be one closed list, kept in the rule
 
-The rule SHALL list the kinds of clue in descending order of credibility as a closed list of seven: `orcid-self`, `cv`, `department`, `crossref`, `openalex`, `semantic-scholar`, `google-scholar`. The list SHALL state for each kind when it names a person. An ORCID entry counts as `orcid-self` only when the `source-orcid.path` of its source equals the person's iD; an equal display name SHALL NOT be enough. The affiliation that names a person through OpenAlex SHALL be the printed one (`raw_affiliation_strings`), not the institution that OpenAlex assigned, and it SHALL name a person only when exactly one author of the work has the family name and the initials of the literal. A source outside the list SHALL only be used to find works. An author profile that a database built by name matching SHALL NOT name a person by itself. The other files SHALL point to the rule and SHALL NOT call any clue decisive evidence.
+The rule SHALL list the kinds of clue in descending order of credibility as a closed list of seven: `orcid-self`, `cv`, `department`, `crossref`, `openalex`, `semantic-scholar`, `google-scholar`. The list SHALL state for each kind when it names a person. An ORCID entry counts as `orcid-self` only when the `source-orcid.path` of its source equals the person's iD; an equal display name SHALL NOT be enough. The affiliation that names a person through OpenAlex SHALL be the printed one (`raw_affiliation_strings`), not the institution that OpenAlex assigned, and a clue of any kind SHALL name a person only when it points to one author position of the work. A source outside the list SHALL only be used to find works. An author profile that a database built by name matching SHALL NOT name a person by itself. The other files SHALL point to the rule and SHALL NOT call any clue decisive evidence.
 
 #### Scenario: A skill meets an ORCID work list
 
@@ -88,7 +88,7 @@ The rule SHALL list the kinds of clue in descending order of credibility as a cl
 
 - **GIVEN** the row `orcid-self` of the clue table and the section 〈兩則來源可靠性事實〉 of `plugin/skills/akashic-verify-person/SKILL.md`
 - **WHEN** they are read
-- **THEN** the row SHALL contain `source-orcid.path`, and the section SHALL contain `只有 `source-orcid.path` 等於本人 iD 的條目算自報` and SHALL NOT contain `.institutions`; `verification-traps.md` and `person-sources.md` SHALL NOT tell the reader to go by the name of the source
+- **THEN** the row SHALL contain `source-orcid.path`, and the section SHALL contain `只有 `source-orcid.path` 等於本人 iD 的條目算自報` and SHALL NOT contain `.institutions`; `verification-traps.md` and `person-sources.md` SHALL name the iD on every line that speaks of entries the person made (`本人登錄`)
 
 #### Scenario: Two authors of one work share a family name and initials
 
@@ -97,14 +97,14 @@ The rule SHALL list the kinds of clue in descending order of credibility as a cl
 
 ##### Example: The clue needs exactly one matching author
 
-- **GIVEN** the row `openalex` of the clue table and the section 〈兩則來源可靠性事實〉 of `plugin/skills/akashic-verify-person/SKILL.md`
+- **GIVEN** the section 〈線索的種類〉 of the rule and the section 〈兩則來源可靠性事實〉 of `plugin/skills/akashic-verify-person/SKILL.md`
 - **WHEN** they are read
-- **THEN** the row SHALL contain `和這個作者位同姓、同首字母的剛好一位` and the section SHALL contain `相同的要剛好一位`
+- **THEN** the first SHALL contain `這一篇有兩個作者位都可能是他時，不算指名` and the second SHALL contain `相同的要剛好一位`
 
 ---
 ### Requirement: The rule SHALL hold the only table of what to write in each case
 
-The section 〈每一種情況怎麼寫〉 of `plugin/rules/source-of-truth-over-consent.md` SHALL hold a closed table of six cases, read from the top, the first case that matches being the one to use, and for each case what to write when the author position is still a literal and when it is already attributed to the person. The other files SHALL point to that table and SHALL NOT give a way out of their own. An attribution that the full text disproves SHALL be taken back before it is refused: `--refute` rejects a position that is attributed to the person, so the position is first returned to the printed name with `update-entry --replace-authors` and its `release`, and only then refused. A position that is attributed to another person SHALL be changed only after the full text confirms the person: the other person is taken back first. A pair that was judged before with another reason cannot be raised, because a later judgement is skipped; the skill SHALL report it. The rule SHALL say which contradiction remains afterwards and that no tool deletes a work; a work SHALL NOT be deleted by hand.
+The section 〈每一種情況怎麼寫〉 of `plugin/rules/source-of-truth-over-consent.md` SHALL hold a closed table of six cases, read from the top, the first case that matches being the one to use: first what the full text shows, then whether a clue names the person. It SHALL say for each case what to write when the author position is still a literal and when it is already attributed to the person. A position that a clue names SHALL carry the tag of the clue in every case. The other files SHALL point to that table and SHALL NOT give a way out of their own. An attribution that the full text disproves SHALL be taken back before it is refused: `--refute` rejects a position that is attributed to the person, so the position is first returned to the printed name with `update-entry --replace-authors` and its `release`, and only then refused. A position that is attributed to another person SHALL be changed only after the full text confirms the person: the other person is taken back first. A pair that was judged before with another reason cannot be raised, because a later judgement is skipped; the skill SHALL report it. The rule SHALL say which contradiction remains afterwards and that no tool deletes a work; a work SHALL NOT be deleted by hand.
 
 #### Scenario: The full text shows that a recorded attribution is wrong
 
@@ -115,7 +115,7 @@ The section 〈每一種情況怎麼寫〉 of `plugin/rules/source-of-truth-over
 
 - **GIVEN** the section 〈每一種情況怎麼寫〉
 - **WHEN** the first column of every data row and the row that begins with `| 全文證實不是他` are read
-- **THEN** the column SHALL be `有線索指名他，全文還沒看`, `全文證實是他`, `全文證實不是他`, `沒有線索指名他，年代或領域明顯不合`, `查過仍判不出來：看過全文還是分不出，或拿不到全文、也沒有線索指名他`, `沒有線索指名他，也還沒查`; the row SHALL contain `先退回姓名文字，再 `--refute``; and the section SHALL contain `--replace-authors`, `release`, `用第一個符合的`, `作者位已經歸給別人時` and `升不上去`
+- **THEN** the column SHALL be `全文證實是他`, `全文證實不是他`, `有線索指名他，全文還沒證實也沒推翻`, `沒有線索指名他，年代或領域明顯不合`, `沒有線索指名他，查過仍判不出來`, `沒有線索指名他，也還沒查`; the row SHALL contain `先退回姓名文字，再 `--refute``; and the section SHALL contain `--replace-authors`, `release`, `用第一個符合的`, `作者位已經歸給別人時` and `升不上去`
 
 #### Scenario: A skill is about to write the result of a check
 

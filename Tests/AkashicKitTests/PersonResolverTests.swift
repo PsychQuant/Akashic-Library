@@ -99,6 +99,7 @@ final class PersonResolverTests: XCTestCase {
             ("Liu, H.-H.", "Liu, Hsin-Hui", ["liu hh"], false),
             ("J. Smith", "John Smith", ["smith j"], false),
             ("O, J.", "O, Jin", ["o j"], true),        // 真的只有一個字母的姓：鍵分不出來，仍提名
+            ("J-2 Stone", "J-2 Smith", ["j-2 s"], false),   // 數字不是字母
             ("HH Liu", "HH Lu", ["hh l"], false),      // 沒有分隔的首字母：不在 #760 範圍（#953）
         ]
         for row in rows {

@@ -7,7 +7,7 @@ resolve-people 的 initials 層對沒有逗號的名字同時產生「姓在後�
 ## What Changes
 
 - resolver 的 initials 層改為逐人記錄命中的鍵。某人命中的鍵全部是「首字母當姓」的鍵（鍵的姓那一段，每個以連字號分開的段都只有一個字母）時，該候選帶一個新的必填屬性標明這件事；歧義列標出名單中屬於這一類的人。
-- 候選的 reason 揭露「共用的鍵只來自首字母當姓的讀法」。
+- 候選的 reason 以「首字母當姓：…」說明共用的鍵裡姓只有單一字母。
 - CLI `resolve-people`：列表在這類候選後面加標記；篩選式批次 `--apply`（含 `--tier initials`）不套用它們，另列並指向逐筆 `--judge`；tier 閘在排除之後才判，排除後什麼都不剩時不寫入並以非零結束。
 - MCP `akashic_resolve_people`：候選列多一個布林鍵、歧義列多一個 person ref 清單；兩段 id 指到這類候選時，apply 與 reject 都拒絕，三段 id 照常。工具說明點名新鍵。
 - 提名不變：同一份 store 跑出來的提名配對集合與歧義集合，改動前後相同。

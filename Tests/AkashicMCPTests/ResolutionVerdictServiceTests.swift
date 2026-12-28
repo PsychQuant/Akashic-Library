@@ -140,12 +140,16 @@ final class ResolutionVerdictServiceTests: XCTestCase {
     // spectra-scenario: person-resolution / Both faces surface the mark / MCP rows carry the field
     func testRowsCarryInitialAsFamilyOnly() throws {
         try seedInitialAsFamily()
-        // 歧義列：J. Smith 靠真的姓命中 john-smith、靠首字母命中 j-stone
+        // 歧義列：K. Brown 靠真的姓命中 kay-brown、靠首字母命中 k-bond；W. Hill 的兩個人都靠真的姓
         let store = LibraryStore(root: root)
         try store.writePerson(Person(key: "kay-brown", names: ["Kay Brown"]))
         try store.writePerson(Person(key: "k-bond", names: ["K. Bond"]))
         try store.writeEntry(Entry(id: UUID(), citekey: "k2025", type: .periodicalArticle,
                                    title: "K", authors: [.literal("K. Brown")], date: "2025"))
+        try store.writePerson(Person(key: "walt-hill", names: ["Walt Hill"]))
+        try store.writePerson(Person(key: "wade-hill", names: ["Wade Hill"]))
+        try store.writeEntry(Entry(id: UUID(), citekey: "w2025", type: .periodicalArticle,
+                                   title: "W", authors: [.literal("W. Hill")], date: "2025"))
         let out = try json(try service.resolvePeople(apply: nil))
         let rows = out["candidates"] as! [[String: Any]]
         let mark = Dictionary(uniqueKeysWithValues: rows.map { ($0["citekey"] as! String, $0["initialAsFamilyOnly"] as? Bool) })
@@ -158,6 +162,8 @@ final class ResolutionVerdictServiceTests: XCTestCase {
         let marked = try XCTUnwrap(amb["initialAsFamilyOnlyRefs"] as? [String], "\(amb)")
         XCTAssertEqual(marked.map { people[$0]?["key"] as? String }, ["k-bond"], "\(amb)")
         XCTAssertEqual((amb["personRefs"] as? [String])?.count, 2)
+        let plain = try XCTUnwrap((out["ambiguities"] as! [[String: Any]]).first { $0["citekey"] as? String == "w2025" })
+        XCTAssertEqual(plain["initialAsFamilyOnlyRefs"] as? [String], [], "沒有人屬於這一類時送空陣列，不省略：\(plain)")
     }
 
     // spectra-scenario: person-resolution / A position-only identifier cannot reach a marked candidate
@@ -178,6 +184,15 @@ final class ResolutionVerdictServiceTests: XCTestCase {
         _ = try service.resolvePeople(apply: ["h2024:0"], confirmTiers: ["initials"])
         _ = try service.resolvePeople(apply: ["s2023:0:j-smith"], confirmTiers: ["initials"])
         XCTAssertEqual(try authors(), [.key("j-smith")], "三段形是顯式點名，照寫")
+    }
+
+    func testPinnedRejectStillWorksForAnInitialAsFamilyCandidate() throws {
+        try seedInitialAsFamily()
+        _ = try service.resolvePeople(apply: nil, reject: ["s2023:0:j-smith"])
+        let load = try LibraryStore(root: root).load()
+        XCTAssertEqual(load.entries.first { $0.citekey == "s2023" }!.authors, [.literal("J. Stone")])
+        XCTAssertTrue(load.people.first { $0.key == "j-smith" }!.references.contains {
+            $0.field == "resolution-rejected" && $0.value == "work:s2023 :: J. Stone" })
     }
 
     func testListedIDsArePinnedWithPersonKey() throws {

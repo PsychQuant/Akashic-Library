@@ -339,7 +339,7 @@ public enum PersonResolver {
                             }
                         }
                         if initialAsFamily.contains(key) {
-                            reason += "（共用的鍵只來自首字母當姓的讀法）"
+                            reason += "（首字母當姓：共用的鍵裡姓只有單一字母，多半是首字母而不是姓）"
                         }
                         // **淘汰而得的唯一命中要留痕**（R1-fix B7）：同 tier 餘一
                         // 與高 tier 全滅 fall-through 兩種來源都算——去重後計人

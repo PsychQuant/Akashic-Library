@@ -1901,7 +1901,7 @@ struct ResolvePeople: ParsableCommand {
 
     /// #232 design D6：reject 是顯式人為動作。rowID 同 MCP（citekey:authorIndex）。
     @Option(name: .long, parsing: .upToNextOption,
-            help: "否決這些候選（三段形 citekey:authorIndex:personKey——釘 person，提名改指時顯式拒絕；兩段 legacy 形僅當該位置提名仍唯一、且不是淘汰而得或只靠首字母當姓命中時等價）——寫 resolution-rejected verdict 到該 person，entry 不動；之後該配對不再被提名（同 literal 他 entry 照提）")
+            help: "否決這些候選（三段形 citekey:authorIndex:personKey——釘 person，提名改指時顯式拒絕；兩段 legacy 形僅當該位置提名仍唯一、既不是淘汰而得也不是只靠首字母當姓命中時等價）——寫 resolution-rejected verdict 到該 person，entry 不動；之後該配對不再被提名（同 literal 他 entry 照提）")
     var reject: [String] = []
 
     /// 逐篇判定（change `per-work-judged-authorship`）。
@@ -2276,7 +2276,7 @@ struct ResolvePeople: ParsableCommand {
         func checks(_ c: ResolutionCandidate) -> Int {
             ResolutionLedger.undecidedChecks(in: undecidedChecks, holder: c.citekey, literal: c.literal, judgedKey: c.personKey)
         }
-        // #760：只靠「首字母當姓」命中的候選（J. Stone → J. Smith）同樣不進批次——共用的只有首字母，沒有比到姓。
+        // #760：只靠「首字母當姓」命中的候選（J. Stone → J. Smith）同樣不進批次——共用的鍵裡姓只有單一字母，多半是首字母。
         //
         // 四類合成**一個**判斷、第一個成立的就是它：一列只進一個排除清單，各類筆數相加才會等於被排除的列數。
         // 下面的套用集、各排除清單、列表標記都從這裡取，不各自再寫一次條件。
@@ -2546,7 +2546,8 @@ struct ResolvePeople: ParsableCommand {
             let tag = switch exclusion(c) {
             case .unlocatable: " ⟨無法唯一定位（\(duplicatedCK.contains(c.citekey) ? UnlocatableReason.work : UnlocatableReason.person)）：--apply 不套用，先修好⟩"
             case .eliminated: " ⟨淘汰而得：--apply 不套用，要逐筆 --judge⟩"
-            case .initialAsFamily: " ⟨首字母當姓：--apply 不套用，要逐筆 --judge⟩"
+            // 只進一個排除清單，但查過未決的次數照樣看得見——那是這一列的查證紀錄
+            case .initialAsFamily: " ⟨首字母當姓\(checks(c) > 0 ? "、查過未決 \(checks(c)) 次" : "")：--apply 不套用，要逐筆 --judge⟩"
             case .undecided: " ⟨查過未決 \(checks(c)) 次：--apply 不套用，要逐筆 --judge⟩"
             case nil: ""
             }
@@ -2570,7 +2571,7 @@ struct ResolvePeople: ParsableCommand {
                 print("  → 查證後逐筆送：resolve-people --judge <citekey:authorIndex:personKey>=理由，或 MCP 以三段 id apply（#624）")
             }
             if !initialSkipped.isEmpty {
-                print("\n⚠ 只靠首字母當姓命中的候選 \(initialSkipped.count) 筆不套用（literal 與此人共用的只有首字母、沒有比到姓，多半是不同的人）：")
+                print("\n⚠ 只靠首字母當姓命中的候選 \(initialSkipped.count) 筆不套用（共用的鍵裡姓只有單一字母，多半是首字母而不是姓，也就多半是不同的人）：")
                 for c in initialSkipped {
                     print("  \(displaySafe(c.citekey, max: 200))[\(c.authorIndex)] 「\(displaySafe(c.literal, max: 200))」 → \(displaySafe(c.personKey, max: 200))")
                 }

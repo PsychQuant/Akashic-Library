@@ -2013,13 +2013,13 @@ public final class AkashicService {
                         + "「\(displaySafeInvisible(c.personKey, max: 200))」（此位置其他人選已被否決，"
                         + "沒有人點名過它）——請用三段形 citekey:authorIndex:personKey 顯式送（#624）")
                 }
-                // #760：同一個理由——這個人與 literal 只共用首字母、沒有比到姓，多半是另一個人；
+                // #760：同一個理由——共用的鍵裡姓只有單一字母，多半是首字母，所以多半是另一個人；
                 // 只給位置等於沒有人說過「就是他」。
                 if c.initialAsFamilyOnly {
                     throw ServiceError.invalid(
                         "候選 id「\(displaySafeInvisible(id, max: 200))」指到只靠首字母當姓命中的候選"
-                        + "「\(displaySafeInvisible(c.personKey, max: 200))」（literal 與他共用的只有首字母，"
-                        + "沒有比到姓）——查證後請用三段形 citekey:authorIndex:personKey 顯式送（#760）")
+                        + "「\(displaySafeInvisible(c.personKey, max: 200))」（共用的鍵裡姓只有單一字母，"
+                        + "多半是首字母而不是姓）——查證後請用三段形 citekey:authorIndex:personKey 顯式送（#760）")
                 }
                 return c   // legacy 兩段形——位置仍有唯一提名、且不屬於上面兩類時等價於未釘（apply 與 reject 同一條解析路徑）
             }

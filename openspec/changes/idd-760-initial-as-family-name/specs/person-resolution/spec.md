@@ -2,9 +2,9 @@
 
 ### Requirement: An initials nomination that rests only on an initial read as the family name SHALL be disclosed
 
-An initials key is an *initial-as-family key* when every hyphen-separated segment of its family part is a single letter; the family part is the key without its last space-separated component, which holds the initials. For each occurrence evaluated at the initials tier, the resolver SHALL record, per person, which of the literal's initials keys matched that person. When every key that matched a person is an initial-as-family key, the candidate for that person SHALL carry `initialAsFamilyOnly` as true and its reason SHALL disclose that the shared key comes only from reading an initial as the family name; an ambiguity SHALL list which of its person keys are in that class.
+An initials key is an *initial-as-family key* when every segment of its family part, split on spaces and on hyphens, is a single letter; the family part is the key without its last space-separated component, which holds the initials. For each occurrence evaluated at the initials tier, the resolver SHALL record, per person, which of the literal's initials keys matched that person. When every key that matched a person is an initial-as-family key, the candidate for that person SHALL carry `initialAsFamilyOnly` as true and its reason SHALL disclose that the family part of the shared key holds only single letters and is probably an initial rather than a family name; an ambiguity SHALL list which of its person keys are in that class.
 
-The mark SHALL NOT change nomination: initials keys are generated exactly as before (the requirement "Initials matching SHALL NOT guess family-name position" continues to hold), and the set of nominated pairings and of reported ambiguities SHALL be the same as without the mark. Candidates nominated at any tier other than initials SHALL carry `initialAsFamilyOnly` as false. The CLI listing SHALL tag a marked row with the class and a pointer to per-row judgement, and the MCP report SHALL carry the mark as a field on candidate rows and as a list of person refs on ambiguity rows.
+The mark SHALL NOT change nomination: initials keys are generated exactly as before (the requirement "Initials matching SHALL NOT guess family-name position" continues to hold), and the set of nominated pairings and of ambiguities in the resolver's report SHALL be the same as without the mark. Candidates nominated at any tier other than initials SHALL carry `initialAsFamilyOnly` as false. The CLI listing SHALL tag a marked row with the class and a pointer to per-row judgement, except that a row which also falls into an exclusion class of higher precedence carries only that class's tag and discloses this class in its reason; a row tagged with this class SHALL also show its number of undecided checks when there are any. The MCP report SHALL carry the mark as a field on candidate rows and as a list of person refs on ambiguity rows.
 
 #### Scenario: A different family name reached through an initial is marked
 
@@ -20,6 +20,7 @@ The mark SHALL NOT change nomination: initials keys are generated exactly as bef
 | "Liu, H.-H." | "Liu, Hsin-Hui" | "liu hh" | false | comma fixes the family name |
 | "J. Smith" | "John Smith" | "smith j" | false | family-last key shared |
 | "O, J." | "O, Jin" | "o j" | true | a one-letter family name cannot be told apart by key; it is still nominated |
+| "J-2 Stone" | "J-2 Smith" | "j-2 s" | false | a digit is not a letter |
 | "HH Liu" | "HH Lu" | "hh l" | false | initials written without a separator form a two-letter family part, which the key cannot tell apart from a real family name such as "Lu" or "Wu"; this occurrence is not marked |
 
 #### Scenario: A marked candidate is still nominated
@@ -57,9 +58,9 @@ The mark SHALL NOT change nomination: initials keys are generated exactly as bef
 
 ### Requirement: A nomination that rests only on an initial read as the family name SHALL NOT be bulk-applied or addressed by position
 
-On the CLI's filter-driven bulk apply (`resolve-people --apply`, the surface gated by "Bulk apply SHALL NOT cross tiers implicitly"), a candidate whose `initialAsFamilyOnly` is true SHALL be excluded from the apply set whatever tier filter is given, and SHALL be listed as excluded with a pointer to per-row judgement. The tier gate SHALL be evaluated on the apply set after this exclusion, together with the exclusions that requirement already names; if nothing remains, no write occurs and the face exits non-zero. A candidate that falls into more than one exclusion class SHALL be listed exactly once.
+On the CLI's filter-driven bulk apply (`resolve-people --apply`, the surface gated by "Bulk apply SHALL NOT cross tiers implicitly"), a candidate whose `initialAsFamilyOnly` is true SHALL be excluded from the apply set whatever tier filter is given, and SHALL be listed as excluded with a pointer to per-row judgement. The tier gate SHALL be evaluated on the apply set after this exclusion, together with the exclusions that requirement already names; if nothing remains, no write occurs and the face exits non-zero. A candidate that falls into more than one exclusion class SHALL be listed exactly once, under the first that applies of: not uniquely locatable, eliminated survivor, initial read as the family name, checked but undecided.
 
-A two-segment identifier resolving to such a candidate SHALL be refused for MCP apply, MCP reject and CLI `--reject`, by the same rule that refuses one resolving to an eliminated survivor; a three-segment identifier naming its person SHALL proceed as usual. Per-row `--judge` SHALL remain available for these candidates.
+A two-segment identifier resolving to such a candidate SHALL be refused for MCP apply, MCP reject and CLI `--reject`, by the same rule that refuses one resolving to an eliminated survivor; the refused leg SHALL write nothing (an MCP call that combines reject and apply commits its reject leg first and reports each leg separately, as before); a three-segment identifier naming its person SHALL proceed as usual. Per-row `--judge` SHALL remain available for these candidates.
 
 #### Scenario: Bulk apply at the initials tier leaves the marked candidate unapplied
 
@@ -92,7 +93,7 @@ A two-segment identifier resolving to such a candidate SHALL be refused for MCP 
 #### Scenario: A position-only identifier cannot reach a marked candidate
 
 - **WHEN** MCP apply, MCP reject or CLI `--reject` receives a two-segment identifier that resolves to a marked candidate
-- **THEN** the call is refused, naming the three-segment form, and nothing is written; the same call with the three-segment identifier proceeds
+- **THEN** that leg is refused, naming the three-segment form, and writes nothing; the same call with the three-segment identifier proceeds
 
 ##### Example: MCP apply by position is refused
 

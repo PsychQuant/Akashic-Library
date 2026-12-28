@@ -166,10 +166,24 @@ final class ResolveVerdictCLITests: XCTestCase {
         XCTAssertEqual(r.status, 0, r.output)
         let lines = r.output.split(separator: "\n").map(String.init)
         XCTAssertTrue(lines.contains { $0.contains("s2023[0]") && $0.contains(Self.initialTag) }, r.output)
-        XCTAssertFalse(lines.contains { $0.contains("h2024[0]") && $0.contains("首字母當姓") }, r.output)
+        // 沒有標記的列要在場，否則「沒有標記」由整列消失也能成立
+        XCTAssertTrue(lines.contains { $0.contains("h2024[0]") && !$0.contains("首字母當姓") }, r.output)
         // 歧義列的名單只標靠首字母命中的那一位
         XCTAssertTrue(lines.contains { $0.contains(". k-bond") && $0.contains("⟨首字母當姓⟩") }, r.output)
-        XCTAssertFalse(lines.contains { $0.contains(". kay-brown") && $0.contains("首字母當姓") }, r.output)
+        XCTAssertTrue(lines.contains { $0.contains(". kay-brown") && !$0.contains("首字母當姓") }, r.output)
+    }
+
+    // 只進一個排除清單，不代表另一項證據可以從列表消失
+    func testInitialAsFamilyRowStillShowsItsUndecidedChecks() throws {
+        try seedInitialAsFamily()
+        let u = try runCLI(["resolve-people", "--undecided", "s2023:0:j-smith=查過，沒有機構資料"])
+        XCTAssertEqual(u.status, 0, u.output)
+        let r = try runCLI(["resolve-people", "--apply", "--tier", "initials"])
+        XCTAssertEqual(r.status, 0, r.output)
+        let row = r.output.split(separator: "\n").first { $0.contains("s2023[0]") }.map(String.init) ?? ""
+        XCTAssertTrue(row.contains("首字母當姓") && row.contains("查過未決 1 次"), row)
+        XCTAssertTrue(r.output.contains("只靠首字母當姓命中的候選 1 筆不套用"), r.output)
+        XCTAssertEqual(try authors("s2023"), [.literal("J. Stone")])
     }
 
     // spectra-scenario: person-resolution / Bulk apply at the initials tier leaves the marked candidate unapplied
@@ -237,6 +251,9 @@ final class ResolveVerdictCLITests: XCTestCase {
         XCTAssertEqual(r.output.components(separatedBy: "s2023[0] 「J. Stone」 → j-smith").count - 1, 2, r.output)
         XCTAssertTrue(r.output.contains("淘汰而得的唯一候選 1 筆不套用"), r.output)
         XCTAssertFalse(r.output.contains("只靠首字母當姓命中的候選"), r.output)
+        // 行尾只標優先序最高的一類；首字母當姓仍在 reason 裡說出來
+        let row = r.output.split(separator: "\n").first { $0.contains("s2023[0]") }.map(String.init) ?? ""
+        XCTAssertTrue(row.contains("⟨淘汰而得") && row.contains("首字母當姓"), row)
     }
 
     func testFilteredApplyExcludesDuplicateCitekeyAndWritesTheRest() throws {

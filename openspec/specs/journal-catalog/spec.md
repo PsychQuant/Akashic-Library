@@ -8,7 +8,7 @@ How the list of a journal's articles is made: read issue by issue from the journ
 
 ### Requirement: The list of a journal's articles SHALL come from the journal's own website
 
-`akashic-venue-works` SHALL take the list of issues from the journal's own page of all issues and the list of articles from the table of contents of each issue. OpenAlex and Crossref SHALL only be compared with that list afterwards, and every difference SHALL be looked up on the journal's website before anything is written; a difference that was looked up SHALL be recorded, and a new run SHALL look up only the others. The list from Crossref SHALL be read to its end, and nothing SHALL be written while its length differs from the total that the service reports. A DOI that the website prints SHALL be written only when Crossref shows the same work under it. Articles without a DOI, or with a DOI on one side only, SHALL be nominated by volume, issue, first page and title and listed for a person; they SHALL NOT be paired automatically, and a DOI SHALL NOT be taken from the database.
+`akashic-venue-works` SHALL take the list of issues from the journal's own page of all issues and the list of articles from the table of contents of each issue. OpenAlex and Crossref SHALL only be compared with that list afterwards, and every difference SHALL be looked up on the journal's website before a work is created. No work SHALL be created while an issue on the list is not done, while a list from a database was not read to its end, or while a difference has not been looked up. A DOI that the website prints SHALL be written only when Crossref shows the same title, authors and first page under it. Articles without a DOI, or with a DOI on one side only, SHALL be nominated by volume, issue, first page and title and listed for a person; they SHALL NOT be paired automatically, and a DOI SHALL NOT be taken from the database.
 
 #### Scenario: OpenAlex knows an article that the website does not list
 
@@ -36,12 +36,12 @@ How the list of a journal's articles is made: read issue by issue from the journ
 
 - **GIVEN** the section 〈對照〉 of `plugin/skills/akashic-venue-works/references/journal-toc.md` and `references/site-access.md`
 - **WHEN** they are read
-- **THEN** the section SHALL contain `沒有 DOI，或只有一邊有 DOI`, `不自動配對`, `在匯入之前回期刊網站查完`, `total-results`, `查不到或對不上的列出來` and `differences.ndjson`, and `site-access.md` SHALL NOT contain `永遠先試`
+- **THEN** the section SHALL contain `沒有 DOI，或只有一邊有 DOI`, `不自動配對`, `在匯入之前回期刊網站查完`, `total-results` and `標題、作者與起始頁`, and `site-access.md` SHALL NOT contain `永遠先試`
 
 ---
 ### Requirement: Every issue SHALL have a state
 
-The progress file SHALL hold one line for each issue that was read to its end or judged, with one of four states: `read`, `absent`, `empty` and `mismatch`. An issue without a line SHALL count as not read. `absent` SHALL mean that the website itself shows that the issue does not exist, with a note of what it showed and where; an issue that is only missing from the list SHALL NOT be `absent`. Only `read` and `absent` SHALL count as done, and a new run SHALL read the page of all issues again, add new issues, and open only the issues that are not done; an issue may be opened again to look up a difference. The report SHALL list the issues that are not done. A page SHALL count as `read` only when its whole issue heading (volume, issue, month and year) equals the entry in the list; the volume alone SHALL NOT be enough. The name of a special issue SHALL only stand for a number that the page does not print. An issue whose contents span several pages SHALL count as `read` only when every page was read and checked; a run that stops in between SHALL write no line for it and start again at its first page. An issue that was confirmed to have no articles SHALL count as `read` with a count of zero. The list of issues and the progress file SHALL be created in a fixed place before the first issue is read, and the list SHALL hold the full address, host included, of every issue that has one. The address of an article SHALL be kept whole, with its host and query. A new run SHALL finish a trial that was not finished and SHALL NOT repeat one that was.
+The progress file SHALL hold one line for each issue that was read to its end or judged, with one of four states: `read`, `absent`, `empty` and `mismatch`. An issue without a line SHALL count as not read. `absent` SHALL mean that the website itself shows that the issue does not exist, with a note of what it showed and where; an issue that is only missing from the list SHALL NOT be `absent`. Only `read` and `absent` SHALL count as done, and a new run SHALL take the list again from every page of the index and open only the issues that are not done; an `absent` issue that has a link by then SHALL lose its line, and an issue may be opened again to look up a difference. The report SHALL list the issues that are not done. A page SHALL count as `read` only when its whole issue heading (volume, issue, month and year) equals the entry in the list; the volume alone SHALL NOT be enough. The name of a special issue SHALL only stand for a number that the page does not print. An issue whose contents span several pages SHALL count as `read` only when every page was read and checked; a run that stops in between SHALL write no line for it and start again at its first page. An issue that was confirmed to have no articles SHALL count as `read` with a count of zero. The list of issues and the progress file SHALL be created in a fixed place before the first issue is read, and the list SHALL hold the full address, host included, of every issue that has one. The address of an article SHALL be kept whole, with its host and query.
 
 #### Scenario: The run stops halfway
 
@@ -54,11 +54,11 @@ The progress file SHALL hold one line for each issue that was read to its end or
 - **WHEN** the first column of every data row of its table is read
 - **THEN** it SHALL be `read`, `absent`, `empty`, `mismatch` in that order, and the section SHALL contain `沒有這一行`, `只是清單上沒列的不算` and `只有 `read` 與 `absent` 算完成`
 
-##### Example: The progress file has a fixed place and the trial is done once
+##### Example: The progress file has a fixed place
 
-- **GIVEN** the sections 〈期別清單〉 and 〈開始前〉 of the reference
-- **WHEN** they are read
-- **THEN** the first SHALL contain `~/.cache/akashic-venue-works/<venue-key>/`, `讀第一期之前就建好`, `含主機` and `每次重跑先重讀一次`, and the second SHALL contain `已經有三期（或全部）是 `read`，就不再試`
+- **GIVEN** the section 〈期別清單〉 of the reference
+- **WHEN** it is read
+- **THEN** it SHALL contain `~/.cache/akashic-venue-works/<venue-key>/`, `讀第一期之前就建好`, `含主機`, `每次重跑先重新取一次清單` and `每一頁都讀`
 
 #### Scenario: The tab still shows the previous issue
 
@@ -85,7 +85,7 @@ The progress file SHALL hold one line for each issue that was read to its end or
 ---
 ### Requirement: The pages SHALL be read one at a time with random pauses
 
-The reference SHALL say that the present terms of the website are read first, before the page of all issues is opened, that one tab is used and one page is opened at a time, that the pauses follow a truncated Cauchy distribution, and that any sign of suspicion stops the whole run. A stored note about a website SHALL only help to find its terms. A limit that the terms state SHALL be kept; the pages of contents have no other daily limit, and the limit on fetching full texts stays as it is. The run SHALL stop and ask before it reads when the terms do not allow it or are unclear, when a trial issue does not match (the newest, the middle and the oldest; all of them when there are fewer than three), and before a host is opened for the first time; an address that fails `akashic web-read url --file`, or whose host the user has not confirmed, SHALL NOT be used, and a redirect to another host SHALL stop the run; the rule in `web-access.md` on which addresses are opened SHALL allow the links of a table of contents on that condition.
+The reference SHALL say that the present terms of the website are read before the first issue is read, that one tab is used and one page is opened at a time, that the pauses follow a truncated Cauchy distribution, and that a sign of suspicion is handled by the stop rules in `web-access.md`. A stored note about a website SHALL only help to find its terms. A limit that the terms state SHALL be kept; the pages of contents have no other daily limit, and the limit on fetching full texts stays as it is. The run SHALL stop and ask before it reads when the terms do not allow it or are unclear, and when an issue does not match a second time. The address of the page of all issues SHALL come from the user or be confirmed by the user, for each website; the rule in `web-access.md` on which addresses are opened SHALL allow the links to issues, further pages, articles and terms on the host of that page. Every page SHALL pass the check of the landing host in `web-access.md` before it is read.
 
 #### Scenario: A run over several hundred issues
 
@@ -96,23 +96,23 @@ The reference SHALL say that the present terms of the website are read first, be
 
 - **GIVEN** the section 〈逐期讀〉 of `references/journal-toc.md`
 - **WHEN** it is read
-- **THEN** it SHALL contain `--jitter cauchy`, `一次一頁` and `中止條款`
+- **THEN** it SHALL contain `--jitter cauchy`, `一次一頁`, `中止條款` and `再看頁碼`
 
 #### Scenario: The terms of the website changed
 
 - **WHEN** a website was read before and its terms now forbid automated reading
-- **THEN** the run SHALL stop before it opens the page of all issues and ask the user
+- **THEN** the run SHALL stop before it reads the first issue and ask the user
 
-##### Example: The first step is the present terms
+##### Example: The present terms are read before the first issue
 
 - **GIVEN** the section 〈開始前〉 of the reference
 - **WHEN** it is read
-- **THEN** its first step SHALL contain `使用條款`, `現在`, `停下來問使用者` and `第一次開一個主機之前，先列給使用者確認`; the section SHALL contain `主機沒有確認過的，都不開`; the section 〈開哪個網址〉 of `plugin/skills/akashic-bootstrap/references/web-access.md` SHALL contain `只開三種` and `使用者確認過的主機上`; and the section 〈逐期讀〉 SHALL contain `目錄頁沒有另外訂每天的上限`, `網站條款有上限時照條款` and `全文取檔的上限不變`
+- **THEN** its numbered steps SHALL be `網站`, `使用條款` and `主機`; the second SHALL contain `讀第一期之前`, `現在` and `停下來問使用者`, and the third `落地主機檢查`; the section 〈開哪個網址〉 of `plugin/skills/akashic-bootstrap/references/web-access.md` SHALL contain `只開三種` and `使用條款，而且與使用者給的「所有卷期」頁在同一個主機上`; and the section 〈逐期讀〉 SHALL contain `目錄頁沒有另外訂每天的上限`, `網站條款有上限時照條款` and `全文取檔的上限不變`
 
 ---
 ### Requirement: Field values SHALL be checked against the article itself
 
-The skill SHALL say that the table of contents decides which articles exist and not whether a field value is right, and SHALL hand every article that has a DOI or an article page to `akashic-fetch-fulltext`; an access label in the table of contents SHALL NOT decide that. The values of the table of contents MAY be written first: this is the second of the two exceptions in rule 4 of `source-of-truth-over-consent`. A work in the catalogue without the tag `checked:fulltext` SHALL count as not checked, and the tag SHALL be added only after the values that the store holds were compared with the full text. A value that the full text contradicts SHALL be corrected with `akashic-verify-work` where it has a way to write it, and reported where it has none.
+The skill SHALL say that the table of contents decides which articles exist and not whether a field value is right, and SHALL hand every article that has a DOI to `akashic-fetch-fulltext`; an access label in the table of contents SHALL NOT decide that. The values of the table of contents MAY be written first: this is the second of the two exceptions in rule 4 of `source-of-truth-over-consent`. A work in the catalogue without the tag `checked:fulltext` SHALL count as not checked, and the tag SHALL be added only after the values that the store holds were compared with the bibliographic fields that the full text prints. A value that the full text contradicts SHALL be corrected with `akashic-verify-work` where it has a way to write it, and reported where it has none.
 
 #### Scenario: The website misprints an author
 
@@ -144,7 +144,7 @@ The section 〈收錄邊界〉 SHALL classify an item by what it is. The heading
 ---
 ### Requirement: A new catalogue SHALL record where it was read from
 
-A catalogue library that the skill creates SHALL have the address of the page of all issues as its `source`; an existing library SHALL keep its value. When every issue is done, the list of issues and the progress file SHALL be stored with `akashic store-source`, with the page of all issues as the origin and without the raw text of the articles' entries.
+A catalogue library that the skill creates SHALL have the address of the page of all issues as its `source`; an existing library SHALL keep its value. When every issue is done, the list of issues and the progress file SHALL be stored with `akashic store-source`, with the page of all issues as the origin.
 
 #### Scenario: The first catalogue read from a website
 
@@ -155,4 +155,4 @@ A catalogue library that the skill creates SHALL have the address of the page of
 
 - **GIVEN** `plugin/skills/akashic-venue-works/SKILL.md` and the section 〈存檔〉 of the reference
 - **WHEN** they are read
-- **THEN** the skill SHALL contain `source:"<「所有卷期」頁的網址>"` and `--source '<「所有卷期」頁的網址>'`, and the section SHALL contain `去掉「那一格的文字」的 `progress.ndjson` 副本`
+- **THEN** the skill SHALL contain `source:"<「所有卷期」頁的網址>"` and `--source '<「所有卷期」頁的網址>'`, and the section SHALL contain `akashic store-source`

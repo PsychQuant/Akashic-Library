@@ -140,10 +140,10 @@ final class ResolutionVerdictServiceTests: XCTestCase {
     // spectra-scenario: person-resolution / Both faces surface the mark / MCP rows carry the field
     func testRowsCarryInitialAsFamilyOnly() throws {
         try seedInitialAsFamily()
-        // 歧義列：K. Brown 靠真的姓命中 kay-brown、靠首字母命中 k-bond；W. Hill 的兩個人都靠真的姓
+        // 歧義列：K. Brown 靠真的姓命中 a-kay-brown、靠首字母命中 z-k-bond（排在第二）；W. Hill 的兩個人都靠真的姓
         let store = LibraryStore(root: root)
-        try store.writePerson(Person(key: "kay-brown", names: ["Kay Brown"]))
-        try store.writePerson(Person(key: "k-bond", names: ["K. Bond"]))
+        try store.writePerson(Person(key: "a-kay-brown", names: ["Kay Brown"]))
+        try store.writePerson(Person(key: "z-k-bond", names: ["K. Bond"]))
         try store.writeEntry(Entry(id: UUID(), citekey: "k2025", type: .periodicalArticle,
                                    title: "K", authors: [.literal("K. Brown")], date: "2025"))
         try store.writePerson(Person(key: "walt-hill", names: ["Walt Hill"]))
@@ -160,7 +160,7 @@ final class ResolutionVerdictServiceTests: XCTestCase {
         let amb = try XCTUnwrap((out["ambiguities"] as! [[String: Any]]).first { $0["citekey"] as? String == "k2025" })
         let people = out["people"] as! [String: [String: Any]]
         let marked = try XCTUnwrap(amb["initialAsFamilyOnlyRefs"] as? [String], "\(amb)")
-        XCTAssertEqual(marked.map { people[$0]?["key"] as? String }, ["k-bond"], "\(amb)")
+        XCTAssertEqual(marked.map { people[$0]?["key"] as? String }, ["z-k-bond"], "\(amb)")
         XCTAssertEqual((amb["personRefs"] as? [String])?.count, 2)
         let plain = try XCTUnwrap((out["ambiguities"] as! [[String: Any]]).first { $0["citekey"] as? String == "w2025" })
         XCTAssertEqual(plain["initialAsFamilyOnlyRefs"] as? [String], [], "沒有人屬於這一類時送空陣列，不省略：\(plain)")
@@ -177,6 +177,9 @@ final class ResolutionVerdictServiceTests: XCTestCase {
                 XCTAssertTrue("\(err)".contains("三段") && "\(err)".contains("首字母"), "\(err)")
             }
         }
+        // 同一腿裡先放一個合法的 id：整腿拒絕，合法的那一筆也不寫
+        XCTAssertThrowsError(try service.resolvePeople(apply: ["h2024:0:chen-yi-hau", "s2023:0"], confirmTiers: ["initials"]))
+        XCTAssertEqual(try LibraryStore(root: root).load().entries.first { $0.citekey == "h2024" }!.authors, [.literal("Chen, Y.-H.")])
         XCTAssertEqual(try authors(), [.literal("J. Stone")])
         XCTAssertTrue(try LibraryStore(root: root).load().people.allSatisfy { $0.references.isEmpty }, "拒絕時不寫 verdict")
 

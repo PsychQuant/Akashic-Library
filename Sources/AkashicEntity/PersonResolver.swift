@@ -290,10 +290,12 @@ public enum PersonResolver {
                 //
                 // 沒有任何 tier 命中＝合法長期狀態，**不回報**——報出來會讓報告被
                 // 噪音淹沒，而被淹沒的報告等於沒有報告。
-                // initials 層逐人記下共用的是哪幾把鍵（#760）：命中集合就是這張表的 key，提名不受影響
-                var initialsShared: [String: Set<String>] = [:]
+                // initials 層逐人記下「共用的鍵是不是**全部**都屬於首字母當姓」（#760）。命中集合就是這張表的 key，
+                // 提名不受影響；只要有一把鍵的姓是真的姓，那個人就不屬於這一類
+                var initialsHits: [String: Bool] = [:]
                 for k in LooseNameKey.initialsKeys(literal) {
-                    for person in initialsMap[k] ?? [] { initialsShared[person, default: []].insert(k) }
+                    let weak = LooseNameKey.isInitialAsFamilyKey(k)
+                    for person in initialsMap[k] ?? [] { initialsHits[person] = (initialsHits[person] ?? true) && weak }
                 }
                 let tiers: [(ResolutionTier, Set<String>, String)] = [
                     (.exact, exactMap[norm] ?? [], "alias 完全命中"),
@@ -301,7 +303,7 @@ public enum PersonResolver {
                      "同 literal 已於他處 confirmed"),
                     (.reorder, reorderMap[LooseNameKey.reorderKey(literal)] ?? [],
                      "token 重排命中"),
-                    (.initials, Set(initialsShared.keys), "姓＋首字母命中"),
+                    (.initials, Set(initialsHits.keys), "姓＋首字母命中"),
                 ]
                 // 跨 tier 淘汰累計（R2-fix R3-6，spec R7 後果 b）：高 tier 的命中
                 // 被否決**清空**而 fall-through 時，低 tier 的提名同樣要留痕——
@@ -317,9 +319,7 @@ public enum PersonResolver {
                     }
                     eliminated.formUnion(rawHits.subtracting(hits))
                     guard !hits.isEmpty else { continue }
-                    let initialAsFamily: Set<String> = tier != .initials ? [] : hits.filter { key in
-                        initialsShared[key]?.allSatisfy(LooseNameKey.isInitialAsFamilyKey) == true
-                    }
+                    let initialAsFamily: Set<String> = tier == .initials ? hits.filter { initialsHits[$0] == true } : []
                     if hits.count == 1, let key = hits.first {
                         var reason = baseReason
                         // R3-7：confirmed-elsewhere 的弱血統可見——exact 血統不加噪音
@@ -339,7 +339,7 @@ public enum PersonResolver {
                             }
                         }
                         if initialAsFamily.contains(key) {
-                            reason += "（首字母當姓：共用的鍵裡姓只有單一字母，多半是首字母而不是姓）"
+                            reason += "（首字母當姓：共用的鍵裡姓的每一段都只有一個字母，多半是首字母而不是姓）"
                         }
                         // **淘汰而得的唯一命中要留痕**（R1-fix B7）：同 tier 餘一
                         // 與高 tier 全滅 fall-through 兩種來源都算——去重後計人

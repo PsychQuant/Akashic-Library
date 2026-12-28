@@ -158,8 +158,8 @@ final class ResolveVerdictCLITests: XCTestCase {
     // spectra-scenario: person-resolution / Both faces surface the mark
     func testListingTagsOnlyTheInitialAsFamilyRow() throws {
         try seedInitialAsFamily()
-        try store.writePerson(Person(key: "kay-brown", names: ["Kay Brown"]))
-        try store.writePerson(Person(key: "k-bond", names: ["K. Bond"]))
+        try store.writePerson(Person(key: "a-kay-brown", names: ["Kay Brown"]))
+        try store.writePerson(Person(key: "z-k-bond", names: ["K. Bond"]))
         try store.writeEntry(Entry(id: UUID(), citekey: "k2025", type: .periodicalArticle,
                                    title: "K", authors: [.literal("K. Brown")], date: "2025"))
         let r = try runCLI(["resolve-people"])
@@ -168,9 +168,23 @@ final class ResolveVerdictCLITests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("s2023[0]") && $0.contains(Self.initialTag) }, r.output)
         // 沒有標記的列要在場，否則「沒有標記」由整列消失也能成立
         XCTAssertTrue(lines.contains { $0.contains("h2024[0]") && !$0.contains("首字母當姓") }, r.output)
-        // 歧義列的名單只標靠首字母命中的那一位
-        XCTAssertTrue(lines.contains { $0.contains(". k-bond") && $0.contains("⟨首字母當姓⟩") }, r.output)
-        XCTAssertTrue(lines.contains { $0.contains(". kay-brown") && !$0.contains("首字母當姓") }, r.output)
+        // 歧義列的名單只標靠首字母命中的那一位（排在第二，免得「標第一位」也能過）
+        XCTAssertTrue(lines.contains { $0.contains("2. z-k-bond") && $0.contains("⟨首字母當姓⟩") }, r.output)
+        XCTAssertTrue(lines.contains { $0.contains("1. a-kay-brown") && !$0.contains("首字母當姓") }, r.output)
+        // 頁尾的「補 alias」對被標的人不適用：那會讓別篇的同一個寫法直接升成 exact
+        let foot = lines.first { $0.contains("〔首字母當姓〕") } ?? ""
+        XCTAssertTrue(foot.contains("--judge") && foot.contains("不要補 alias"), r.output)
+    }
+
+    func testAmbiguityWithoutTheClassHasNoInitialAsFamilyFootnote() throws {
+        try store.writePerson(Person(key: "wade-hill", names: ["Wade Hill"]))
+        try store.writePerson(Person(key: "walt-hill", names: ["Walt Hill"]))
+        try store.writeEntry(Entry(id: UUID(), citekey: "w2025", type: .periodicalArticle,
+                                   title: "W", authors: [.literal("W. Hill")], date: "2025"))
+        let r = try runCLI(["resolve-people"])
+        XCTAssertEqual(r.status, 0, r.output)
+        XCTAssertTrue(r.output.contains("〔寬鬆層〕"), r.output)
+        XCTAssertFalse(r.output.contains("首字母當姓"), r.output)
     }
 
     // 只進一個排除清單，不代表另一項證據可以從列表消失
@@ -183,6 +197,7 @@ final class ResolveVerdictCLITests: XCTestCase {
         let row = r.output.split(separator: "\n").first { $0.contains("s2023[0]") }.map(String.init) ?? ""
         XCTAssertTrue(row.contains("首字母當姓") && row.contains("查過未決 1 次"), row)
         XCTAssertTrue(r.output.contains("只靠首字母當姓命中的候選 1 筆不套用"), r.output)
+        XCTAssertFalse(r.output.contains("查過未決的候選"), "只進一個排除清單：\n\(r.output)")
         XCTAssertEqual(try authors("s2023"), [.literal("J. Stone")])
     }
 
@@ -194,8 +209,13 @@ final class ResolveVerdictCLITests: XCTestCase {
         XCTAssertEqual(r.status, 0, r.output)
         XCTAssertEqual(try authors("h2024"), [.key("chen-yi-hau")])
         XCTAssertEqual(try authors("s2023"), [.literal("J. Stone")], r.output)
-        XCTAssertTrue(r.output.contains("只靠首字母當姓命中的候選 1 筆不套用"), r.output)
-        XCTAssertTrue(r.output.contains("--judge"), "要指路逐筆判定：\n\(r.output)")
+        // 只看排除清單那一段：上方候選列的標記也有 --judge，看整份輸出分不出來
+        let section = r.output.components(separatedBy: "只靠首字母當姓命中的候選 1 筆不套用").dropFirst().joined()
+        XCTAssertTrue(section.contains("s2023[0]") && section.contains("--judge"), r.output)
+        XCTAssertFalse(section.contains("h2024[0]"), r.output)
+        let load = try reload()
+        XCTAssertTrue(load.people.first { $0.key == "j-smith" }!.references.isEmpty, "被排除的列不寫 verdict")
+        XCTAssertFalse(load.people.first { $0.key == "chen-yi-hau" }!.references.isEmpty)
     }
 
     // 裸 --apply 的 tier 閘看的是排除後的套用集：只剩被排除的寬鬆列時不叫人去具名一個不會套用的 tier

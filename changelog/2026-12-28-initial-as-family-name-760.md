@@ -14,6 +14,7 @@
 - CLI：候選列與歧義名單標出；篩選式 `--apply` 排除並逐筆列出、指路 `--judge`；全被排除時零寫入、非零結束。
   四種排除合成一個判斷，一列只進一個清單，優先序是無法唯一定位 > 淘汰而得 > 首字母當姓 > 查過未決。標首字母當姓的列同時查過未決時，行尾一併寫出次數。
 - MCP：候選列一律帶 `initialAsFamilyOnly`，歧義列帶 `initialAsFamilyOnlyRefs`。
+- 歧義段的指引：有人被標時多一句——查證是他就用 `--judge` 逐篇判定，不要補 alias。
 - 兩段 id（`citekey:authorIndex`）指到這類候選時拒絕，MCP 的 apply／reject 與 CLI 的 `--reject` 都是；三段 id 照寫。
 
 ## 沒有改、也分不出來的

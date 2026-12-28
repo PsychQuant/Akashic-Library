@@ -10,7 +10,7 @@
 ## 2. 鍵判斷與 resolver
 
 - [x] 2.1 依「判斷只看鍵字串，單一定義放在 LooseNameKey」實作 `LooseNameKey.isInitialAsFamilyKey(_:)`：鍵最後一個以空白分開的部分是首字母，其餘是姓，姓以空白與連字號切段、每段恰好一個字母時回 true；`initialsKeys` 不動。驗證：1.2 表格的鍵判斷那一欄全過，既有的 `LooseNameKeyTests` 全過
-- [x] 2.2 依「initials 層逐人收集命中的鍵」改 `PersonResolver.resolve` 的 initials 層：命中集合改由「person key → 命中的鍵」那張表的 key 組成（提名與歧義判定不變），候選與歧義依 2.1 帶上標記；依「reason 與 CLI 標記的字樣」在 reason 後加「（首字母當姓：共用的鍵裡姓只有單一字母，多半是首字母而不是姓）」。驗證：1.2 的三支測試全過，`PersonResolverTests` 與 `EntityTests` 全過
+- [x] 2.2 依「initials 層逐人收集命中的鍵」改 `PersonResolver.resolve` 的 initials 層：命中集合改由「person key → 命中的鍵」那張表的 key 組成（提名與歧義判定不變），候選與歧義依 2.1 帶上標記；依「reason 與 CLI 標記的字樣」在 reason 後加「（首字母當姓：共用的鍵裡姓的每一段都只有一個字母，多半是首字母而不是姓）」。驗證：1.2 的三支測試全過，`PersonResolverTests` 與 `EntityTests` 全過
 
 ## 3. CLI 與 MCP
 

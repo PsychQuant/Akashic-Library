@@ -2276,7 +2276,7 @@ struct ResolvePeople: ParsableCommand {
         func checks(_ c: ResolutionCandidate) -> Int {
             ResolutionLedger.undecidedChecks(in: undecidedChecks, holder: c.citekey, literal: c.literal, judgedKey: c.personKey)
         }
-        // #760：只靠「首字母當姓」命中的候選（J. Stone → J. Smith）同樣不進批次——共用的鍵裡姓只有單一字母，多半是首字母。
+        // #760：只靠「首字母當姓」命中的候選（J. Stone → J. Smith）同樣不進批次——共用的鍵裡姓的每一段都只有一個字母，多半是首字母。
         //
         // 四類合成**一個**判斷、第一個成立的就是它：一列只進一個排除清單，各類筆數相加才會等於被排除的列數。
         // 下面的套用集、各排除清單、列表標記都從這裡取，不各自再寫一次條件。
@@ -2455,6 +2455,11 @@ struct ResolvePeople: ParsableCommand {
                       + "→ 該列升 exact 再 apply；是第三個人 → add-person 以該寫法為 name 建檔"
                       + "（exact 單命中優先於寬鬆碰撞）再 apply。")
             }
+            // #760：上面的「補 alias」不適用於被標的人——那會把一篇的判定變成全庫的 exact 提名，標記也跟著消失
+            if capped.contains(where: { !$0.initialAsFamilyOnlyKeys.isEmpty }) {
+                print("  〔首字母當姓〕被標的人多半只是首字母相同。查證這一篇確實是他 → 用 --judge 逐篇判定，不要補 alias"
+                      + "（別篇的同一個寫法會直接升成 exact）；確定不是 → --refute（#760）。")
+            }
         }
 
         // #232 design D7：三態計數（derived）與已否決沉底——名單與計數都來自
@@ -2571,7 +2576,7 @@ struct ResolvePeople: ParsableCommand {
                 print("  → 查證後逐筆送：resolve-people --judge <citekey:authorIndex:personKey>=理由，或 MCP 以三段 id apply（#624）")
             }
             if !initialSkipped.isEmpty {
-                print("\n⚠ 只靠首字母當姓命中的候選 \(initialSkipped.count) 筆不套用（共用的鍵裡姓只有單一字母，多半是首字母而不是姓，也就多半是不同的人）：")
+                print("\n⚠ 只靠首字母當姓命中的候選 \(initialSkipped.count) 筆不套用（共用的鍵裡姓的每一段都只有一個字母，多半是首字母而不是姓，也就多半是不同的人）：")
                 for c in initialSkipped {
                     print("  \(displaySafe(c.citekey, max: 200))[\(c.authorIndex)] 「\(displaySafe(c.literal, max: 200))」 → \(displaySafe(c.personKey, max: 200))")
                 }

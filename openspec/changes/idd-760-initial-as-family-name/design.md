@@ -32,7 +32,7 @@
 
 ### initials 層逐人收集命中的鍵
 
-`PersonResolver.resolve` 的 initials 層改成：對 literal 的每把鍵查 `initialsMap`，把鍵記到命中的每個人名下，得到「person key → 命中的鍵集合」。命中集合仍是這張表的 key 集合，所以提名與歧義的判定不變。某人的鍵集合全部滿足 `isInitialAsFamilyKey` 時，那個人屬於這一類。其他 tier 不做這件事。
+`PersonResolver.resolve` 的 initials 層改成：對 literal 的每把鍵查 `initialsMap`，把鍵記到命中的每個人名下，得到「person key → 命中的鍵是否全部滿足 `isInitialAsFamilyKey`」。命中集合仍是這張表的 key 集合，所以提名與歧義的判定不變；值為真的那些人屬於這一類。其他 tier 不做這件事。
 
 ### 標記是必填欄位，沒有預設值
 
@@ -40,7 +40,7 @@
 
 ### reason 與 CLI 標記的字樣
 
-reason 在既有文字後加「（首字母當姓：共用的鍵裡姓只有單一字母，多半是首字母而不是姓）」——說的是鍵的形狀，因為真的只有一個字母的姓（`O, Jin`）也在這一類。CLI 列表的標記是「⟨首字母當姓：--apply 不套用，要逐筆 --judge⟩」，與 #624 的「⟨淘汰而得：…⟩」同一個形狀。歧義列在名單裡把屬於這一類的人標出來。
+reason 在既有文字後加「（首字母當姓：共用的鍵裡姓的每一段都只有一個字母，多半是首字母而不是姓）」——說的是鍵的形狀，因為真的只有一個字母的姓（`O, Jin`）也在這一類。CLI 列表的標記是「⟨首字母當姓：--apply 不套用，要逐筆 --judge⟩」，與 #624 的「⟨淘汰而得：…⟩」同一個形狀。歧義列在名單裡把屬於這一類的人標出來，段尾另有一句指引：查證是被標的人時用 `--judge` 逐篇判定，不補 alias（既有的寬鬆層指引是補 alias，那會把一篇的判定變成全庫的 exact 提名）。
 
 ### 排除類別的優先序：一列只進一個排除清單
 
@@ -76,12 +76,12 @@ reason 在既有文字後加「（首字母當姓：共用的鍵裡姓只有單�
 
 **失敗模式**
 
-- 兩段 id 指到這類候選：拒絕並說明要用三段形，與 #624 的訊息同一形狀；不寫任何檔案。
+- 兩段 id 指到這類候選：拒絕並說明要用三段形，與 #624 的訊息同一形狀；被拒的那一腿不寫任何檔案（MCP 同一次呼叫的 reject 腿先提交、逐腿回報，照舊）。
 - 排除後套用集為空：不寫入、非零結束，與 #624 的行為相同。
 
 **驗收**
 
-- 規格裡每個 Example 都有一個測試，測試檔帶 `spectra-scenario: person-resolution / <Scenario 標題> / <Example 標題>` 標記，先看到它失敗再寫實作。
+- 規格裡每個 Example 都有一個測試，測試檔帶 `spectra-scenario: person-resolution / <Scenario 標題> / <Example 標題>` 標記；測新行為的先看到它失敗再寫實作，鎖住既有行為的（例如 `Judge J. Stone for J. Smith`）在骨架上就會通過。
 - 全套 `swift test` 通過；`ToolPayloadKeyGuardTests` 通過；工具說明在預算內。
 - 在一個實際的 store 上，改動前後各跑一次 `resolve-people`（`--rows` 放大到歧義列全部列出）：去掉標記與新增的 reason 文字之後，提名配對集合與歧義集合逐筆相同；所有被標記的配對都在 initials 層；`bootstrap-people` 的分組數不變。量測結果寫進 issue，不寫進 repo（store 內容不公開）。
 

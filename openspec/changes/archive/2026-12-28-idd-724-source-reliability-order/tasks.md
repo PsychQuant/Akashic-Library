@@ -8,4 +8,4 @@
 
 ## 3. 檢查
 
-- [ ] 3.1 [after: 2.1] 驗收：1.1 的測試全過；`bash .githooks/run-guards.sh` 結束碼 0
+- [x] 3.1 [after: 2.1] 驗收：1.1 的測試全過；`bash .githooks/run-guards.sh` 結束碼 0

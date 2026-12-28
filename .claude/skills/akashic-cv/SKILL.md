@@ -1,29 +1,29 @@
 ---
 name: akashic-cv
-description: "補完一個 person 的學術 CV——ORCID 優先、個人網站次之；聚合來源需顯式指定。Tier 1/2 才直接寫入 store。"
+description: "補完一個 person 的學術 CV——以 ORCID、個人網站找到作品，先建檔並歸戶成「未核對」，再以作品全文核對；聚合來源需顯式指定。"
 compatibility: Requires the `akashic` CLI and (for Tier 1) che-zotero-mcp.
 ---
 
 # /akashic-cv — 補完一個人的學術 CV
 
-輸入一個 person key，依**來源權威性**逐層把他的著作補進 store。
+輸入一個 person key，依**線索的可信度**逐層找到他的著作、補進 store，再以作品全文核對歸屬。
 
 現在 store 內一個 person 的作品集合是**被動**形成的：某篇 work 先被匯入，再經
 `resolve-people` 把作者槽從 `.literal` 換成 `.key`，那個人才「擁有」它。本 skill 是
 **主動**的那一半。
 
-## 權威性階序（沿用 che-zotero-mcp 的 `DATA_SOURCE_CREDIBILITY.md`，不另立一套）
+## 找作品的順序：三層都是線索
 
-| 層級 | 來源 | 為什麼可信 | 可直接寫入？ |
+歸屬的依據是**作品自己的全文**（#925，使用者 2026-12-28）。下面三層用來找到作品，找到之後先建檔、先歸戶，狀態是「未核對」。
+線索的種類與兩種狀態的寫法只有一份，在 [`source-of-truth-over-consent`](../../../plugin/rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。
+
+| 層級 | 來源 | 為什麼排在這裡 | 找到之後 |
 |---|---|---|---|
-| 1 | **ORCID** | 本人維護，**零 disambiguation** | ✅ |
-| 2 | **個人網站** / CV / publication list | 本人維護 | ✅ |
-| 3 | OpenAlex、Scopus 等聚合來源 | 演算法歸戶，**會錯** | ❌ 預設不採用；要用須 `--allow-tier3` 且逐筆標記來源 |
+| 1 | **ORCID**，限 `source` 是本人的條目 | 本人登錄 | 歸戶，標「未核對」 |
+| 2 | **個人網站** / CV / publication list | 本人維護 | 歸戶，標「未核對」 |
+| 3 | OpenAlex、Scopus 等聚合來源，以及 ORCID 裡由它們灌入的條目 | 按姓名聚合，**會錯** | 預設不採用；要用須 `--allow-tier3`，逐筆標記來源，那一篇登記的單位相符才歸戶 |
 
-**「完全一定正確」指的是來源權威性，不是「免確認」。** Tier 1/2 消掉的是
-**disambiguation** 的疑問（這篇到底是不是這個人的），不是**寫入**的疑問（store 的
-寫入不可逆）。所以流程仍有一次**批次確認**，但**不逐筆問**——逐筆問正是權威性替你
-省掉的那件事。
+寫入前仍有一次**批次確認**，**不逐筆問**：Tier 1／2 是本人給的清單，逐筆的疑問留給之後的全文核對，不在這裡問使用者。
 
 ## 四個設計決定（#64 列為待確認的那四項）
 
@@ -61,7 +61,7 @@ mcp__plugin_che-zotero-mcp_zotero__orcid_get_publications(orcid_id: "0000-0003-.
 ```
 
 拿到的每筆盡量帶 DOI。缺 DOI 的用 `resolve_references` 反查（CrossRef + OpenAlex +
-PubMed）；**反查只用來補 DOI／metadata，不用來擴充清單**——清單的權威來源是 ORCID。
+PubMed）；**反查只用來補 DOI／metadata，不用來擴充清單**。ORCID 的清單也不完整（系統性缺近期），所以之後還有 Tier 2。
 
 ### 2. Tier 2：個人網站 / CV
 
@@ -85,9 +85,17 @@ akashic resolve-people --person <person-key>    # 列出候選，不寫
 akashic resolve-people --person <person-key> --apply
 ```
 
-**`--person` 就是權威性收窄的落點**：它只套用指向這個人的候選。因為 Tier 1/2 已經
-保證「這些 work 是他的」，剩下的只是**定位是哪一個作者槽**——那是 alias 完全命中，
-不是猜。
+**`--person` 就是收窄的落點**：它只套用指向這個人的候選。Tier 1/2 的清單指名了這個人，
+剩下的是**定位是哪一個作者槽**——那是 alias 完全命中，不是猜。
+
+這時的歸屬是「未核對」。替每一篇加上線索標籤（`orcid-self` 或 `cv`），例如：
+
+```bash
+akashic tag <citekey> --add clue:orcid-self:<person-key>
+```
+
+拿得到全文的，接著以 `akashic-fetch-fulltext` 取得、看首頁的署名與單位，成立就以 `--judge` 寫「全文核對：…」；
+拿不到的留在「未核對」，列進收尾報告。
 
 某篇的作者槽一個都沒命中 → **報出來，不要猜**。那通常表示這個人的 `names[]` 少了
 這篇用的書寫形式；補進 person 的 `names` 再跑一次，比在這裡放寬比對安全。
@@ -105,10 +113,11 @@ akashic validate
 
 - **Tier 3 不預設採用。** OpenAlex 的歸戶是演算法產物；把它當權威會把錯誤歸屬寫進
   一個宣稱「本人維護」的 CV 裡，而且事後分不出哪筆是哪一層來的。
-- **寫入前一次批次確認。** 顯示「新增 N 篇、歸戶 M 個作者槽、已存在 K 篇不動」再動手。
+- **寫入前一次批次確認。** 顯示「新增 N 篇、歸戶 M 個作者槽（未核對）、已存在 K 篇不動」再動手。
+- **收尾報告分兩欄**：已由全文核對幾篇、未核對幾篇，未核對的逐篇寫線索來源。
 - **已存在的 work 不重建**，只換作者槽。重建會洗掉人工補過的欄位（`import-wos`
   的 conflict 邏輯已經是這個立場）。
-- **來源要留痕。** 哪一層抓到的記在 work 的 source 欄位，事後可稽核。
+- **來源要留痕。** 哪一種線索找到的記在 work 的 `clue:` 標籤，事後可稽核。
 - **不要用姓名猜 ORCID iD。**
 
 ## 已知限制

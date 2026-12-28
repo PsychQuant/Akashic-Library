@@ -1,5 +1,16 @@
 # Changelog
 
+## #925、#724、#955 — 作者歸屬以作品全文為依據，來源可靠度依問題排序，期刊篇目看期刊網站（2026-12-28）：plugin 殼 0.13.27 → 0.13.28，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
+
+使用者 2026-12-28 裁決。沒有改 `akashic` CLI、契約與 store format。
+
+- `rules/source-of-truth-over-consent.md`：「身分判定」一列拆出「作者歸屬」，依據是作品自己的全文。新增〈作者歸屬的兩種狀態〉：有線索指名是誰就先歸戶、標「未核對」（`resolve-people --apply`），看過全文才是「已由全文核對」（`--judge`，理由以 `全文核對：` 開頭）。線索有七種，封閉列舉只寫在這裡。
+- `akashic-verify-person`：決定性證據從三類收成一類。庫內的 CV 匯入標記、資料庫登記的論文機構、ORCID 裡本人登錄的條目都降為線索。
+- `akashic-bootstrap` 的 `person-sources.md`、`akashic-promote-literals`：指到上面那一節。
+- 同一個規則檔新增〈來源可靠度的排序〉（#724）：依問題分四類，各寫依據與其他來源的先後；Google Scholar 與 Semantic Scholar 在最低層，只用來找候選；說「找不到」時要附覆蓋範圍。
+- `akashic-venue-works`（#955）：篇目改從期刊自己的網站逐期讀，程序在新檔 `references/journal-toc.md`；OpenAlex 與 Crossref 改成事後對照；收錄邊界看目錄頁的欄目；目錄 library 的 `source` 記網站的網址；目錄建好之後逐篇以全文核對。`site-access.md` 新增 Cambridge Core 一節。
+- `akashic-discovery` 0.2.21：它的 `rules/` 連到 `plugin/rules`，規則改了就是它的殼內容變了；它的 skill 沒有改。
+
 ## #944 — 改用 akashic-mcp 0.14.0（2026-12-26）：plugin 殼 0.13.26 → 0.13.27，契約版本不變（14）
 
 - `binary_version` 0.13.0 → 0.14.0：伺服器閒置時不再每 10 毫秒醒來一次；支援 MCP 2026-07-28，舊版本照常可用；swift-sdk 1.x。

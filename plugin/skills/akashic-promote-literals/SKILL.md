@@ -60,6 +60,8 @@ candidates 依 tier 信心降冪。讀法：
 - CLI 批次套用**必帶 `--tier`**（裸 `--apply` 面對寬鬆 tier 會拒絕）：`akashic resolve-people --apply --tier exact` 是安全的第一刀——前提是範圍內沒有查過未決的配對（工具看不到它，#619；見下方第三出口）。淘汰而得的唯一候選它會自動排除、另列；範圍內只剩這種候選時零寫入、以非零結束（#624）
 - reason 帶「已被否決」字樣的候選是**淘汰而得的唯一命中**——不是天然唯一，查證標準從嚴。CLI 的篩選式 `--apply` 不套用它（另列、指路 `--judge`）；MCP 列表以 `eliminatedPairings > 0` 標出它；以三段 id 點名的 apply 照寫，兩段 id 會被拒（#624）
 
+**apply 寫下的是「未核對」（#925）**：tier 說的是姓名對得多準，不是有沒有看過作品。要有線索指名這個人才 apply，並替作品加 `clue:` 標籤；看過全文之後再 `--judge`，才算已核對。線索的種類與兩種狀態的寫法見 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。所以 literal 歸零之後還有一步：把未核對的核對完。
+
 ambiguities 帶 tier：`initials`／`reorder` 碰撞＝縮寫／重排共鍵，**通常是不同的人**；`exact` 同名才是「各自歸屬 vs 該合併」的兩難判斷（person-verify 的兩種相反處置）。
 
 **歧義的出口（R2 定案）**：resolver 只比 `names`——補 ORCID／隸屬**不會**改變提名（區辨欄位是給你判斷用的，不是給機器的）。查證確定歸屬後，把該寫法補成正確 person 的 **variant alias 並帶 provenance reference**（查證依據落 person 記錄——bootstrap 既有紀律，這就是判斷的痕跡），重跑 resolve 讓該列升 exact 候選，再顯式 apply。這條升格是**設計的出口**不是漏洞：alias＋provenance 合起來才是驗證記錄——provenance 經 `akashic_update_person` 的 `references`（append-only，#308）寫入——retrieval 型 {field,url,retrieved,status,content}（`status` 必填、不預設 200；`url` 只收 http／https 且不含帳密；`retrieved` 是 ISO 8601；不認得的鍵拒收——與 `update_venue` 的 `references` 同一個解析，#674）；verdict 欄位對拒收（只能經 resolve 流程）。⚠ `update_person` 的 `names` 是**整組替換**——先讀出現有 names、附加後整組回寫，只送新 alias 會刪光其他名字。**第三人情形**（都不是清單中的人）：`add-person` 以該寫法為 name 建檔——exact 單命中優先於寬鬆碰撞，該列直接升 exact 候選。

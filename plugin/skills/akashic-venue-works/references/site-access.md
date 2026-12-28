@@ -27,7 +27,7 @@
 失敗都要記下**失敗的形狀**（空殼／擋截頁／渲染節流）。2026-09-01 那批量測時的做法是被擋就換工具往上升級；
 **2026-09-24 起被擋就是中止條款、整批停**（web-access.md），不換工具、不換來源。
 
-## OpenAlex（API——目錄與摘要的第一站）
+## OpenAlex（API——篇目的對照，摘要的第一站）
 
 - `works?filter=primary_location.source.id:<SID>`，cursor 分頁；摘要在
   `abstract_inverted_index`，要自己還原成文字。禮貌池：帶 `mailto` 參數。
@@ -46,6 +46,20 @@
   artnum 高 ⇒ false、page 高 ⇒ true、沉默 ⇒ nil（不是 false）。
 - 書目欄位（頁碼等）與 OpenAlex 同源可追溯——**不構成獨立第二來源**
   （一個私有下游 repo 2026-08-21 頁碼事件的教訓）。
+
+## www.cambridge.org（Cambridge Core——期刊目錄頁）
+
+2026-12-28 量，*Psychometrika*，經使用者自己的 Safari，網路在中研院：
+
+- **使用條款**（`/core/legal-notices/terms`）：「Metadata」一節說 Cambridge 建立的書目資料以 CC0 開放；「Machine Analysis」一節准許非商業的文字與資料探勘，並說會監看下載量、保留限制的權利；「Restrictions」一節不准以每小時 500 份 PDF 以上的速率下載。受限的是全文，不是書目資料。
+- **所有卷期**：`/core/journals/<期刊>/all-issues`。一頁就有全部 368 期的連結（1936 年第 1 期到 2026 年第 4 期），收合的年代也在頁面裡：`a[href*="/journals/<期刊>/issue/"]`。
+- **一期的目錄頁**：文章是 `a.part-link[href*="/article/"]`；欄目是它前面最近的 `h4`；卷期標題是以 `Volume` 開頭的 `h2`；頁碼 `.pages`；作者 `.author a`；DOI 在 `[data-doi]`。
+- **權限**：每一格寫「Open access」「You have access」或「Get access」。最後一種是目前的網路沒有權限。
+- **網站自己會印錯**：1936 年第 1 期有一位作者印成「L. L. Thurstonb」（Thurstone）。
+- **線上日期不是出版日期**：1936 與 1975 年的文章都寫「Published online … 01 January 2025」，那是搬到這個網站的日期。年份看卷期標題。
+- **HTTP 狀態碼讀不到**：Safari 的 `performance.getEntriesByType('navigation')[0].responseStatus` 沒有值，停止訊號只能看頁面文字。
+- 換頁之後會有一段時間網址已經是新的、內容還是上一期的；也遇到過一次 `readyState` 已完成、內文還是空的。判斷方式見 [journal-toc.md](journal-toc.md)〈逐期讀〉。
+- 期別的寫法不只一種：`Issue 1 15 March 2019`、`Issue S1 March 1969`、`Issue 2 (Special Issue on …) June 2022`。
 
 ## psycnet.apa.org（APA PsycNet——目前碰過最難的一站）
 

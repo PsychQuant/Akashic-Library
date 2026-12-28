@@ -14,9 +14,10 @@ description: >-
 
 ## 前置：venue 身分要先判定，不在本 skill 內
 
-給的是 ISSN 或刊名時，先把「它對應庫內哪個 venue key、OpenAlex 哪個 source ID（SID）」
-判定掉——那是 `akashic-venue-verify` 的工作（判定、留證）。本 skill 從「(venue key, SID)
-已確立」開始。**不要**因為 OpenAlex 的搜尋回了一個像的 SID 就直接開跑。
+給的是 ISSN 或刊名時，先把「它對應庫內哪個 venue key、期刊自己的網站在哪裡」
+判定掉——那是 `akashic-venue-verify` 的工作（判定、留證）。本 skill 從「(venue key,「所有卷期」頁的網址)
+已確立」開始。OpenAlex 的 source ID（SID）只有對照要用，一起判定；**不要**因為 OpenAlex 的搜尋
+回了一個像的 SID 就拿來用。
 
 ## 本體論前提（#420 裁決，2026-08-28）
 
@@ -34,22 +35,31 @@ libraries:
 
 ## 收錄邊界
 
-| OpenAlex type | 收不收 | 依據 |
+看期刊目錄頁的欄目名稱，不看資料庫的 `type`（#955）：
+
+| 目錄頁的欄目 | 收不收 | 依據 |
 |---|---|---|
-| `article`、`review` | ✅ | 是 work |
-| `supplementary-materials` | ❌ **不收**（計數報告） | **已裁決**（#423／#394 多值政策原話：「吸收它等於讓該記錄宣稱自己是另一個物件」）。候選落點是原文的 attachments（#424 審議中——審議定案前這是候選不是定論） |
-| `erratum`／`paratext`／`editorial`／`letter` | ❌ 預設不收（計數報告） | **預設，未經顯式裁決**——要收（或要把 erratum 綁回原文）需要開裁決，不得引本表冒充已裁決 |
+| 研究論文與回顧（例如 Original Paper、Theory and Methods、Application and Case Studies、Article、Review） | ✅ | 是 work |
+| 補充資料 | ❌ **不收**（計數報告） | **已裁決**（#423／#394 多值政策原話：「吸收它等於讓該記錄宣稱自己是另一個物件」）。候選落點是原文的 attachments（#424 審議中——審議定案前這是候選不是定論） |
+| 勘誤、編輯的話、讀者來函、會議議程與紀錄、前後附頁（例如 Erratum、Editorial、Letter、Report） | ❌ 預設不收（計數報告） | **預設，未經顯式裁決**——要收（或要把 erratum 綁回原文）需要開裁決，不得引本表冒充已裁決 |
+
+欄目名稱每本期刊不同，同一本期刊的不同年代也不同。目錄讀完先列出用過的每一個欄目與篇數，對到上面三類；
+**對不上的問使用者，不猜。**
 
 **丟棄必須可見**（`lossless-intake` 執行細節 3）：排除的每一類都要在報告裡帶計數。
 
-## 兩階段擷取——界線是量出來的（#423 量測）
+## 擷取：篇目、對照、摘要
 
-**階段 A（API）**：OpenAlex `works?filter=primary_location.source.id:<SID>` cursor 分頁
+**篇目（期刊自己的網站）**：這本期刊有哪些文章，看它自己的目錄頁（#955，使用者 2026-12-28）。從「所有卷期」頁取得
+期別清單，一期一頁慢慢讀，記下欄目、標題、作者、頁碼與 DOI。程序、每期的狀態與中斷後怎麼接，見
+[references/journal-toc.md](references/journal-toc.md)。沒讀到的期別要出現在報告裡，不能當成沒有文章。
+
+**階段 A（對照，API）**：篇目讀完之後才做，拿來找漏掉的，**不直接採用**它的篇目；差異逐筆回期刊網站看。它另外提供
+摘要與 PMID。OpenAlex `works?filter=primary_location.source.id:<SID>` cursor 分頁
 （**經 safari-browser 取**——頁內 fetch、逐頁存檔，程序與中止條款見
 [web-access.md](../akashic-bootstrap/references/web-access.md)；`<SID>` 先驗形狀）。
 拿到的是「**OpenAlex 在擷取時點、該 filter 視圖下所知的全部**」——不等於真實世界的完整
-目錄（primary_location 是 OpenAlex 的視圖；漏收要靠重跑與其他來源交叉）。結構化欄位＋
-摘要（`abstract_inverted_index` 還原）一次取齊。
+目錄（primary_location 是 OpenAlex 的視圖）。摘要從 `abstract_inverted_index` 還原。#423 那一批的篇目是從這裡取的。
 
 **還原出的摘要不是摘要的判準（#544）**：還原後的摘要以 Crossref 的無 metadata 樣板開頭——
 `This DOI is not currently attached to any metadata records`（與 `akashic abstracts-to-proposals` 的
@@ -110,7 +120,7 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
 
 ## 匯入序（全部走既有面——不另寫 importer）
 
-1. **增量 diff**：讀庫內全部 DOI（正規形）；已在庫 → **跳過並記 conflict**
+1. **增量 diff**：拿〈篇目〉的清單，讀庫內全部 DOI（正規形）；已在庫 → **跳過並記 conflict**
    （`import-wos` 語意：拒絕覆寫——期刊目錄是一次性快照，store 可能比它新，#420 裁決 (c)）。
    攣生候選同上節。無 DOI 的來源記錄：title+year 折疊**只是提名**——不確定就跳過並具名，
    確定要建也要在報告裡逐筆留下比對依據
@@ -128,11 +138,11 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
    `akashic library list`（MCP：`akashic_libraries action:list`）看 `<venue-key>-catalog` 在不在、`kind` 是什麼——
    - **不在** → 本 skill 自己建的全量目錄，依定義就是該 venue 的規則型目錄（這是本 skill 的定義，不是替使用者挑性質）：
      建成規則型，並**告訴使用者**建了什麼（key、規則、來歷）。優先用 MCP 的結構化參數，不經 shell：
-     `akashic_libraries {action:"create", key:"<venue-key>-catalog", name:"<刊名>（期刊目錄）", kind:"rule", venue:"<venue-key>", types:["periodical-article"], source:"openalex:<S…>"}`
+     `akashic_libraries {action:"create", key:"<venue-key>-catalog", name:"<刊名>（期刊目錄）", kind:"rule", venue:"<venue-key>", types:["periodical-article"], source:"<「所有卷期」頁的網址>"}`
      （venue 要先在庫，所以這一步排在第 4 步之後；`source` 只記來歷，不作檢查依據）。
-     用 CLI 時（`akashic library create … --kind rule --venue <venue-key> --type periodical-article --source openalex:<S…>`）：
+     用 CLI 時（`akashic library create … --kind rule --venue <venue-key> --type periodical-article --source '<「所有卷期」頁的網址>'`）：
      命令裡插的值**只從 store 取**——`<venue-key>` 與 `<刊名>` 取自庫內那筆 venue 記錄（不取自 OpenAlex 頁面的原文）；
-     `<S…>` 先驗符合 `^S[0-9]+$` 才組成 `openalex:S…`；`--name` 的值用單引號括起、值內的 `'` 換成 `'\''`
+     網址先寫進檔案、以 `akashic web-read url --file` 驗過才用，並用單引號括起（2026-12-28 之前建的目錄記的是 `openalex:S…`，不必改）；`--name` 的值用單引號括起、值內的 `'` 換成 `'\''`
    - **已存在**——不論 `kind` 是 `未標性質`、`topic`、`document`，或 `rule` 但規則的 venue 不是 `<venue-key>`——
      **停下來問使用者**：說出它現在的 kind 與規則（`akashic library check <key>` 讀出完整規則）。**不代他分類、不改別人標好的性質、
      不改別人的規則**；也**不要為了讓第 6 步通過而 `set-kind` 成 `topic`**（topic 不檢查成員，那正是 #642 起因的狀態）。
@@ -148,10 +158,19 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
    [`akashic-verify-venue`](../akashic-verify-venue/SKILL.md) Step 3 的 ISSN 那一條走**（為這一本刊單獨產一份含「報告第 4 項」的
    報告，閘見那一份的 Step 3；apply／reject 本管線第 4 步已做、不重做；本管線第 8 步的報告沒有第 4 項）。紀律只寫在那一份，這裡不複述（R3 曾在這裡抄七項、抄漏兩項——R3 verify）。
    這一步曾寫「先核對 print／electronic 角色」——那時角色只能記在報告裡；#587 起兩個寫入面都收得下角色，核對與寫法都在那一份，這裡仍不複述
-8. **報告（逐筆可審的實體）**：新增／conflict／twin-candidates／各排除類計數／
+8. **報告（逐筆可審的實體）**：讀到幾期、哪幾期沒讀到或狀態不是 `read`／與資料庫的差異清單／新增／conflict／twin-candidates／各排除類計數／
    不符目錄規則、未掛的（第 6 步，連原因）／缺摘要清單（階段 B 輸入）——每筆帶 citekey 或 DOI 與處置，不只總數
 
-## 驗收基準（Psychological Methods，2026-09-01 實測——單刊數字，換刊要重量）
+## 目錄建好之後：逐篇以全文核對
+
+目錄頁回答「有哪些文章」，不回答「每個欄位的值對不對」：期刊網站自己也會印錯（*Psychometrika* 1936 年第 1 期把
+Thurstone 印成「Thurstonb」，2026-12-28 看到）。標題、作者、單位、頁碼的值以文章本身為準（使用者 2026-12-28）。
+
+- 目錄頁顯示拿得到全文的，逐篇交給 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 取回、存進 store。次數上限與停止規則照那一份。
+- 取回之後核對欄位；作者歸屬照 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。
+- 拿不到全文的留著目錄頁的值，在報告裡寫「未以全文核對」與篇數。
+
+## 驗收基準（Psychological Methods，2026-09-01 實測——單刊數字，換刊要重量；那時篇目取自 OpenAlex）
 
 1545 新建／11 conflict／0 失敗批；1548 venue 邊歸戶（本刊零歧義）；83%（1295/1556）帶
 摘要；攣生 197 對（未收攏的代價＝195 組近重複，#456）；真缺摘要 261 → 151（96% 集中

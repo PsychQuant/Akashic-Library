@@ -35,23 +35,23 @@ libraries:
 
 ## 收錄邊界
 
-看期刊目錄頁的欄目名稱，不看資料庫的 `type`（#955）：
+依內容分類，不看資料庫的 `type`（#955）。期刊目錄頁的欄目名稱是線索，欄目對不出內容時點進那一篇看：
 
-| 目錄頁的欄目 | 收不收 | 依據 |
+| 這一筆是什麼 | 收不收 | 依據 |
 |---|---|---|
-| 研究論文與回顧（例如 Original Paper、Theory and Methods、Application and Case Studies、Article、Review） | ✅ | 是 work |
+| 研究論文與回顧（欄目例如 Original Paper、Theory and Methods、Application and Case Studies、Article、Review） | ✅ | 是 work |
 | 補充資料 | ❌ **不收**（計數報告） | **已裁決**（#423／#394 多值政策原話：「吸收它等於讓該記錄宣稱自己是另一個物件」）。候選落點是原文的 attachments（#424 審議中——審議定案前這是候選不是定論） |
-| 勘誤、編輯的話、讀者來函、會議議程與紀錄、前後附頁（例如 Erratum、Editorial、Letter、Report） | ❌ 預設不收（計數報告） | **預設，未經顯式裁決**——要收（或要把 erratum 綁回原文）需要開裁決，不得引本表冒充已裁決 |
+| 勘誤、編輯的話、讀者來函、前後附頁（欄目例如 Erratum、Editorial、Letter） | ❌ 預設不收（計數報告） | **預設，未經顯式裁決**——要收（或要把 erratum 綁回原文）需要開裁決，不得引本表冒充已裁決 |
 
-欄目名稱每本期刊不同，同一本期刊的不同年代也不同。目錄讀完先列出用過的每一個欄目與篇數，對到上面三類；
-**對不上的問使用者，不猜。**
+欄目名稱每本期刊不同，同一本期刊的不同年代也不同。目錄讀完先列出用過的每一個欄目、篇數與幾個標題，對到上面三類。
+**對不上的問使用者，不猜。** 例如 `Report` 可能是研究報告，也可能是學會的會務報告；會議議程與紀錄也在這裡問。
 
 **丟棄必須可見**（`lossless-intake` 執行細節 3）：排除的每一類都要在報告裡帶計數。
 
 ## 擷取：篇目、對照、摘要
 
 **篇目（期刊自己的網站）**：這本期刊有哪些文章，看它自己的目錄頁（#955，使用者 2026-12-28）。從「所有卷期」頁取得
-期別清單，一期一頁慢慢讀，記下欄目、標題、作者、頁碼與 DOI。程序、每期的狀態與中斷後怎麼接，見
+期別清單，一期一期慢慢讀，記下欄目、標題、作者、頁碼與 DOI。程序、每期的狀態與中斷後怎麼接，見
 [references/journal-toc.md](references/journal-toc.md)。沒讀到的期別要出現在報告裡，不能當成沒有文章。
 
 **階段 A（對照，API）**：篇目讀完之後才做，拿來找漏掉的，**不直接採用**它的篇目；差異逐筆回期刊網站看。它另外提供
@@ -120,7 +120,7 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
 
 ## 匯入序（全部走既有面——不另寫 importer）
 
-1. **增量 diff**：拿〈篇目〉的清單，讀庫內全部 DOI（正規形）；已在庫 → **跳過並記 conflict**
+1. **增量 diff**：先確定〈篇目〉的每一期都讀完、對照的每一項差異都回期刊網站查過（journal-toc.md 的〈對照〉），再拿那份清單，讀庫內全部 DOI（正規形）；已在庫 → **跳過並記 conflict**
    （`import-wos` 語意：拒絕覆寫——期刊目錄是一次性快照，store 可能比它新，#420 裁決 (c)）。
    攣生候選同上節。無 DOI 的來源記錄：title+year 折疊**只是提名**——不確定就跳過並具名，
    確定要建也要在報告裡逐筆留下比對依據
@@ -142,7 +142,7 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
      （venue 要先在庫，所以這一步排在第 4 步之後；`source` 只記來歷，不作檢查依據）。
      用 CLI 時（`akashic library create … --kind rule --venue <venue-key> --type periodical-article --source '<「所有卷期」頁的網址>'`）：
      命令裡插的值**只從 store 取**——`<venue-key>` 與 `<刊名>` 取自庫內那筆 venue 記錄（不取自 OpenAlex 頁面的原文）；
-     網址先寫進檔案、以 `akashic web-read url --file` 驗過才用，並用單引號括起（2026-12-28 之前建的目錄記的是 `openalex:S…`，不必改）；`--name` 的值用單引號括起、值內的 `'` 換成 `'\''`
+     網址先寫進檔案、以 `akashic web-read url --file` 驗過才用，並用單引號括起；它拒絕含單引號、反引號、`$` 或空白的網址，所以驗過的值跳不出引號（2026-12-28 之前建的目錄記的是 `openalex:S…`，不必改）；`--name` 的值用單引號括起、值內的 `'` 換成 `'\''`
    - **已存在**——不論 `kind` 是 `未標性質`、`topic`、`document`，或 `rule` 但規則的 venue 不是 `<venue-key>`——
      **停下來問使用者**：說出它現在的 kind 與規則（`akashic library check <key>` 讀出完整規則）。**不代他分類、不改別人標好的性質、
      不改別人的規則**；也**不要為了讓第 6 步通過而 `set-kind` 成 `topic`**（topic 不檢查成員，那正是 #642 起因的狀態）。
@@ -166,9 +166,10 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
 目錄頁回答「有哪些文章」，不回答「每個欄位的值對不對」：期刊網站自己也會印錯（*Psychometrika* 1936 年第 1 期把
 Thurstone 印成「Thurstonb」，2026-12-28 看到）。標題、作者、單位、頁碼的值以文章本身為準（使用者 2026-12-28）。
 
-- 目錄頁顯示拿得到全文的，逐篇交給 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 取回、存進 store。次數上限與停止規則照那一份。
-- 取回之後核對欄位；作者歸屬照 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。
-- 拿不到全文的留著目錄頁的值，在報告裡寫「未以全文核對」與篇數。
+- 每一篇有 DOI 或文章頁網址的，都交給 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 試著取回、存進 store。目錄頁上的權限標示只用來排先後，不用來決定要不要試：有的要點進文章頁才看得到。次數上限與停止規則照那一份。
+- 取回之後以 [`akashic-verify-work`](../akashic-verify-work/SKILL.md) 核對欄位。和目錄頁不同時以全文為準：作者列照那一份更正；卷、期、頁碼、標題與日期目前記不下「出自哪份全文第幾頁」，列進報告，等 #745。全部欄位相同，或不同的都已更正，才加上標籤 `checked:fulltext`（`akashic tag <citekey> --add checked:fulltext`）。
+- 作者歸屬照 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。
+- 拿不到全文的留著目錄頁的值、不加那個標籤，在報告裡寫「未以全文核對」與篇數。沒有 `checked:fulltext` 就是還沒核對，不必另外標。
 
 ## 驗收基準（Psychological Methods，2026-09-01 實測——單刊數字，換刊要重量；那時篇目取自 OpenAlex）
 

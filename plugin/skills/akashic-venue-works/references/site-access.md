@@ -14,7 +14,7 @@
 
 | 對象 | 路徑（一律經 safari-browser） | 失敗時的樣子 |
 |---|---|---|
-| 結構化 API（OpenAlex／Crossref） | 頁內 fetch（web-access.md 的〈取一次 API〉），永遠先試 | 欄位缺席（≠ 世界裡不存在，見 Crossref 節） |
+| 結構化 API（OpenAlex／Crossref） | 頁內 fetch（web-access.md 的〈取一次 API〉）。只在對照與找摘要時用；篇目先讀期刊網站，見 SKILL.md 的〈擷取〉 | 欄位缺席（≠ 世界裡不存在，見 Crossref 節） |
 | 需要 JS 渲染的頁 | 使用者自己 profile 的真 Safari 分頁，讀渲染後的節點（web-access.md 的〈讀渲染後的頁面〉） | 依賴使用者機器與登入態，無法 CI 化 |
 
 已量過、**不再走**的（量測紀錄，留著是為了說明為什麼只剩上面兩條）：

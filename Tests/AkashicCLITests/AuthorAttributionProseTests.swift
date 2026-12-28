@@ -49,11 +49,7 @@ final class AuthorAttributionProseTests: XCTestCase {
     // spectra-scenario: author-attribution / A skill meets an ORCID work list / The clue list has seven kinds in order
     func testTheClueListHasSevenKindsInOrder() throws {
         let section = SkillText.section(try file(rulePath), "### 線索的種類")
-        let kinds = rows(section, startingWith: "| `").compactMap { row -> String? in
-            let cell = row.split(separator: "|").first?.trimmingCharacters(in: .whitespaces)
-            return cell?.trimmingCharacters(in: CharacterSet(charactersIn: "`"))
-        }
-        XCTAssertEqual(kinds, clueKinds)
+        XCTAssertEqual(SkillText.firstColumn(section), clueKinds.map { "`\($0)`" }, "表格的每一列都要是這七種，次序也要對")
         for needle in ["只有這七種", "不得依性質相似類推"] {
             XCTAssertTrue(section.contains(needle), "〈線索的種類〉缺 \(needle)")
         }
@@ -81,6 +77,55 @@ final class AuthorAttributionProseTests: XCTestCase {
         }
     }
 
+    // spectra-scenario: author-attribution / The full text shows that a recorded attribution is wrong / The table covers five cases and says how to take an attribution back
+    func testTheTableCoversFiveCasesAndSaysHowToTakeAnAttributionBack() throws {
+        let section = SkillText.section(try file(rulePath), "### 每一種情況怎麼寫")
+        XCTAssertEqual(SkillText.firstColumn(section),
+                       ["有線索指名他，全文還沒看", "全文證實是他", "全文證實不是他", "看過全文仍判不出來", "沒有線索指名他，也沒看過全文"])
+        let wrong = try XCTUnwrap(SkillText.line(in: section, startingWith: "| 全文證實不是他"))
+        XCTAssertTrue(wrong.contains("先退回姓名文字，再 `--refute`"), wrong)
+        for needle in ["--replace-authors", "release", "只有這五種情況", "不得依性質相似類推"] {
+            XCTAssertTrue(section.contains(needle), "〈每一種情況怎麼寫〉缺 \(needle)")
+        }
+    }
+
+    // spectra-scenario: author-attribution / A clue names a person on an ambiguous row / The first case keeps the literal and still records the clue
+    func testAnAmbiguousRowKeepsTheLiteralAndStillRecordsTheClue() throws {
+        let section = SkillText.section(try file(rulePath), "### 每一種情況怎麼寫")
+        let row = try XCTUnwrap(SkillText.line(in: section, startingWith: "| 有線索指名他，全文還沒看"))
+        for needle in ["歧義列", "留姓名文字", "照樣加線索標籤"] { XCTAssertTrue(row.contains(needle), row) }
+    }
+
+    // spectra-scenario: author-attribution / A skill is about to write the result of a check / The skills no longer give their own way out
+    func testTheSkillsNoLongerGiveTheirOwnWayOut() throws {
+        let promote = "plugin/skills/akashic-promote-literals/SKILL.md"
+        for (path, text) in [(verifyPersonPath, "→ 顯式 apply"), (verifyPersonPath, "**只記錄結論、不寫入**"), (verifyPersonPath, "這類線索內容以 `store-source` 存檔"),
+                             (promote, "再顯式 apply。這條升格"), (promote, "升 exact 再 apply"), (promote, "把未核對的核對完")] {
+            XCTAssertFalse(try file(path).contains(text), "\(path) 還有自己的出口：\(text)")
+        }
+        for path in [verifyPersonPath, promote, ".claude/skills/akashic-cv/SKILL.md"] {
+            XCTAssertTrue(try file(path).contains("每一種情況怎麼寫"), "\(path) 沒有指到規則的〈每一種情況怎麼寫〉")
+        }
+    }
+
+    // spectra-scenario: author-attribution / A CV brings in a batch of works / The batch command names the works
+    func testTheBatchCommandNamesTheWorks() throws {
+        let text = try file(".claude/skills/akashic-cv/SKILL.md")
+        let commands = text.split(separator: "\n").filter { $0.hasPrefix("akashic resolve-people") && $0.contains("--apply") }
+        XCTAssertEqual(commands.count, 1, "寫入的命令要剛好一行")
+        for needle in ["--citekey", "--tier exact"] { XCTAssertTrue(commands.first?.contains(needle) ?? false, "命令缺 \(needle)") }
+        XCTAssertFalse(text.contains("OpenAlex、Scopus 等聚合來源"), "第三層還有清單以外的來源")
+    }
+
+    // spectra-scenario: author-attribution / Two people have the same name on ORCID / The clue and the skill compare the iD
+    func testTheClueAndTheSkillCompareTheID() throws {
+        let clue = try XCTUnwrap(SkillText.line(in: SkillText.section(try file(rulePath), "### 線索的種類"), startingWith: "| `orcid-self`"))
+        XCTAssertTrue(clue.contains("source-orcid.path"), clue)
+        let facts = SkillText.section(try file(verifyPersonPath), "### 兩則來源可靠性事實")
+        XCTAssertTrue(facts.contains("只有 `source-orcid.path` 等於本人 iD 的條目算自報"))
+        XCTAssertFalse(facts.contains(".institutions"), "OpenAlex 自己整理的機構不是論文印的單位")
+    }
+
     /// 線索的高低只寫在規則檔：其他檔指過去，不另抄一份。
     func testOtherFilesPointToTheRuleInsteadOfCopyingTheList() throws {
         for path in ["plugin/skills/akashic-bootstrap/references/person-sources.md", ".claude/skills/akashic-cv/SKILL.md",
@@ -90,5 +135,23 @@ final class AuthorAttributionProseTests: XCTestCase {
             let copied = rows(text, startingWith: "| `").filter { row in clueKinds.contains { row.hasPrefix("| `\($0)`") } }
             XCTAssertLessThan(copied.count, 2, "\(path) 另抄了一份線索清單")
         }
+    }
+}
+
+extension SkillText {
+    /// 這一節第一張表每一個資料列的第一欄。表頭與分隔列不算；不先篩選，所以多出一列任何寫法的都看得到。
+    static func firstColumn(_ section: String) -> [String] {
+        let table = section.split(separator: "\n", omittingEmptySubsequences: false).drop { !$0.hasPrefix("|") }.prefix { $0.hasPrefix("|") }
+        return table.dropFirst(2).map { row in
+            row.dropFirst().split(separator: "|", omittingEmptySubsequences: false).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        }
+    }
+
+    /// 以 `prefix` 開頭的那一個清單項目，連同它折到下一行的部分：到下一個同級項目、空行或標題為止。
+    static func item(in text: String, startingWith prefix: String) -> String? {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard let start = lines.firstIndex(where: { $0.hasPrefix(prefix) }) else { return nil }
+        let rest = lines[(start + 1)...].prefix { !$0.hasPrefix("- ") && !$0.hasPrefix("#") && !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return ([lines[start]] + rest).joined(separator: "\n")
     }
 }

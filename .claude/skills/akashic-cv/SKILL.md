@@ -17,11 +17,13 @@ compatibility: Requires the `akashic` CLI and (for Tier 1) che-zotero-mcp.
 歸屬的依據是**作品自己的全文**（#925，使用者 2026-12-28）。下面三層用來找到作品，找到之後先建檔、先歸戶，狀態是「未核對」。
 線索的種類與兩種狀態的寫法只有一份，在 [`source-of-truth-over-consent`](../../../plugin/rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。
 
-| 層級 | 來源 | 為什麼排在這裡 | 找到之後 |
+| 層級 | 來源 | 線索標籤 | 找到之後 |
 |---|---|---|---|
-| 1 | **ORCID**，限 `source` 是本人的條目 | 本人登錄 | 歸戶，標「未核對」 |
-| 2 | **個人網站** / CV / publication list | 本人維護 | 歸戶，標「未核對」 |
-| 3 | OpenAlex、Scopus 等聚合來源，以及 ORCID 裡由它們灌入的條目 | 按姓名聚合，**會錯** | 預設不採用；要用須 `--allow-tier3`，逐筆標記來源，那一篇登記的單位相符才歸戶 |
+| 1 | **ORCID** 裡由本人登錄的條目（那一筆 `source` 的 `source-orcid.path` 等於他的 iD） | `orcid-self` | 歸戶，標「未核對」 |
+| 2 | **個人網站**、CV、publication list | `cv` | 歸戶，標「未核對」 |
+| 3 | 線索種類表裡其餘能指名的種類：系所著作表、Crossref、OpenAlex | 照那張表 | 預設不採用；要用須 `--allow-tier3`，而且那一篇要符合表上寫的指名條件 |
+
+清單以外的來源（例如 Scopus）與廠商灌進 ORCID 的條目，只能用來找到作品。找到之後要另有清單裡的線索指名他，才歸戶。
 
 寫入前仍有一次**批次確認**，**不逐筆問**：Tier 1／2 是本人給的清單，逐筆的疑問留給之後的全文核對，不在這裡問使用者。
 
@@ -60,6 +62,9 @@ akashic person <person-key>                  # 這個人現在庫內有幾篇（
 mcp__plugin_che-zotero-mcp_zotero__orcid_get_publications(orcid_id: "0000-0003-...")
 ```
 
+逐筆核對那一筆是不是本人登錄的：比 `source-orcid.path` 與他的 iD，不比顯示名稱。這個工具不回報 `source` 時，
+改讀 ORCID 公開 API 的 `/works`（取法見 [`akashic-verify-person`](../../../plugin/skills/akashic-verify-person/SKILL.md)）。第三方登錄的條目照上面第 3 層下面那一段處理。
+
 拿到的每筆盡量帶 DOI。缺 DOI 的用 `resolve_references` 反查（CrossRef + OpenAlex +
 PubMed）；**反查只用來補 DOI／metadata，不用來擴充清單**。ORCID 的清單也不完整（系統性缺近期），所以之後還有 Tier 2。
 
@@ -82,20 +87,20 @@ PubMed）；**反查只用來補 DOI／metadata，不用來擴充清單**。ORCI
 akashic import-wos /path/to/cv.tsv --dry-run    # 先看會做什麼
 akashic import-wos /path/to/cv.tsv              # 作者一律先進 .literal
 akashic resolve-people --person <person-key>    # 列出候選，不寫
-akashic resolve-people --person <person-key> --apply
+akashic resolve-people --person <person-key> --citekey <citekey> --citekey <citekey> --tier exact --apply
 ```
 
-**`--person` 就是收窄的落點**：它只套用指向這個人的候選。Tier 1/2 的清單指名了這個人，
-剩下的是**定位是哪一個作者槽**——那是 alias 完全命中，不是猜。
+**`--citekey` 把寫入限在這一批有線索的作品，一篇一個。** 只用 `--person` 會把同名、沒有線索的舊作品一起帶進來（2026-12-28 實測）。
+先不加 `--apply` 跑一次，列出的作者槽要剛好是這一批線索指名的那些；`exact` 以外的提名層逐筆看過再送。
 
-這時的歸屬是「未核對」。替每一篇加上線索標籤（`orcid-self` 或 `cv`），例如：
+這時的歸屬是「未核對」。替每一篇加上找到它的線索標籤，例如：
 
 ```bash
 akashic tag <citekey> --add clue:orcid-self:<person-key>
 ```
 
-拿得到全文的，接著以 `akashic-fetch-fulltext` 取得、看首頁的署名與單位，成立就以 `--judge` 寫「全文核對：…」；
-拿不到的留在「未核對」，列進收尾報告。
+拿得到全文的，接著以 `akashic-fetch-fulltext` 取得，看首頁或文末印的署名、單位與通訊資料。結果怎麼寫（證實、推翻、判不出來）
+照規則的〈每一種情況怎麼寫〉。拿不到的留在「未核對」，列進收尾報告。
 
 某篇的作者槽一個都沒命中 → **報出來，不要猜**。那通常表示這個人的 `names[]` 少了
 這篇用的書寫形式；補進 person 的 `names` 再跑一次，比在這裡放寬比對安全。

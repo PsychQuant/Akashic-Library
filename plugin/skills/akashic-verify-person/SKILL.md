@@ -1,6 +1,6 @@
 ---
 name: akashic-verify-person
-description: 歸戶查證——判定「這個 literal 作者是不是這個人」並把判定落成 Akashic 的 verdict。給一個未歸戶的作者字串（或 resolve-people 列出的候選／歧義），依標準證據鏈查 Europe PMC 著作軌跡、ORCID employment、OpenAlex 隸屬史、出版商頁逐作者機構綁定，組出 affiliation timeline 與判定建議，經使用者確認後以 akashic_resolve_people 的 apply/reject 寫入 resolution-confirmed／resolution-rejected。當使用者說「查一下這個作者是不是他」「這個名字歸不歸得了戶」「幫我查證這批候選」「這個人是不是所上的人」，或 resolve-people 出現需要人判斷的歧義時使用。與 akashic-bootstrap 的分工：bootstrap 補資料進 store，本 skill 判定身分並記 verdict——查證結論要落地時兩者常接續使用。
+description: 歸戶查證——判定「這個 literal 作者是不是這個人」並把判定落成 Akashic 的 verdict。給一個未歸戶的作者字串（或 resolve-people 列出的候選／歧義），依標準證據鏈查 Europe PMC 著作軌跡、ORCID employment、OpenAlex 隸屬史、出版商頁逐作者機構綁定，組出 affiliation timeline 與判定建議，經使用者確認後以 akashic_resolve_people 寫入 resolution-confirmed／resolution-rejected（用哪一條腿照規則的〈每一種情況怎麼寫〉）。當使用者說「查一下這個作者是不是他」「這個名字歸不歸得了戶」「幫我查證這批候選」「這個人是不是所上的人」，或 resolve-people 出現需要人判斷的歧義時使用。與 akashic-bootstrap 的分工：bootstrap 補資料進 store，本 skill 判定身分並記 verdict——查證結論要落地時兩者常接續使用。
 ---
 
 # 歸戶查證：從 literal 到 verdict
@@ -11,8 +11,8 @@ description: 歸戶查證——判定「這個 literal 作者是不是這個人�
 
 所以三個出口的**優先序**是：
 
-1. **證據具決定性 → 直接 judge／reject**，並在報告裡寫出是哪一條證據、以及它為什麼具決定性。決定性證據只有作品自己的全文（見〈什麼算決定性〉）。
-   **拿不到全文、但有線索指名這個人 → 先 apply，標成「未核對」**，見規則的〈作者歸屬的兩種狀態〉。不因為還沒看到全文就留白，也不把它寫成已核對。
+1. **證據具決定性 → 直接 judge／refute**，並在報告裡寫出是哪一條證據、以及它為什麼具決定性。決定性證據只有作品自己的全文（見〈什麼算決定性〉）。
+   **拿不到全文、但有線索指名這個人 → 先標成「未核對」**，寫法見規則的〈作者歸屬的兩種狀態〉。不因為還沒看到全文就留白，也不把它寫成已核對。
 2. **證據不足 → 換一條線繼續查**（下面的來源表不是「跑完四格就交差」的清單，是排到用完為止的順序）。
 3. **真的查不出來 → 才交人**，且必須說出**已經排除了什麼**、**卡在哪一步**；literal 留著，查過的寫在報告（Step 3 第三個出口）。「我查了幾個來源都沒有」不算已排除。
 
@@ -82,7 +82,7 @@ OpenAlex 把某個 ORCID 掛在該作者位上。
 ### 兩則來源可靠性事實（2026-08-20 實測，會改變你怎麼讀證據）
 
 **ORCID 的著作清單通常是機器灌的，不是自報。** 逐筆檢查
-`work-summary[].source.source-name.value`：
+`work-summary[].source`：`source-orcid.path` 等於他的 iD 才是本人登錄；`source-name.value` 只是顯示名稱，同名的人也一樣。
 
 ```
 陳君厚 0000-0003-0899-7477 → Scopus 64、Crossref 10、本人 0
@@ -90,7 +90,7 @@ OpenAlex 把某個 ORCID 掛在該作者位上。
 ```
 
 Scopus／Crossref 那些條目是**按名字做的消歧結果**——拿它去驗另一個按名字做的消歧，
-**兩邊會一起錯**，而看起來像互相印證。只有 `source` 是本人姓名的條目算自報。
+**兩邊會一起錯**，而看起來像互相印證。只有 `source-orcid.path` 等於本人 iD 的條目算自報。上面的計數是 2026-08-20 依顯示名稱數的。`source` 是 Scopus 或 Crossref、而 `assertion-origin-orcid` 是本人的，是本人用匯入工具帶進來的，仍照第三方登錄處理（2026-12-28 看 ORCID 的測試紀錄 0000-0002-1825-0097）。
 
 **OpenAlex 的作者實體會把 CJK 縮寫名過度合併。** 實測：17 筆「C-H Chen」全部被掛上
 陳君厚的 ORCID；改看**該作者位的機構**後，只有 **2 筆**真的在中研院，其餘 15 筆分屬慈濟、
@@ -103,7 +103,7 @@ Scopus／Crossref 那些條目是**按名字做的消歧結果**——拿它去�
 
 ```
 https://api.openalex.org/works/doi:<DOI>?mailto=<你的信箱>
-→ authorships[<該作者位的索引>].institutions / .raw_affiliation_strings
+→ authorships[<該作者位的索引>].raw_affiliation_strings
 ```
 
 ⚠ 用索引取之前先驗**位置沒錯位**：該位置的作者名，其「姓＋首字母」必須與 literal 相同。
@@ -136,14 +136,18 @@ https://api.openalex.org/works/doi:<DOI>?mailto=<你的信箱>
 
 給出報告，然後**問使用者**。動手寫入前先確認 store 有退路（`git status` 乾淨或先 commit）——批次寫入沒有內建復原（理由見 bootstrap 的對等段落，不複製）。確認後：
 
+用哪一條腿，照規則的〈[每一種情況怎麼寫](../../rules/source-of-truth-over-consent.md)〉。各條腿的呼叫：
+
 ```
-akashic_resolve_people apply:["<citekey>:<index>:<personKey>", …]   # 有線索指名、還沒看過全文——歸戶，狀態是「未核對」（confirmed 的 nominated 層級）
-akashic_resolve_people judge:["<citekey>:<index>:<personKey>=全文核對：第 1 頁印 <署名>、<單位>；sha256:<digest>", …]   # 看過全文——已核對（judged 層級，與 apply 那一筆並存）
-akashic_resolve_people reject:["<citekey>:<index>:<personKey>", …]  # 查過了不是他——寫 rejected，entry 不動
+akashic_resolve_people apply:["<citekey>:<index>:<personKey>", …]      # 有線索指名、全文還沒看
+akashic_resolve_people judge:["<citekey>:<index>:<personKey>=全文核對：第 1 頁印 <署名>、<單位>；sha256:<digest>", …]   # 全文證實
+akashic_resolve_people refute:["<citekey>:<index>:<personKey>=全文核對：<為什麼不是他>", …]                          # 全文推翻，作者位還是姓名文字
+akashic_resolve_people undecided:["<citekey>:<index>:<personKey>=<查了什麼、為何判不出來>", …]                       # 看過仍判不出來
+akashic_resolve_people reject:["<citekey>:<index>:<personKey>", …]     # 只否決一個提名，不附理由（例如年代明顯不合）
 ```
 
 - id 用**列表給的三段形**（#303 起釘 person——提名改指時顯式拒絕；不要手拼）
-- **apply 之後要留下線索來源**：`akashic_tag` 替作品加 `clue:<種類>:<personKey>`；ORCID 回應、著作表網頁這類線索內容以 `store-source` 存檔。`judge` 單獨呼叫，不與其他腿組合
+- 有線索的都要加標籤 `clue:<種類>:<personKey>`（`akashic_tag`），歧義列也加。`judge`、`refute`、`undecided` 各自單獨呼叫，不與其他腿組合
 - apply 與 reject **可同一次呼叫**（#272 起兩段式：reject 腿先完整提交、apply 腿在新快照重解析、按腿回報）；CLI 面維持分兩次
 - reject 之後該配對不再被提名；**同 literal 在別的 entry 是另一次觀察**，照提、照查
 - **第三個出口——查不出來**：證據不足以判定時不 apply、不 reject，literal 留著，**記一筆未決**：`akashic_resolve_people` 的 `undecided`（CLI `--undecided`）收 `citekey:authorIndex:personKey=查了什麼、為何判不出來`（store format ≥ 19；可附 `--rests-on`／`rests_on`：承重頁面先 `store-source` 存檔取 digest，一次呼叫的每一筆共用同一組 digest，證據不同就分次送），報告同時寫查過的來源（URL＋取得日期）再停手（#619）；送 apply 的 id 清單不要含判不出來的配對（#624）。只有查到兩筆以上 person 記錄本身可能是同一個人時，才用 `akashic_record_divergence` 記下，且先在回報裡建議，使用者確認後才記——divergence 記了沒有面刪得掉（#586）（candidates＝那幾筆 person 的 key；judgement 與 rests_on 成對，rests_on 只收 `sha256:` digest（#507），沒有 digest 就兩者都不帶）
@@ -154,16 +158,13 @@ akashic_resolve_people reject:["<citekey>:<index>:<personKey>", …]  # 查過�
 
 ## 邊界
 
-- **歧義列（同 literal 對到 2+ person）不可 apply**。出口（#303 R2/R3 定案）：**補區辨欄位不會改變提名**（resolver 只比 names——ORCID／隸屬是給你判斷用的）。查證確定歸屬後：(a) 是清單中某人 → 把該寫法補成其 **variant alias 並帶 provenance reference** → 該列升 exact 候選 → 顯式 apply；(b) 是**第三個人** → `add-person` 以該寫法為 name 建檔 → exact 單命中優先於寬鬆碰撞 → 顯式 apply。⚠ alias 補寫用 `update_person` 時 `names` 是**整組替換**——先讀出現有 names、附加後整組回寫，直接送單一 alias 會刪光其他名字。
-  **⚠ 補 alias 是全庫動作，作用面比你查證過的那一批大**：它會把**所有**正規化後相同的寫法
-  一起升成 exact。改完必須重跑 `resolve_people` 並**逐筆解釋歧義集合的每一個增減**——
-  實測（2026-08-20）補兩個 alias 後歧義少了 28 筆而非預期的 27，多出來的那筆是第三種拼法
+- **歧義列（同 literal 對到 2+ person）不可 apply，但可以 judge**：看過全文、確定是清單中的哪一位，就逐篇 `judge`。是**第三個人**時先 `add-person` 建檔，再 `judge`。同一個寫法由好幾個真人共用時也一樣，一篇一篇判。
+  **補區辨欄位不會改變提名**（resolver 只比 names——ORCID／隸屬是給你判斷用的）。
+- **不要用補 alias 來歸戶**。alias 是全庫的：它會把**所有**正規化後相同的寫法一起升成 exact，作用面比你查證過的那一批大。
+  這個寫法確實是他慣用的，才另外補進 `names`（帶 provenance）；`update_person` 的 `names` 是**整組替換**，先讀出現有的再附加。補完重跑 `resolve_people`，
+  **逐筆解釋歧義集合的每一個增減**——實測（2026-08-20）補兩個 alias 後歧義少了 28 筆而非預期的 27，多出來的那筆是第三種拼法
   （無句點的「Y-H Chen」）落在**另一個人**身上，靠 DOI→機構查出來後 `reject` 掉。
-  「數字往好的方向動」不等於「動對了」
-- **一個 literal 由多個真人共用時，上面的 (a)／(b) 都不適用**——alias 是全庫的，會把其他人
-  的列一起誤升。實測「C-H Chen」15 列分屬至少 6 個不同機構的人。目前**沒有 per-work 的歸戶
-  路徑**（追蹤：Akashic-Library#386）；在它出現之前，這類配對查證完成後**只記錄結論、不寫入**
-- **配對不在 candidates 列時沒有 apply 把手**——同上：先讓配對能以 exact 成為候選（補 alias 或建檔），重跑 resolve 再 apply
+- **配對不在 candidates 列時**：`judge` 與 `refute` 不要求它在列，人已建檔就能逐篇判。只有線索、沒看過全文的，留姓名文字並加線索標籤
 - **查不出來是合法結果**。「證據不足以判定」就說證據不足，記一筆未決、literal 留著（Step 3 的第三個出口；未決的配對不再算進 pending，#619）——pending 可見是設計，不是待消滅的數字
 - **承重頁面要存檔**：判定所依據的網頁內容存進 `sources/`（content-addressed）、經 bootstrap 寫入 person 的 `references`——寫法依 [writing-to-the-store.md](../akashic-bootstrap/references/writing-to-the-store.md)。非承重的佐證列 URL 即可。（verdict **刻意**不攜 rests-on——設計裁決見 Akashic-Library#280：已判定的證據住 person `references`。判不出來的配對，證據跟著未決記錄的 rests-on 走——#619）
 

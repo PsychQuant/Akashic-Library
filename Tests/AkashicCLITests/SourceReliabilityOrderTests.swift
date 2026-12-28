@@ -24,25 +24,25 @@ final class SourceReliabilityOrderTests: XCTestCase {
 
     // spectra-scenario: source-reliability-order / A skill picks a source / The table has four questions with their bases
     func testTheTableHasFourQuestionsWithTheirBases() throws {
-        let rows = try section().split(separator: "\n").map(String.init).filter { $0.hasPrefix("| (") }
-        let bases = [("(a)", "原典"), ("(b)", "作者歸屬的兩種狀態"), ("(c)", "期刊自己的網站"), ("(d)", "原文")]
-        XCTAssertEqual(rows.count, bases.count, "要剛好四類問題")
-        for (row, (label, basis)) in zip(rows, bases) {
-            XCTAssertTrue(row.hasPrefix("| \(label)"), "順序不對：\(row)")
-            assertContains(row, [basis], label)
+        let text = try section()
+        let bases = [("(a)", ["原典", "DOI 除外", "原稿"]), ("(b)", ["作者歸屬的兩種狀態"]), ("(c)", ["期刊自己的網站"]), ("(d)", ["原文"])]
+        XCTAssertEqual(SkillText.firstColumn(text).map { String($0.prefix(3)) }, bases.map(\.0), "表格的每一列都要是這四類，次序也要對")
+        for (label, basis) in bases {
+            assertContains(try XCTUnwrap(SkillText.line(in: text, startingWith: "| \(label)")), basis, label)
         }
     }
 
     // spectra-scenario: source-reliability-order / A search on Google Scholar returns nothing / The section states both limits
     func testCrawledAggregatorsOnlyFindCandidates() throws {
-        let line = try XCTUnwrap(SkillText.line(in: try section(), startingWith: "- **爬蟲聚合**"), "沒有寫爬蟲聚合的那一點")
+        let line = try XCTUnwrap(SkillText.item(in: try section(), startingWith: "- **爬蟲聚合**"), "沒有寫爬蟲聚合的那一點")
         assertContains(line, ["Google Scholar", "Semantic Scholar", "只用來找候選", "查無"], "爬蟲聚合")
     }
 
     // spectra-scenario: source-reliability-order / A novelty check is reported / The section lists the four parts of the coverage
     func testANoResultStatementCarriesItsCoverage() throws {
-        let line = try XCTUnwrap(SkillText.line(in: try section(), containing: "覆蓋範圍"), "沒有寫覆蓋範圍")
-        assertContains(line, ["查了哪些資料庫", "日期", "檢索式", "沒查"], "覆蓋範圍")
+        let item = try XCTUnwrap(SkillText.item(in: try section(), startingWith: "- **說「沒有人做過」"), "沒有寫覆蓋範圍")
+        assertContains(item, ["覆蓋範圍", "查了哪些資料庫", "日期", "檢索式", "沒查", "缺任何一項，就不寫查無的結論"], "覆蓋範圍")
+        XCTAssertFalse(item.contains("只能說"), "還留著可以不附覆蓋範圍的說法：\(item)")
     }
 
     // spectra-scenario: source-reliability-order / A novelty check is reported / The section says that the number of sources is not the amount of evidence

@@ -60,11 +60,14 @@ candidates 依 tier 信心降冪。讀法：
 - CLI 批次套用**必帶 `--tier`**（裸 `--apply` 面對寬鬆 tier 會拒絕）：`akashic resolve-people --apply --tier exact` 是安全的第一刀——前提是範圍內沒有查過未決的配對（工具看不到它，#619；見下方第三出口）。淘汰而得的唯一候選它會自動排除、另列；範圍內只剩這種候選時零寫入、以非零結束（#624）
 - reason 帶「已被否決」字樣的候選是**淘汰而得的唯一命中**——不是天然唯一，查證標準從嚴。CLI 的篩選式 `--apply` 不套用它（另列、指路 `--judge`）；MCP 列表以 `eliminatedPairings > 0` 標出它；以三段 id 點名的 apply 照寫，兩段 id 會被拒（#624）
 
-**apply 寫下的是「未核對」（#925）**：tier 說的是姓名對得多準，不是有沒有看過作品。要有線索指名這個人才 apply，並替作品加 `clue:` 標籤；看過全文之後再 `--judge`，才算已核對。線索的種類與兩種狀態的寫法見 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。所以 literal 歸零之後還有一步：把未核對的核對完。
+**apply 寫下的是「未核對」（#925）**：tier 說的是姓名對得多準，不是有沒有看過作品。要有線索指名這個人才 apply，並替作品加 `clue:` 標籤；看過全文之後再 `--judge`，才算已核對。線索的種類與兩種狀態的寫法見 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。本 campaign 做到 literal 歸零為止；未核對的由另外的流程查核（#957）。
 
 ambiguities 帶 tier：`initials`／`reorder` 碰撞＝縮寫／重排共鍵，**通常是不同的人**；`exact` 同名才是「各自歸屬 vs 該合併」的兩難判斷（person-verify 的兩種相反處置）。
 
-**歧義的出口（R2 定案）**：resolver 只比 `names`——補 ORCID／隸屬**不會**改變提名（區辨欄位是給你判斷用的，不是給機器的）。查證確定歸屬後，把該寫法補成正確 person 的 **variant alias 並帶 provenance reference**（查證依據落 person 記錄——bootstrap 既有紀律，這就是判斷的痕跡），重跑 resolve 讓該列升 exact 候選，再顯式 apply。這條升格是**設計的出口**不是漏洞：alias＋provenance 合起來才是驗證記錄——provenance 經 `akashic_update_person` 的 `references`（append-only，#308）寫入——retrieval 型 {field,url,retrieved,status,content}（`status` 必填、不預設 200；`url` 只收 http／https 且不含帳密；`retrieved` 是 ISO 8601；不認得的鍵拒收——與 `update_venue` 的 `references` 同一個解析，#674）；verdict 欄位對拒收（只能經 resolve 流程）。⚠ `update_person` 的 `names` 是**整組替換**——先讀出現有 names、附加後整組回寫，只送新 alias 會刪光其他名字。**第三人情形**（都不是清單中的人）：`add-person` 以該寫法為 name 建檔——exact 單命中優先於寬鬆碰撞，該列直接升 exact 候選。
+**歧義的出口**：看過全文、確定是哪一位，就逐篇 `--judge`；是第三個人就先 `add-person` 再 `--judge`。只有線索、還沒看全文的，留姓名文字並加線索標籤。每一種情況用哪個指令，照規則的〈每一種情況怎麼寫〉。
+resolver 只比 `names`——補 ORCID／隸屬**不會**改變提名（區辨欄位是給你判斷用的，不是給機器的）。
+
+**補 variant alias 是另一件事**：這個寫法確實是他慣用的，才補進 person 的 `names`，不拿它當歸戶的手段，因為它是全庫的，會把其他人的同名列一起升成 exact。查證依據以 `akashic_update_person` 的 `references`（append-only，#308）寫入——retrieval 型 {field,url,retrieved,status,content}（`status` 必填、不預設 200；`url` 只收 http／https 且不含帳密；`retrieved` 是 ISO 8601；不認得的鍵拒收——與 `update_venue` 的 `references` 同一個解析，#674）；verdict 欄位對拒收（只能經 resolve 流程）。⚠ `update_person` 的 `names` 是**整組替換**——先讀出現有 names、附加後整組回寫，只送新 alias 會刪光其他名字。
 
 ### 2. 分批（TaskCreate 編排）
 
@@ -158,13 +161,13 @@ ambiguities 帶 tier：`initials`／`reorder` 碰撞＝縮寫／重排共鍵，*
 
 每筆的三個出口（同 person-verify）：
 
-1. **是同一人** → apply（同動作寫 confirmed verdict，rule 依 tier 分開記——`author-name-initials` 的校準史不會混進 exact）
-2. **不是** → reject（寫 rejected verdict；同 literal 他 entry 照提）
+1. **是同一人** → 看過全文就 `--judge`；只有線索就 `apply` 並加線索標籤（同動作寫 confirmed verdict，rule 依 tier 分開記——`author-name-initials` 的校準史不會混進 exact）。沒有線索也沒看過全文，不寫
+2. **不是** → 看過全文就 `--refute` 並寫理由；只是這個提名明顯不合（年代、領域）就 `reject`（寫 rejected verdict；同 literal 他 entry 照提）
 3. **查不出來** → 不 apply、不 reject，literal 留著，對查過的每個人選記一筆未決（`--undecided`／`undecided`，#619）（store format ≥ 19；可附 `--rests-on`／`rests_on`：承重頁面先 `store-source` 存檔取 digest，一次呼叫的每一筆共用同一組 digest，證據不同就分次送）——之後 CLI 的篩選式 `--apply` 自動排除它，四態計數也不再把它算成未處理；確認過的逐筆顯式送（#624）；只有查到兩筆以上 person 記錄本身可能是同一人時才 `akashic_record_divergence`，且先在回報裡建議，使用者確認後才記——divergence 記了沒有面刪得掉（#586）
 
 **候選不在列時，先分辨三種原因再行動**（順序固定，跳過任一步都可能鑄造重複身分）：
 
-1. **在 ambiguities 裡嗎？**（同 literal 對到 2+ person）→ 走歧義出口（查證後補 variant alias 帶 provenance、升 exact 再 apply——見上），**不建檔**
+1. **在 ambiguities 裡嗎？**（同 literal 對到 2+ person）→ 走歧義出口（見上），**不建檔**
 2. **被截斷了嗎？**（MCP `truncated`／`candidateTotal` 大於列出數）→ 用 CLI 全列表或 `--citekey` 收窄重看，**不建檔**
 3. **真的無任何命中**（CLI 全列表與 ambiguities 都沒有）→ 先 `akashic_people query:` 按名字搜一次確認店裡沒有近似記錄，才走 `bootstrap-people`／`add-person` 建檔，重跑 resolve 讓配對成為候選
 

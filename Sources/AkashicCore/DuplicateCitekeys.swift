@@ -18,7 +18,7 @@ import Foundation
 /// - **不參與相等**：相等問的是記錄內容。兩筆內容相同的記錄是同一筆，不論 load 當時看到它的檔案處境如何——
 ///   否則 `a == b` 型的比較（WoS 的「unchanged」判定、`changedSlots`、org apply 的「有沒有改到」）會把一筆
 ///   只是被觀察到有問題的記錄當成「內容變了」。
-public struct FileSituation: Equatable {
+public struct FileSituation: Equatable, Sendable {
     /// 寫入這筆記錄時 #631 的寫入前置一定會拒絕的原因（**已消毒**——load 以 `displaySafeError` 建構）；`nil`＝沒有。
     public var unwritableReason: String?
 

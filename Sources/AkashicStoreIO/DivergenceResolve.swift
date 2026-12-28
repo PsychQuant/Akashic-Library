@@ -240,7 +240,7 @@ public enum DivergenceResolveError: Error, LocalizedError, SanitizedErrorDescrip
 
 /// 消歧的結果。**失敗不是擲錯而是回報**——參照重寫途中單筆失敗時，其餘照樣寫，
 /// 失敗清單留在這裡由呼叫端決定退出碼（design「失敗模式」最後一列）。
-public struct ResolveReport: Equatable {
+public struct ResolveReport: Equatable, Sendable {
     /// 參照被改寫的記錄鍵（work 用 citekey，divergence 用 id）。
     public var rewritten: [String]
     /// 被併掉而刪除的實體鍵。

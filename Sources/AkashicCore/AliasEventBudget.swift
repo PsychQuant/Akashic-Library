@@ -331,7 +331,7 @@ public enum AliasBudgetError: Error, LocalizedError, Equatable {
     }
 }
 
-public enum AliasBudgetErrorKind: Equatable {
+public enum AliasBudgetErrorKind: Equatable, Sendable {
     case expansion(Int, Int)
     case bytes(Int, Int)
     case depth(Int, Int)

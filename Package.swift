@@ -69,7 +69,7 @@ let package = Package(
             "AkashicMCPKit", "AkashicStoreIO",
             "AkashicS2",       // #664：`akashic_s2` 直接呼叫 AkashicS2，不經 AkashicService
             .product(name: "CheMCPKit", package: "che-mcp-kit-swift"),
-        ], swiftSettings: [.swiftLanguageMode(.v6)]),
+        ]),
         .target(name: "TractatusDocs", dependencies: [
             "AkashicCore",
             .product(name: "Yams", package: "Yams"),
@@ -118,6 +118,5 @@ let package = Package(
             "TractatusDocs", "tractatus-doc", "AkashicTestGuard",
         ], resources: [.copy("Fixtures")]),
     ],
-    // 只有 akashic-mcp 用 Swift 6 語言模式；其餘 target 照舊是 Swift 5。
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v6]
 )

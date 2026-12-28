@@ -44,6 +44,8 @@ final class LooseNameKeyTests: XCTestCase {
         // 一個字元不等於一個字母：`J-2 Stone` 的鍵是 `j-2 s`
         XCTAssertEqual(LooseNameKey.initialsKeys("J-2 Stone"), ["stone j", "j-2 s"])
         XCTAssertFalse(LooseNameKey.isInitialAsFamilyKey("j-2 s"))
+        // 分隔在 scalar 上認（同 `cleanTokens`，#574）：U+0D4E 會與後面的空白併成同一個 Character
+        XCTAssertFalse(LooseNameKey.isInitialAsFamilyKey("j smith\u{0D4E} s"))
         // 不是 initials 鍵的形狀（沒有姓那一段）：不屬於這一類
         for key in ["", "j", " "] { XCTAssertFalse(LooseNameKey.isInitialAsFamilyKey(key), "「\(key)」") }
     }

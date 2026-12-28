@@ -227,6 +227,19 @@ final class ResolveVerdictCLITests: XCTestCase {
         XCTAssertTrue(r.output.contains("另有 1 筆只靠首字母當姓命中的候選"), r.output)
     }
 
+    // 閘看的是排除後的套用集：剩下的全是 exact 就放行，不因被排除的寬鬆列而要求具名 tier
+    func testBareApplyPassesWhenOnlyTheInitialAsFamilyRowIsLoose() throws {
+        try seedInitialAsFamily(withChen: false)
+        try store.writePerson(Person(key: "olsson-ulf", names: ["Ulf Olsson"]))
+        try store.writeEntry(Entry(id: UUID(), citekey: "o2021", type: .periodicalArticle,
+                                   title: "O", authors: [.literal("Ulf Olsson")], date: "2021"))
+        let r = try runCLI(["resolve-people", "--apply"])
+        XCTAssertEqual(r.status, 0, r.output)
+        XCTAssertEqual(try authors("o2021"), [.key("olsson-ulf")])
+        XCTAssertEqual(try authors("s2023"), [.literal("J. Stone")])
+        XCTAssertTrue(r.output.contains("只靠首字母當姓命中的候選 1 筆不套用"), r.output)
+    }
+
     // spectra-scenario: person-resolution / Bulk apply at the initials tier leaves the marked candidate unapplied / Nothing left to apply
     func testBulkApplyWithOnlyAnInitialAsFamilyRowWritesNothing() throws {
         try seedInitialAsFamily(withChen: false)

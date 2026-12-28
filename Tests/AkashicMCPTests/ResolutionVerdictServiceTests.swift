@@ -179,6 +179,7 @@ final class ResolutionVerdictServiceTests: XCTestCase {
         }
         // 同一腿裡先放一個合法的 id：整腿拒絕，合法的那一筆也不寫
         XCTAssertThrowsError(try service.resolvePeople(apply: ["h2024:0:chen-yi-hau", "s2023:0"], confirmTiers: ["initials"]))
+        XCTAssertThrowsError(try service.resolvePeople(apply: nil, reject: ["h2024:0:chen-yi-hau", "s2023:0"]))
         XCTAssertEqual(try LibraryStore(root: root).load().entries.first { $0.citekey == "h2024" }!.authors, [.literal("Chen, Y.-H.")])
         XCTAssertEqual(try authors(), [.literal("J. Stone")])
         XCTAssertTrue(try LibraryStore(root: root).load().people.allSatisfy { $0.references.isEmpty }, "拒絕時不寫 verdict")

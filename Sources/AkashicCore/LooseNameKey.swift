@@ -57,8 +57,10 @@ public enum LooseNameKey {
     /// 分不出來的兩種，都偏向不改變提名：真的只有一個字母的姓（`O, Jin`）會回 true；沒有分隔的首字母（`HH Liu` 的
     /// `hh l`）會回 false，因為 `hh` 在這裡與 `lu`、`wu` 沒有差別（#953）。
     public static func isInitialAsFamilyKey(_ key: String) -> Bool {
-        guard let gap = key.lastIndex(of: " ") else { return false }
-        let segments = key[..<gap].split(whereSeparator: { $0 == " " || $0 == "-" })
+        // 分隔在 scalar 上認，理由同 `cleanTokens`：在 Character 上找，空白可能已與前面的字元併成一個 grapheme
+        let scalars = key.unicodeScalars
+        guard let gap = scalars.lastIndex(of: " ") else { return false }
+        let segments = scalars[..<gap].split(whereSeparator: { $0 == " " || $0 == "-" }).map { String($0) }
         return !segments.isEmpty && segments.allSatisfy { $0.count == 1 && $0.first!.isLetter }
     }
 

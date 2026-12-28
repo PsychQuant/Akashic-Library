@@ -36,7 +36,7 @@
 
 ### 標記是必填欄位，沒有預設值
 
-`ResolutionCandidate` 加 `initialAsFamilyOnly: Bool`，`AmbiguousMatch` 加 `initialAsFamilyOnlyKeys: [String]`（排序，且是 `personKeys` 的子集）。兩者都沒有預設值，理由同 `eliminatedPairings` 與 `tier`：預設 `false` 會往「不是這一類」fail-open，必填讓「忘了帶」變成編譯錯誤。`OrgResolver`、`VenueResolver` 與 `OrgJudgedVerdicts` 的建構處明確帶 `false`／空清單，並寫明理由：這些鍵空間沒有 initials 層。
+`ResolutionCandidate` 加 `initialAsFamilyOnly: Bool`，`AmbiguousMatch` 加 `initialAsFamilyOnlyKeys: [String]`（排序，且是 `personKeys` 的子集）。兩者都沒有預設值，理由同 `eliminatedPairings` 與 `tier`：預設 `false` 會往「不是這一類」fail-open，必填讓「忘了帶」變成編譯錯誤。機構與刊物的 resolver 用自己的型別（`OrgResolutionCandidate`、`VenueResolutionCandidate`），沒有 initials 層，不在本 change 範圍內。
 
 ### reason 與 CLI 標記的字樣
 

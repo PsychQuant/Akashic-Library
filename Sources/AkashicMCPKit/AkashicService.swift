@@ -2013,7 +2013,15 @@ public final class AkashicService {
                         + "「\(displaySafeInvisible(c.personKey, max: 200))」（此位置其他人選已被否決，"
                         + "沒有人點名過它）——請用三段形 citekey:authorIndex:personKey 顯式送（#624）")
                 }
-                return c   // legacy 兩段形——位置仍有唯一提名、且不是淘汰所得時等價於未釘（apply 與 reject 同一條解析路徑）
+                // #760：同一個理由——共用的鍵裡姓的每一段都只有一個字母，多半是首字母，所以多半是另一個人；
+                // 只給位置等於沒有人說過「就是他」。
+                if c.initialAsFamilyOnly {
+                    throw ServiceError.invalid(
+                        "候選 id「\(displaySafeInvisible(id, max: 200))」指到只靠首字母當姓命中的候選"
+                        + "「\(displaySafeInvisible(c.personKey, max: 200))」（共用的鍵裡姓的每一段都只有一個字母，"
+                        + "多半是首字母而不是姓）——查證後請用三段形 citekey:authorIndex:personKey 顯式送（#760）")
+                }
+                return c   // legacy 兩段形——位置仍有唯一提名、且不屬於上面兩類時等價於未釘（apply 與 reject 同一條解析路徑）
             }
             throw ServiceError.notFound("候選 id「\(displaySafeInvisible(id, max: 200))」（先不帶 apply 列出候選）")
         }
@@ -2179,6 +2187,9 @@ public final class AkashicService {
                 let checks = a.personKeys.reduce(0) {
                     $0 + ResolutionLedger.undecidedChecks(in: ambiguityUndecided, holder: a.citekey, literal: a.literal, judgedKey: $1)
                 }
+                // #760：refs 與 personKeys 的前綴逐位對應；key 只用來挑，送出的是 ref
+                let initialRefs = zip(a.personKeys, refs)
+                    .filter { a.initialAsFamilyOnlyKeys.contains($0.0) }.map(\.1)
                 var row: [String: Any] = [
                     "entryID": a.entryID.uuidString,   // display-safe-exempt: UUID 的 uuidString 恆為 [0-9A-F-]
                     "citekey": displaySafe(a.citekey, max: 200),
@@ -2189,6 +2200,8 @@ public final class AkashicService {
                     "personRefs": refs,   // display-safe-exempt: 生成的 ref（`p0`/`p1`…，恆為 [a-z0-9]）
                     // #303：碰撞發生在哪個提名層（initials 碰撞 ≠ exact 同名）
                     "tier": a.tier.rawValue,   // display-safe-exempt: 封閉 enum rawValue
+                    // #760：`personRefs` 裡只靠「首字母當姓」命中的那幾個
+                    "initialAsFamilyOnlyRefs": initialRefs,   // display-safe-exempt: initialRefs 是 `refs` 的子集，同上
                 ]
                 if checks > 0 { row["undecidedChecks"] = checks }
                 return row
@@ -2264,6 +2277,8 @@ public final class AkashicService {
                     // #624：淘汰而得的唯一候選（>0）——原本只寫在 reason 裡，程式讀不到。
                     // CLI 的篩選式批次據此排除；MCP 的 apply 是逐 id 顯式指名，不排除
                     "eliminatedPairings": pair.candidate.eliminatedPairings,
+                    // #760：只靠「首字母當姓」的鍵命中——兩段 id 指不到它、CLI 的篩選式批次不套用它
+                    "initialAsFamilyOnly": pair.candidate.initialAsFamilyOnly,
                     "counts": countsJSON(ResolutionLedger.personRule(for: pair.candidate.tier)),
                 ]
                 // #627 R1：citekey 在 store 裡不只一筆——apply／reject 這個 id 會整批拒絕。

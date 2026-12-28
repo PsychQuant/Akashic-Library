@@ -1880,7 +1880,7 @@ struct ResolvePeople: ParsableCommand {
 
     @OptionGroup var options: LibraryOptions
 
-    @Flag(name: .long, help: "套用候選（顯式人工確認）；可用 --citekey / --person 收窄範圍。淘汰而得的唯一候選（此位置其他人選已被否決）不套用，要逐筆 --judge（#624）")
+    @Flag(name: .long, help: "套用候選（顯式人工確認）；可用 --citekey / --person 收窄範圍。淘汰而得的唯一候選（此位置其他人選已被否決）與只靠首字母當姓命中的候選（J. Stone → J. Smith）不套用，要逐筆 --judge（#624／#760）")
     var apply = false
 
     /// #5：alias 完全命中**仍可能同名不同人**——people 庫還沒記錄第二個人時，
@@ -1901,7 +1901,7 @@ struct ResolvePeople: ParsableCommand {
 
     /// #232 design D6：reject 是顯式人為動作。rowID 同 MCP（citekey:authorIndex）。
     @Option(name: .long, parsing: .upToNextOption,
-            help: "否決這些候選（三段形 citekey:authorIndex:personKey——釘 person，提名改指時顯式拒絕；兩段 legacy 形僅當該位置提名仍唯一、且不是淘汰而得時等價）——寫 resolution-rejected verdict 到該 person，entry 不動；之後該配對不再被提名（同 literal 他 entry 照提）")
+            help: "否決這些候選（三段形 citekey:authorIndex:personKey——釘 person，提名改指時顯式拒絕；兩段 legacy 形僅當該位置提名仍唯一、既不是淘汰而得也不是只靠首字母當姓命中時等價）——寫 resolution-rejected verdict 到該 person，entry 不動；之後該配對不再被提名（同 literal 他 entry 照提）")
     var reject: [String] = []
 
     /// 逐篇判定（change `per-work-judged-authorship`）。
@@ -2276,14 +2276,22 @@ struct ResolvePeople: ParsableCommand {
         func checks(_ c: ResolutionCandidate) -> Int {
             ResolutionLedger.undecidedChecks(in: undecidedChecks, holder: c.citekey, literal: c.literal, judgedKey: c.personKey)
         }
-        let duplicateSkipped = candidates.filter { unlocatable($0) }
-        let applySet = candidates.filter {
-            $0.eliminatedPairings == 0 && !unlocatable($0) && checks($0) == 0
+        // #760：只靠「首字母當姓」命中的候選（J. Stone → J. Smith）同樣不進批次——共用的鍵裡姓的每一段都只有一個字母，多半是首字母。
+        //
+        // 四類合成**一個**判斷、第一個成立的就是它：一列只進一個排除清單，各類筆數相加才會等於被排除的列數。
+        // 下面的套用集、各排除清單、列表標記都從這裡取，不各自再寫一次條件。
+        enum BulkExclusion { case unlocatable, eliminated, initialAsFamily, undecided }
+        func exclusion(_ c: ResolutionCandidate) -> BulkExclusion? {
+            if unlocatable(c) { return .unlocatable }
+            if c.eliminatedPairings > 0 { return .eliminated }
+            if c.initialAsFamilyOnly { return .initialAsFamily }
+            return checks(c) > 0 ? .undecided : nil
         }
-        let eliminatedSkipped = candidates.filter { $0.eliminatedPairings > 0 && !unlocatable($0) }
-        let undecidedSkipped = candidates.filter {
-            $0.eliminatedPairings == 0 && !unlocatable($0) && checks($0) > 0
-        }
+        let applySet = candidates.filter { exclusion($0) == nil }
+        let duplicateSkipped = candidates.filter { exclusion($0) == .unlocatable }
+        let eliminatedSkipped = candidates.filter { exclusion($0) == .eliminated }
+        let initialSkipped = candidates.filter { exclusion($0) == .initialAsFamily }
+        let undecidedSkipped = candidates.filter { exclusion($0) == .undecided }
         // R1-fix B1＋R2-fix R3-3（使用者裁決：不豁免）：套用集含寬鬆 tier 時，
         // **不論怎麼收窄**都要 `--tier` 具名——`--person` 恰是同名碰撞問題最糟的
         // 收窄軸（它選中的正是同鍵列；R2 live probe：--person 一發寫 5 筆 initials
@@ -2299,6 +2307,8 @@ struct ResolvePeople: ParsableCommand {
                 + "收窄（--citekey／--person）不豁免此要求。"
                 + (eliminatedSkipped.isEmpty ? "" :
                     "另有 \(eliminatedSkipped.count) 筆淘汰而得的唯一候選不論 --tier 都不套用，要逐筆 --judge（#624）。")
+                + (initialSkipped.isEmpty ? "" :
+                    "另有 \(initialSkipped.count) 筆只靠首字母當姓命中的候選不論 --tier 都不套用，要逐筆 --judge（#760）。")
                 + (duplicateSkipped.isEmpty ? "" :
                     "另有 \(duplicateSkipped.count) 筆候選所在的 work 或 person 無法唯一定位（work：\(UnlocatableReason.work)；person：\(UnlocatableReason.person)），不論 --tier 都不套用——先修好（#627／#641）。")
                 + (undecidedSkipped.isEmpty ? "" :
@@ -2391,7 +2401,8 @@ struct ResolvePeople: ParsableCommand {
                     }
                     let names = namesLabel(p?.names.all ?? [])   // display-safe-exempt: namesLabel 內部已消毒（displaySafe 不冪等，不得再包）
                     let extra = bits.isEmpty ? "  ⚠ 無任何區辨欄位" : "  " + bits.joined(separator: "  ")
-                    row.append("      \(n + 1). \(displaySafe(k, max: 200))  [\(names)]\(extra)")
+                    let weak = a.initialAsFamilyOnlyKeys.contains(k) ? "  ⟨首字母當姓⟩" : ""   // #760
+                    row.append("      \(n + 1). \(displaySafe(k, max: 200))  [\(names)]\(extra)\(weak)")
                 }
                 _ = emit(row)
             }
@@ -2434,15 +2445,22 @@ struct ResolvePeople: ParsableCommand {
             if shownTiers.contains(.exact) {
                 print("  〔exact〕兩種可能，處置相反：同名的不同人＝各自歸屬（永不合併）；同一人兩筆＝該合併。")
             }
+            // #760：「補 alias」不適用於被標的人——那會把一篇的判定變成全庫的 exact 提名，標記也跟著消失
+            let hasInitialAsFamily = capped.contains { !$0.initialAsFamilyOnlyKeys.isEmpty }
             if !shownTiers.subtracting([.exact]).isEmpty {
                 // R2-fix R3-2（DA probe：補 ORCID／隸屬對 resolver 無效——鍵空間只有
                 // names）。設計的出口：查證後把正確寫法補成 variant alias（帶
                 // provenance），該列升 exact 候選再顯式 apply。
                 print("  〔寬鬆層〕縮寫／重排共鍵通常是**不同的人**——不歸戶也不合併。"
-                      + "出口：查證後——是清單中某人 → 補 variant alias（帶 provenance；"
+                      + "出口：查證後——是清單中某人"
+                      + (hasInitialAsFamily ? "（被標首字母當姓的除外，見下）" : "") + " → 補 variant alias（帶 provenance；"
                       + "⚠ update-person 的 names 是整組替換，先讀出現有 names 附加後回寫）"
                       + "→ 該列升 exact 再 apply；是第三個人 → add-person 以該寫法為 name 建檔"
                       + "（exact 單命中優先於寬鬆碰撞）再 apply。")
+            }
+            if hasInitialAsFamily {
+                print("  〔首字母當姓〕被標的人多半只是首字母相同。查證這一篇確實是他 → 用 --judge 逐篇判定，不要補 alias"
+                      + "（別篇的同一個寫法會直接升成 exact）；確定不是 → --refute（#760）。")
             }
         }
 
@@ -2532,9 +2550,14 @@ struct ResolvePeople: ParsableCommand {
             // 被篩掉的候選仍列出，但標明不會套用——收窄範圍不等於「其他不存在」
             let mark = (apply && !selected.contains(c.pinnedID)) ? "  (skip) " : "  "
             // #624：列表模式也標出淘汰所得——不必等到 --apply 才知道哪幾列不會被套用
-            let tag = unlocatable(c) ? " ⟨無法唯一定位（\(duplicatedCK.contains(c.citekey) ? UnlocatableReason.work : UnlocatableReason.person)）：--apply 不套用，先修好⟩"
-                : c.eliminatedPairings > 0 ? " ⟨淘汰而得：--apply 不套用，要逐筆 --judge⟩"
-                : checks(c) > 0 ? " ⟨查過未決 \(checks(c)) 次：--apply 不套用，要逐筆 --judge⟩" : ""
+            let tag = switch exclusion(c) {
+            case .unlocatable: " ⟨無法唯一定位（\(duplicatedCK.contains(c.citekey) ? UnlocatableReason.work : UnlocatableReason.person)）：--apply 不套用，先修好⟩"
+            case .eliminated: " ⟨淘汰而得：--apply 不套用，要逐筆 --judge⟩"
+            // 只進一個排除清單，但查過未決的次數照樣看得見——那是這一列的查證紀錄
+            case .initialAsFamily: " ⟨首字母當姓\(checks(c) > 0 ? "、查過未決 \(checks(c)) 次" : "")：--apply 不套用，要逐筆 --judge⟩"
+            case .undecided: " ⟨查過未決 \(checks(c)) 次：--apply 不套用，要逐筆 --judge⟩"
+            case nil: ""
+            }
             print("\(mark)\(displaySafe(c.citekey, max: 200))[\(c.authorIndex)] 「\(displaySafe(c.literal, max: 200))」 → \(displaySafe(c.personKey, max: 200))（\(displaySafe(c.reason, max: 300))）\(tag)")
         }
         printCountsAndSunk()
@@ -2554,6 +2577,13 @@ struct ResolvePeople: ParsableCommand {
                 }
                 print("  → 查證後逐筆送：resolve-people --judge <citekey:authorIndex:personKey>=理由，或 MCP 以三段 id apply（#624）")
             }
+            if !initialSkipped.isEmpty {
+                print("\n⚠ 只靠首字母當姓命中的候選 \(initialSkipped.count) 筆不套用（共用的鍵裡姓的每一段都只有一個字母，多半是首字母而不是姓，也就多半是不同的人）：")
+                for c in initialSkipped {
+                    print("  \(displaySafe(c.citekey, max: 200))[\(c.authorIndex)] 「\(displaySafe(c.literal, max: 200))」 → \(displaySafe(c.personKey, max: 200))")
+                }
+                print("  → 查證後逐筆送：resolve-people --judge <citekey:authorIndex:personKey>=理由；確定不是同一人就 --refute（#760）")
+            }
             if !duplicateSkipped.isEmpty {
                 print("\n⚠ 所在 work 或 person 無法唯一定位的候選 \(duplicateSkipped.count) 筆不套用（work：\(UnlocatableReason.work)；person：\(UnlocatableReason.person)——#627／#641）：")
                 for c in duplicateSkipped {
@@ -2570,8 +2600,8 @@ struct ResolvePeople: ParsableCommand {
             }
             if applySet.isEmpty {
                 throw RuntimeFailure.state(
-                    "套用集沒有可套用的候選（淘汰而得 \(eliminatedSkipped.count) 筆、無法唯一定位 \(duplicateSkipped.count) 筆、查過未決 \(undecidedSkipped.count) 筆），不寫入——"
-                    + "淘汰而得與查過未決的要逐筆 --judge <citekey:authorIndex:personKey>=理由；無法唯一定位的先修好（akashic validate 列出原因）")
+                    "套用集沒有可套用的候選（淘汰而得 \(eliminatedSkipped.count) 筆、首字母當姓 \(initialSkipped.count) 筆、無法唯一定位 \(duplicateSkipped.count) 筆、查過未決 \(undecidedSkipped.count) 筆），不寫入——"
+                    + "淘汰而得、首字母當姓與查過未決的要逐筆 --judge <citekey:authorIndex:personKey>=理由；無法唯一定位的先修好（akashic validate 列出原因）")
             }
             // #232：apply 改走 **AkashicService**（與 MCP 同一條實作路徑）——
             // service 端做 per-item 收容（R7/M21）、先報失敗再 rebuild（R9/M8）、
@@ -2579,7 +2609,7 @@ struct ResolvePeople: ParsableCommand {
             // verdict（design D6）。CLI 只把 JSON 排成人可讀。
             let service = AkashicService(root: store.root, key: store.key,
                                          environment: ProcessInfo.processInfo.environment)
-            let ids = applySet.map(\.pinnedID)   // #624：排除淘汰而得的唯一候選。R3-5：CLI 也釘 person——與 service 列表同一個型別定義   // 複合鍵住在型別上（#236 R4）——不手拼第四份
+            let ids = applySet.map(\.pinnedID)   // #624／#760：四類排除之後的。R3-5：CLI 也釘 person——與 service 列表同一個型別定義   // 複合鍵住在型別上（#236 R4）——不手拼第四份
             // **`--tier` 同時是篩選與承認。** service 端對寬鬆層要求 `confirmTiers`
             // 顯式承認，而 CLI 端的閘（上方 ValidationError）要求的正是 `--tier` 具名
             // ——兩者是同一個「你知道自己在套什麼層」的要求，只是先前沒接上線：CLI

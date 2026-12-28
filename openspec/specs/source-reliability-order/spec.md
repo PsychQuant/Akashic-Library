@@ -8,7 +8,7 @@ Which source to believe for which kind of question about the literature, and wha
 
 ### Requirement: The rule SHALL order sources by the kind of question asked
 
-The section 〈來源可靠度的排序〉 of `plugin/rules/source-of-truth-over-consent.md` SHALL hold a closed list of four kinds of question: the value of a bibliographic field, the works of a person, the articles of a journal, and whether a topic or a work already exists. Each row SHALL name the basis and the order of the other sources. The basis of the first row SHALL be the original (the published version of the work, print or publisher PDF alike), of the third row the journal's own website, and of the fourth row the text of the work itself.
+The section 〈來源可靠度的排序〉 of `plugin/rules/source-of-truth-over-consent.md` SHALL hold a closed list of four kinds of question: the value of a bibliographic field, the works of a person, the articles of a journal, and whether a topic or a work already exists. Each row SHALL name the basis and the order of the other sources. The basis of the first row SHALL be the original (the published version of the work, print or publisher PDF alike; the work's own manuscript when there is no published version). The first row SHALL say that it does not cover the DOI, whose basis is the registration agency. The basis of the third row SHALL be the journal's own website, and of the fourth row the text of the work itself.
 
 #### Scenario: A skill picks a source
 
@@ -19,7 +19,7 @@ The section 〈來源可靠度的排序〉 of `plugin/rules/source-of-truth-over
 
 | Row begins with | The row contains |
 | ----- | ----- |
-| `(a)` | `原典` |
+| `(a)` | `原典`, `DOI 除外`, `原稿` |
 | `(b)` | `作者歸屬的兩種狀態` |
 | `(c)` | `期刊自己的網站` |
 | `(d)` | `原文` |
@@ -43,7 +43,7 @@ Google Scholar and Semantic Scholar SHALL be last in every row that lists them. 
 ---
 ### Requirement: A statement that nothing was found SHALL carry its coverage
 
-The section SHALL require that a conclusion about novelty or existence names the databases searched, the date, the query, and the databases not searched. It SHALL also say that sources that copy one upstream count as one.
+The section SHALL require that a conclusion about novelty or existence names the databases searched, the date, the query, and the databases not searched. A softer wording SHALL NOT replace any of the four parts: when one is missing, the statement is that the search is not finished. It SHALL also say that sources that copy one upstream count as one.
 
 #### Scenario: A novelty check is reported
 
@@ -54,7 +54,7 @@ The section SHALL require that a conclusion about novelty or existence names the
 
 - **GIVEN** the section 〈來源可靠度的排序〉
 - **WHEN** the paragraph on coverage is read
-- **THEN** it SHALL contain `查了哪些資料庫`, `日期`, `檢索式` and `沒查`
+- **THEN** it SHALL contain `查了哪些資料庫`, `日期`, `檢索式`, `沒查` and `缺任何一項，就不寫查無的結論`, and SHALL NOT contain `只能說`
 
 ##### Example: The section says that the number of sources is not the amount of evidence
 

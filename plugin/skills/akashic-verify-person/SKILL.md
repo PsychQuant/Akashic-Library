@@ -11,12 +11,12 @@ description: 歸戶查證——判定「這個 literal 作者是不是這個人�
 
 所以三個出口的**優先序**是：
 
-1. **證據具決定性 → 直接 judge／refute**，並在報告裡寫出是哪一條證據、以及它為什麼具決定性。決定性證據只有作品自己的全文（見〈什麼算決定性〉）。
+1. **證據具決定性 → 判成 judge／refute**，不停下來問怎麼判；寫入前照 Step 3 確認。並在報告裡寫出是哪一條證據、以及它為什麼具決定性。決定性證據只有作品自己的全文（見〈什麼算決定性〉）。
    **拿不到全文、但有線索指名這個人 → 先標成「未核對」**，寫法見規則的〈作者歸屬的兩種狀態〉。不因為還沒看到全文就留白，也不把它寫成已核對。
 2. **證據不足 → 換一條線繼續查**（下面的來源表不是「跑完四格就交差」的清單，是排到用完為止的順序）。
 3. **真的查不出來 → 才交人**，且必須說出**已經排除了什麼**、**卡在哪一步**；literal 留著，查過的寫在報告（Step 3 第三個出口）。「我查了幾個來源都沒有」不算已排除。
 
-**「絕不自動合併」仍然成立**，它管的是**沒有決定性證據時不得靠相似度硬併**——不是「有決定性證據也要先問」。判準見下方〈什麼算決定性〉。
+**「絕不自動合併」仍然成立**，它管的是**沒有決定性證據時不得靠相似度硬併**。判準見下方〈什麼算決定性〉。
 
 ## 為什麼需要紀律
 
@@ -106,7 +106,7 @@ https://api.openalex.org/works/doi:<DOI>?mailto=<你的信箱>
 → authorships[<該作者位的索引>].raw_affiliation_strings
 ```
 
-⚠ 用索引取之前先驗**位置沒錯位**：該位置的作者名，其「姓＋首字母」必須與 literal 相同。
+⚠ 用之前先確認是**這一位**：這一篇的全部作者裡，「姓＋首字母」與 literal 相同的要剛好一位。有兩位以上，或位置對不上，就不能用它指名，等看全文。
 
 **什麼時候可以停**：判定所需的是「足以區分候選」的證據，不是全部四源。至少兩源**各自回傳非空證據**、相互一致且無反證 → 可以組 timeline 了——空回應沒有反證能力，不計入「一致」（Europe PMC 對非生醫領域結構性空手，正是這種假一致的來源）；有衝突或歧義（同名兩人）→ 繼續往下查到能區分為止。
 
@@ -142,15 +142,15 @@ https://api.openalex.org/works/doi:<DOI>?mailto=<你的信箱>
 akashic_resolve_people apply:["<citekey>:<index>:<personKey>", …]      # 有線索指名、全文還沒看
 akashic_resolve_people judge:["<citekey>:<index>:<personKey>=全文核對：第 1 頁印 <署名>、<單位>；sha256:<digest>", …]   # 全文證實
 akashic_resolve_people refute:["<citekey>:<index>:<personKey>=全文核對：<為什麼不是他>", …]                          # 全文推翻，作者位還是姓名文字
-akashic_resolve_people undecided:["<citekey>:<index>:<personKey>=<查了什麼、為何判不出來>", …]                       # 看過仍判不出來
+akashic_resolve_people undecided:["<citekey>:<index>:<personKey>=<查了什麼、為何判不出來>", …]                       # 查過仍判不出來，作者位還是姓名文字
 akashic_resolve_people reject:["<citekey>:<index>:<personKey>", …]     # 只否決一個提名，不附理由（例如年代明顯不合）
 ```
 
-- id 用**列表給的三段形**（#303 起釘 person——提名改指時顯式拒絕；不要手拼）
-- 有線索的都要加標籤 `clue:<種類>:<personKey>`（`akashic_tag`），歧義列也加。`judge`、`refute`、`undecided` 各自單獨呼叫，不與其他腿組合
+- id 用**列表給的三段形**（#303 起釘 person——提名改指時顯式拒絕；不要手拼）。不在列表上的配對，`judge`、`refute`、`undecided` 也收：照同一個形狀寫，索引從 0 起算，person key 從庫裡查
+- 線索標籤是 `clue:<種類>:<personKey>`（`akashic_tag`），什麼時候加照那張表。`judge`、`refute`、`undecided` 各自單獨呼叫，不與其他腿組合
 - apply 與 reject **可同一次呼叫**（#272 起兩段式：reject 腿先完整提交、apply 腿在新快照重解析、按腿回報）；CLI 面維持分兩次
 - reject 之後該配對不再被提名；**同 literal 在別的 entry 是另一次觀察**，照提、照查
-- **第三個出口——查不出來**：證據不足以判定時不 apply、不 reject，literal 留著，**記一筆未決**：`akashic_resolve_people` 的 `undecided`（CLI `--undecided`）收 `citekey:authorIndex:personKey=查了什麼、為何判不出來`（store format ≥ 19；可附 `--rests-on`／`rests_on`：承重頁面先 `store-source` 存檔取 digest，一次呼叫的每一筆共用同一組 digest，證據不同就分次送），報告同時寫查過的來源（URL＋取得日期）再停手（#619）；送 apply 的 id 清單不要含判不出來的配對（#624）。只有查到兩筆以上 person 記錄本身可能是同一個人時，才用 `akashic_record_divergence` 記下，且先在回報裡建議，使用者確認後才記——divergence 記了沒有面刪得掉（#586）（candidates＝那幾筆 person 的 key；judgement 與 rests_on 成對，rests_on 只收 `sha256:` digest（#507），沒有 digest 就兩者都不帶）
+- **第三個出口——查不出來**：照那張表的「查過仍判不出來」：不 apply、不 reject，literal 留著，**記一筆未決**（已歸戶的作者位不收，只寫報告）：`akashic_resolve_people` 的 `undecided`（CLI `--undecided`）收 `citekey:authorIndex:personKey=查了什麼、為何判不出來`（store format ≥ 19；可附 `--rests-on`／`rests_on`：承重頁面先 `store-source` 存檔取 digest，一次呼叫的每一筆共用同一組 digest，證據不同就分次送），報告同時寫查過的來源（URL＋取得日期）再停手（#619）；送 apply 的 id 清單不要含判不出來的配對（#624）。只有查到兩筆以上 person 記錄本身可能是同一個人時，才用 `akashic_record_divergence` 記下，且先在回報裡建議，使用者確認後才記——divergence 記了沒有面刪得掉（#586）（candidates＝那幾筆 person 的 key；judgement 與 rests_on 成對，rests_on 只收 `sha256:` digest（#507），沒有 digest 就兩者都不帶）
 - verdict 需要 store format ≥ 8；format 不足時 reject 會硬擋指路、apply 照常歸戶但跳過 verdict 並明說（**不必預查 format**——兩個失敗模式都會自己說話，直接動手即可）
 - 四態計數（confirmed／rejected／undecided／pending）從 verdict 現算——**只報計數不報比率**，pending（沒有任何 verdict 的；查過未決的另計 undecided，#619）永遠可見
 

@@ -37,6 +37,8 @@ final class JournalCatalogProseTests: XCTestCase {
         let section = SkillText.section(try reference(), "## 每期的狀態")
         XCTAssertEqual(SkillText.firstColumn(section), ["`read`", "`absent`", "`empty`", "`mismatch`"])
         XCTAssertTrue(section.contains("只有 `read` 與 `absent` 算完成"), "沒有寫哪幾種算完成")
+        XCTAssertTrue(section.contains("只是清單上沒列的不算"), "清單沒列不等於網站說沒有")
+        XCTAssertTrue(SkillText.section(try skill(), "## 匯入序（全部走既有面——不另寫 importer）").contains("每一期都是 `read` 或 `absent`、兩個資料庫的清單都取完"))
         XCTAssertTrue(section.contains("沒有這一行"), "沒有寫「沒讀到」怎麼認")
     }
 
@@ -58,8 +60,8 @@ final class JournalCatalogProseTests: XCTestCase {
     func testTheProgressFileHasAFixedPlaceAndTheTrialIsDoneOnce() throws {
         let text = try reference()
         let list = SkillText.section(text, "## 期別清單")
-        for needle in ["~/.cache/akashic-venue-works/<venue-key>/", "讀第一期之前就建好", "含主機"] { XCTAssertTrue(list.contains(needle), "〈期別清單〉缺：\(needle)") }
-        XCTAssertTrue(SkillText.section(text, "## 開始前").contains("只在第一次做"))
+        for needle in ["~/.cache/akashic-venue-works/<venue-key>/", "讀第一期之前就建好", "含主機", "每次重跑先重讀一次"] { XCTAssertTrue(list.contains(needle), "〈期別清單〉缺：\(needle)") }
+        XCTAssertTrue(SkillText.section(text, "## 開始前").contains("已經有三期（或全部）是 `read`，就不再試"))
     }
 
     // spectra-scenario: journal-catalog / The terms of the website changed / The first step is the present terms
@@ -67,15 +69,29 @@ final class JournalCatalogProseTests: XCTestCase {
         let start = SkillText.section(try reference(), "## 開始前")
         let first = try XCTUnwrap(SkillText.line(in: start, startingWith: "1. "))
         for needle in ["使用條款", "現在", "停下來問使用者"] { XCTAssertTrue(first.contains(needle), first) }
-        XCTAssertTrue(start.contains("第一次開一個新的主機之前，列給使用者確認"))
-        XCTAssertFalse(try reference().contains("不設每天的頁數上限"), "這一句沒有依據")
+        XCTAssertTrue(start.contains("主機沒有確認過的，都不開"))
+        XCTAssertTrue(first.contains("第一次開一個主機之前，先列給使用者確認"), first)
+        // 開網址的總規則也要放行目錄頁上的連結，不然這份程序照規則做不下去
+        let which = SkillText.section(try file("plugin/skills/akashic-bootstrap/references/web-access.md"), "## 開哪個網址")
+        XCTAssertTrue(which.contains("只開三種") && which.contains("使用者確認過的主機上"), which)
+        XCTAssertTrue(try file(".claude/rules/web-access-via-safari-browser.md").contains("分頁只開三種"))
+        // 三種上限分開寫：目錄頁沒有另訂（使用者 2026-12-28）、網站條款的照條款、全文取檔的不變
+        let reading = SkillText.section(try reference(), "## 逐期讀")
+        for needle in ["目錄頁沒有另外訂每天的上限", "網站條款有上限時照條款", "全文取檔的上限不變"] { XCTAssertTrue(reading.contains(needle), "〈逐期讀〉缺：\(needle)") }
     }
 
     // spectra-scenario: journal-catalog / Only one side has a DOI / The comparison nominates without a DOI
     func testTheComparisonNominatesWithoutADOI() throws {
         let section = SkillText.section(try reference(), "## 對照")
-        for needle in ["沒有 DOI，或只有一邊有 DOI", "不自動配對", "在匯入之前回期刊網站查完"] { XCTAssertTrue(section.contains(needle), "〈對照〉缺：\(needle)") }
+        for needle in ["沒有 DOI，或只有一邊有 DOI", "不自動配對", "在匯入之前回期刊網站查完", "total-results", "查不到或對不上的列出來", "differences.ndjson"] { XCTAssertTrue(section.contains(needle), "〈對照〉缺：\(needle)") }
         XCTAssertFalse(try file("plugin/skills/akashic-venue-works/references/site-access.md").contains("永遠先試"))
+    }
+
+    // spectra-scenario: journal-catalog / The first catalogue read from a website / Both ways to create it take the address of the page of all issues
+    func testBothWaysToCreateItTakeTheAddressOfThePageOfAllIssues() throws {
+        let text = try skill()
+        for needle in ["source:\"<「所有卷期」頁的網址>\"", "--source '<「所有卷期」頁的網址>'"] { XCTAssertTrue(text.contains(needle), "SKILL.md 缺：\(needle)") }
+        XCTAssertTrue(SkillText.section(try reference(), "## 存檔").contains("去掉「那一格的文字」的 `progress.ndjson` 副本"))
     }
 
     // spectra-scenario: journal-catalog / A journal has a section called Report / The boundary goes by content
@@ -97,7 +113,7 @@ final class JournalCatalogProseTests: XCTestCase {
     // spectra-scenario: journal-catalog / The website misprints an author / The skill has a section on checking with the full text
     func testTheSkillChecksFieldsWithTheFullText() throws {
         let section = SkillText.section(try skill(), "## 目錄建好之後：逐篇以全文核對")
-        for needle in ["akashic-fetch-fulltext", "Thurstonb", "akashic-verify-work", "checked:fulltext", "不用來決定要不要試"] {
+        for needle in ["akashic-fetch-fulltext", "Thurstonb", "akashic-verify-work", "checked:fulltext", "不用來決定要不要試", "庫裡存的值"] {
             XCTAssertTrue(section.contains(needle), "〈目錄建好之後：逐篇以全文核對〉缺：\(needle)")
         }
     }

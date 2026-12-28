@@ -20,12 +20,12 @@ compatibility: Requires the `akashic` CLI and (for Tier 1) che-zotero-mcp.
 | 層級 | 來源 | 線索標籤 | 找到之後 |
 |---|---|---|---|
 | 1 | **ORCID** 裡由本人登錄的條目（那一筆 `source` 的 `source-orcid.path` 等於他的 iD） | `orcid-self` | 歸戶，標「未核對」 |
-| 2 | **個人網站**、CV、publication list | `cv` | 歸戶，標「未核對」 |
-| 3 | 線索種類表裡其餘能指名的種類：系所著作表、Crossref、OpenAlex | 照那張表 | 預設不採用；要用須 `--allow-tier3`，而且那一篇要符合表上寫的指名條件 |
+| 2 | **個人網站**、CV、publication list；系所或機構的著作表 | `cv`、`department` | 符合線索種類表寫的指名條件才歸戶，標「未核對」 |
+| 3 | OpenAlex 這類聚合來源 | `openalex` | 預設不採用；要用須 `--allow-tier3`，而且那一篇要符合線索種類表寫的指名條件 |
 
 清單以外的來源（例如 Scopus）與廠商灌進 ORCID 的條目，只能用來找到作品。找到之後要另有清單裡的線索指名他，才歸戶。
 
-寫入前仍有一次**批次確認**，**不逐筆問**：Tier 1／2 是本人給的清單，逐筆的疑問留給之後的全文核對，不在這裡問使用者。
+寫入前仍有一次**批次確認**，**不逐筆問**：Tier 1／2 是本人或系所給的清單，逐筆的疑問留給之後的全文核對，不在這裡問使用者。
 
 ## 四個設計決定（#64 列為待確認的那四項）
 
@@ -86,6 +86,7 @@ PubMed）；**反查只用來補 DOI／metadata，不用來擴充清單**。ORCI
 ```bash
 akashic import-wos /path/to/cv.tsv --dry-run    # 先看會做什麼
 akashic import-wos /path/to/cv.tsv              # 作者一律先進 .literal
+akashic tag <citekey> --add clue:<種類>:<person-key>    # 每一篇先記下找到它的線索
 akashic resolve-people --person <person-key>    # 列出候選，不寫
 akashic resolve-people --person <person-key> --citekey <citekey> --citekey <citekey> --tier exact --apply
 ```
@@ -93,17 +94,13 @@ akashic resolve-people --person <person-key> --citekey <citekey> --citekey <cite
 **`--citekey` 把寫入限在這一批有線索的作品，一篇一個。** 只用 `--person` 會把同名、沒有線索的舊作品一起帶進來（2026-12-28 實測）。
 先不加 `--apply` 跑一次，列出的作者槽要剛好是這一批線索指名的那些；`exact` 以外的提名層逐筆看過再送。
 
-這時的歸屬是「未核對」。替每一篇加上找到它的線索標籤，例如：
-
-```bash
-akashic tag <citekey> --add clue:orcid-self:<person-key>
-```
+**先加標籤、再歸戶**：中途停下時，留下的是有線索而還沒歸戶的，重跑接得上；反過來會留下不知道憑什麼歸戶的。這時的歸屬是「未核對」。
 
 拿得到全文的，接著以 `akashic-fetch-fulltext` 取得，看首頁或文末印的署名、單位與通訊資料。結果怎麼寫（證實、推翻、判不出來）
 照規則的〈每一種情況怎麼寫〉。拿不到的留在「未核對」，列進收尾報告。
 
-某篇的作者槽一個都沒命中 → **報出來，不要猜**。那通常表示這個人的 `names[]` 少了
-這篇用的書寫形式；補進 person 的 `names` 再跑一次，比在這裡放寬比對安全。
+某篇的作者槽一個都沒命中，或命中的是歧義列 → **報出來，不要猜**：線索標籤留著，作者位留姓名文字，看過全文再判（規則的那張表）。
+不為了這一篇去補 person 的 `names`：它是全庫共用的，會連別的作品一起改變。
 
 ### 5. 收尾
 
@@ -119,10 +116,9 @@ akashic validate
 - **Tier 3 不預設採用。** OpenAlex 的歸戶是演算法產物；把它當權威會把錯誤歸屬寫進
   一個宣稱「本人維護」的 CV 裡，而且事後分不出哪筆是哪一層來的。
 - **寫入前一次批次確認。** 顯示「新增 N 篇、歸戶 M 個作者槽（未核對）、已存在 K 篇不動」再動手。
-- **收尾報告分兩欄**：已由全文核對幾篇、未核對幾篇，未核對的逐篇寫線索來源。
 - **已存在的 work 不重建**，只換作者槽。重建會洗掉人工補過的欄位（`import-wos`
   的 conflict 邏輯已經是這個立場）。
-- **來源要留痕。** 哪一種線索找到的記在 work 的 `clue:` 標籤，事後可稽核。
+- **來源要留痕。** 哪一種線索找到的記在 `clue:` 標籤，從種類就看得出是哪一層（原本寫記在 work 的 source 欄位，`import-wos` 沒有寫它的途徑）。
 - **不要用姓名猜 ORCID iD。**
 
 ## 已知限制

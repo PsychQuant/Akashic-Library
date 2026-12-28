@@ -120,13 +120,13 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
 
 ## 匯入序（全部走既有面——不另寫 importer）
 
-1. **增量 diff**：先確定〈篇目〉的每一期都讀完、對照的每一項差異都回期刊網站查過（journal-toc.md 的〈對照〉），再拿那份清單，讀庫內全部 DOI（正規形）；已在庫 → **跳過並記 conflict**
+1. **增量 diff**：先確定〈篇目〉的每一期都是 `read` 或 `absent`、兩個資料庫的清單都取完、每一項差異都回期刊網站查過（journal-toc.md 的〈對照〉）。再拿清單裡確認過的 DOI，比對庫內全部 DOI（正規形）；已在庫 → **跳過並記 conflict**
    （`import-wos` 語意：拒絕覆寫——期刊目錄是一次性快照，store 可能比它新，#420 裁決 (c)）。
-   攣生候選同上節。無 DOI 的來源記錄：title+year 折疊**只是提名**——不確定就跳過並具名，
+   攣生候選同上節。沒有確認過的 DOI 的來源記錄：title+year 折疊**只是提名**——不確定就跳過並具名，
    確定要建也要在報告裡逐筆留下比對依據
 2. **一次** `create-entry --format json --file <drafts.json>`（#455）：整個陣列一次寫入——
    type `periodical-article`、authors 全部 `.literal`（`literal-first-then-key`：進庫不猜）、
-   fields 帶 `journaltitle`／`volume`／`number`／`pages`／`abstract`（樣板摘要不帶，見階段 A）、識別碼 `doi`／`pmid`。
+   fields 帶 `journaltitle`／`volume`／`number`／`pages`／`abstract`（樣板摘要不帶，見階段 A）、識別碼 `doi`／`pmid`。對照時沒有確認過的 DOI 不帶、列進報告。
    **可預期的失敗整批擋、零寫入**（type 值域、識別碼形狀、欄位鍵、format 閘——訊息指名第幾筆），
    磁碟層失敗逐筆列出且 exit 非零；批次內同作者同年的 citekey 由 service 消解
 3. `migrate-venues` **乾跑逐筆過目** → `--apply`：從 `journaltitle` 回填 venues literal
@@ -167,7 +167,7 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
 Thurstone 印成「Thurstonb」，2026-12-28 看到）。標題、作者、單位、頁碼的值以文章本身為準（使用者 2026-12-28）。
 
 - 每一篇有 DOI 或文章頁網址的，都交給 [akashic-fetch-fulltext](../akashic-fetch-fulltext/SKILL.md) 試著取回、存進 store。目錄頁上的權限標示只用來排先後，不用來決定要不要試：有的要點進文章頁才看得到。次數上限與停止規則照那一份。
-- 取回之後以 [`akashic-verify-work`](../akashic-verify-work/SKILL.md) 核對欄位。和目錄頁不同時以全文為準：作者列照那一份更正；卷、期、頁碼、標題與日期目前記不下「出自哪份全文第幾頁」，列進報告，等 #745。全部欄位相同，或不同的都已更正，才加上標籤 `checked:fulltext`（`akashic tag <citekey> --add checked:fulltext`）。
+- 取回之後以 [`akashic-verify-work`](../akashic-verify-work/SKILL.md) 核對欄位：拿**庫裡存的值**和全文比，不同時以全文為準：作者列照那一份更正；卷、期、頁碼、標題與日期目前記不下「出自哪份全文第幾頁」，列進報告，等 #745。庫裡的值和全文全部相同（不同的已經更正）才加上標籤 `checked:fulltext`（`akashic tag <citekey> --add checked:fulltext`）。
 - 作者歸屬照 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md) 的〈作者歸屬的兩種狀態〉。
 - 拿不到全文的留著目錄頁的值、不加那個標籤，在報告裡寫「未以全文核對」與篇數。沒有 `checked:fulltext` 就是還沒核對，不必另外標。
 

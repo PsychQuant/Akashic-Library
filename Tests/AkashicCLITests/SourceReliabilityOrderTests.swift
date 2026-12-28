@@ -27,6 +27,7 @@ final class SourceReliabilityOrderTests: XCTestCase {
         let text = try section()
         let bases = [("(a)", ["原典", "DOI 除外", "原稿"]), ("(b)", ["作者歸屬的兩種狀態"]), ("(c)", ["期刊自己的網站"]), ("(d)", ["原文"])]
         XCTAssertEqual(SkillText.firstColumn(text).map { String($0.prefix(3)) }, bases.map(\.0), "表格的每一列都要是這四類，次序也要對")
+        assertContains(text, ["每一列寫的來源也是封閉列舉", "沒寫到的只用來找候選"], "〈來源可靠度的排序〉")
         for (label, basis) in bases {
             assertContains(try XCTUnwrap(SkillText.line(in: text, startingWith: "| \(label)")), basis, label)
         }

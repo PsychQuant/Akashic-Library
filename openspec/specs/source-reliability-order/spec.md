@@ -8,7 +8,7 @@ Which source to believe for which kind of question about the literature, and wha
 
 ### Requirement: The rule SHALL order sources by the kind of question asked
 
-The section 〈來源可靠度的排序〉 of `plugin/rules/source-of-truth-over-consent.md` SHALL hold a closed list of four kinds of question: the value of a bibliographic field, the works of a person, the articles of a journal, and whether a topic or a work already exists. Each row SHALL name the basis and the order of the other sources. The basis of the first row SHALL be the original (the published version of the work, print or publisher PDF alike; the work's own manuscript when there is no published version). The first row SHALL say that it does not cover the DOI, whose basis is the registration agency. The basis of the third row SHALL be the journal's own website, and of the fourth row the text of the work itself.
+The section 〈來源可靠度的排序〉 of `plugin/rules/source-of-truth-over-consent.md` SHALL hold a closed list of four kinds of question: the value of a bibliographic field, the works of a person, the articles of a journal, and whether a topic or a work already exists. Each row SHALL name the basis and the order of the other sources, and the sources that a row names SHALL be a closed list too: a source that is not named SHALL only find candidates. The basis of the first row SHALL be the original (the published version of the work, print or publisher PDF alike; the work's own manuscript when there is no published version). The first row SHALL say that it does not cover the DOI, whose basis is the registration agency. The basis of the third row SHALL be the journal's own website, and of the fourth row the text of the work itself.
 
 #### Scenario: A skill picks a source
 
@@ -23,6 +23,8 @@ The section 〈來源可靠度的排序〉 of `plugin/rules/source-of-truth-over
 | `(b)` | `作者歸屬的兩種狀態` |
 | `(c)` | `期刊自己的網站` |
 | `(d)` | `原文` |
+
+The section SHALL also contain `每一列寫的來源也是封閉列舉` and `沒寫到的只用來找候選`.
 
 ---
 ### Requirement: Crawled aggregators SHALL be the lowest source

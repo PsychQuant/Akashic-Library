@@ -87,7 +87,7 @@ reason 在既有文字後加「（共用的鍵只來自首字母當姓的讀法�
 
 **範圍**
 
-- 在範圍內：上面列的 CLI、MCP、resolver、鍵判斷，`.claude/rules/mcp-cli-parity.md`、promote-literals 與 disambiguate 兩個 skill、bootstrap skill 的寫入指引、changelog、plugin CHANGELOG 與版號。
+- 在範圍內：上面列的 CLI、MCP、resolver、鍵判斷，`docs/rulings/mcp-cli-parity.md`、promote-literals 與 disambiguate 兩個 skill、bootstrap skill 的寫入指引、changelog、plugin CHANGELOG 與版號。
 - 不在範圍內：見 Non-Goals。
 
 ## Risks / Trade-offs

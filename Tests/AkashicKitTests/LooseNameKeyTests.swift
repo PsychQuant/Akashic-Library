@@ -31,6 +31,20 @@ final class LooseNameKeyTests: XCTestCase {
         XCTAssertEqual(LooseNameKey.reorderKey("鄭澈"), "鄭澈")
     }
 
+    // MARK: - 首字母當姓的鍵（#760）
+
+    func testInitialAsFamilyKeyLooksOnlyAtTheFamilyPart() {
+        for key in ["j s", "h-h l", "o j", "j k s"] {
+            XCTAssertTrue(LooseNameKey.isInitialAsFamilyKey(key), key)
+        }
+        // 姓有任何一段超過一個字母就不是；`hh` 是沒有分隔的首字母，鍵分不出它與 lu、wu（#953）
+        for key in ["smith j", "liu hh", "hh l", "lu h", "de la j", "o-neil j", "van d b"] {
+            XCTAssertFalse(LooseNameKey.isInitialAsFamilyKey(key), key)
+        }
+        // 不是 initials 鍵的形狀（沒有姓那一段）：不屬於這一類
+        for key in ["", "j", " "] { XCTAssertFalse(LooseNameKey.isInitialAsFamilyKey(key), "「\(key)」") }
+    }
+
     // MARK: - L2 initials
 
     func testCommaFixesFamilyNameProducingExactlyOneKey() {

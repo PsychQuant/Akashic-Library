@@ -49,6 +49,11 @@ public enum LooseNameKey {
         return Set([familyLast, familyFirst].compactMap { $0 })
     }
 
+    /// 這把 initials 鍵的姓那一段是不是**只由首字母組成**（#760）：姓的每個 token 以連字號切段，每一段都恰好一個字母。
+    public static func isInitialAsFamilyKey(_ key: String) -> Bool {
+        false   // 骨架：#760 的下一個 commit 實作
+    }
+
     // MARK: - 內部
 
     /// 逗號句點剝除後的 token 序列（保留連字號）。

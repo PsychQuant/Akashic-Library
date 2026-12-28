@@ -97,7 +97,7 @@ A two-segment identifier resolving to such a candidate SHALL be refused for MCP 
 ##### Example: MCP apply by position is refused
 
 - **GIVEN** the marked candidate "J. Stone" → the person with alias "J. Smith" at position `<citekey>:0`
-- **WHEN** `akashic_resolve_people` is called with apply `["<citekey>:0"]`, and then with apply `["<citekey>:0:<personKey>"]`
+- **WHEN** `akashic_resolve_people` is called with `confirm_tiers` `["initials"]` and apply `["<citekey>:0"]`, and then with the same `confirm_tiers` and apply `["<citekey>:0:<personKey>"]`
 - **THEN** the first call is refused and writes nothing, and the second call applies the pairing
 
 #### Scenario: A row in two exclusion classes is listed once

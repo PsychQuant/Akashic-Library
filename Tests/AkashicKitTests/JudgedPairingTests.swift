@@ -51,7 +51,7 @@ final class JudgedPairingTests: XCTestCase {
         let m = AmbiguousMatch(entryID: UUID(), citekey: "w1", authorIndex: 0,
                                literal: "C-H Chen",
                                personKeys: ["chen-hsin-chen", "chun-houh-chen"],
-                               tier: .initials)
+                               tier: .initials, initialAsFamilyOnlyKeys: [])
         XCTAssertNotNil(m, "兩個 key 應建得出歧義")
         let labels = Mirror(reflecting: m!).children.compactMap(\.label)
         XCTAssertFalse(labels.contains("personKey"),

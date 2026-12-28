@@ -124,6 +124,62 @@ final class ResolutionVerdictServiceTests: XCTestCase {
             $0.field == "resolution-confirmed" && $0.value == "work:a2020x :: Che Cheng" })
     }
 
+    // MARK: - #760：只靠首字母當姓命中的候選
+
+    private func seedInitialAsFamily() throws {
+        let store = LibraryStore(root: root)
+        try store.writePerson(Person(key: "j-smith", names: ["J. Smith"]))
+        try store.writePerson(Person(key: "chen-yi-hau", names: ["Chen, Yi-Hau"]))
+        for (ck, literal) in [("s2023", "J. Stone"), ("h2024", "Chen, Y.-H.")] {
+            try store.writeEntry(Entry(id: UUID(), citekey: ck, type: .periodicalArticle,
+                                       title: ck, authors: [.literal(literal)], date: "2023"))
+        }
+    }
+
+    // spectra-scenario: person-resolution / Both faces surface the mark
+    // spectra-scenario: person-resolution / Both faces surface the mark / MCP rows carry the field
+    func testRowsCarryInitialAsFamilyOnly() throws {
+        try seedInitialAsFamily()
+        // 歧義列：J. Smith 靠真的姓命中 john-smith、靠首字母命中 j-stone
+        let store = LibraryStore(root: root)
+        try store.writePerson(Person(key: "kay-brown", names: ["Kay Brown"]))
+        try store.writePerson(Person(key: "k-bond", names: ["K. Bond"]))
+        try store.writeEntry(Entry(id: UUID(), citekey: "k2025", type: .periodicalArticle,
+                                   title: "K", authors: [.literal("K. Brown")], date: "2025"))
+        let out = try json(try service.resolvePeople(apply: nil))
+        let rows = out["candidates"] as! [[String: Any]]
+        let mark = Dictionary(uniqueKeysWithValues: rows.map { ($0["citekey"] as! String, $0["initialAsFamilyOnly"] as? Bool) })
+        XCTAssertEqual(mark["s2023"], true, "\(rows)")
+        XCTAssertEqual(mark["h2024"], false, "\(rows)")
+        XCTAssertEqual(mark["a2020x"], false, "其他層的列也帶這個鍵：\(rows)")
+
+        let amb = try XCTUnwrap((out["ambiguities"] as! [[String: Any]]).first { $0["citekey"] as? String == "k2025" })
+        let people = out["people"] as! [String: [String: Any]]
+        let marked = try XCTUnwrap(amb["initialAsFamilyOnlyRefs"] as? [String], "\(amb)")
+        XCTAssertEqual(marked.map { people[$0]?["key"] as? String }, ["k-bond"], "\(amb)")
+        XCTAssertEqual((amb["personRefs"] as? [String])?.count, 2)
+    }
+
+    // spectra-scenario: person-resolution / A position-only identifier cannot reach a marked candidate
+    // spectra-scenario: person-resolution / A position-only identifier cannot reach a marked candidate / MCP apply by position is refused
+    func testTwoSegmentIDRefusesInitialAsFamilyButPinnedIDWrites() throws {
+        try seedInitialAsFamily()
+        let authors = { try LibraryStore(root: self.root).load().entries.first { $0.citekey == "s2023" }!.authors }
+        for call in [{ try self.service.resolvePeople(apply: ["s2023:0"], confirmTiers: ["initials"]) },
+                     { try self.service.resolvePeople(apply: nil, reject: ["s2023:0"]) }] {
+            XCTAssertThrowsError(try call()) { err in
+                XCTAssertTrue("\(err)".contains("三段") && "\(err)".contains("首字母"), "\(err)")
+            }
+        }
+        XCTAssertEqual(try authors(), [.literal("J. Stone")])
+        XCTAssertTrue(try LibraryStore(root: root).load().people.allSatisfy { $0.references.isEmpty }, "拒絕時不寫 verdict")
+
+        // 一般 initials 候選的兩段 id 不受影響（只擋這一類）
+        _ = try service.resolvePeople(apply: ["h2024:0"], confirmTiers: ["initials"])
+        _ = try service.resolvePeople(apply: ["s2023:0:j-smith"], confirmTiers: ["initials"])
+        XCTAssertEqual(try authors(), [.key("j-smith")], "三段形是顯式點名，照寫")
+    }
+
     func testListedIDsArePinnedWithPersonKey() throws {
         let out = try json(try service.resolvePeople(apply: nil))
         let ids = (out["candidates"] as! [[String: Any]]).map { $0["id"] as! String }

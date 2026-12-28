@@ -136,6 +136,109 @@ final class ResolveVerdictCLITests: XCTestCase {
     }
 
     /// #627：citekey 重複的候選不進篩選式批次——排除並另列，其餘照寫（不讓整批卡死）
+    // MARK: - #760：篩選式批次不帶走只靠首字母當姓命中的候選
+
+    private static let initialTag = "⟨首字母當姓：--apply 不套用，要逐筆 --judge⟩"
+
+    /// s2023 的 J. Stone 只靠 `j s` 命中 J. Smith；h2024 的 Chen, Y.-H. 是一般 initials 候選。
+    private func seedInitialAsFamily(withChen: Bool = true) throws {
+        try store.writePerson(Person(key: "j-smith", names: ["J. Smith"]))
+        try store.writeEntry(Entry(id: UUID(), citekey: "s2023", type: .periodicalArticle,
+                                   title: "S", authors: [.literal("J. Stone")], date: "2023"))
+        guard withChen else { return }
+        try store.writePerson(Person(key: "chen-yi-hau", names: ["Chen, Yi-Hau"]))
+        try store.writeEntry(Entry(id: UUID(), citekey: "h2024", type: .periodicalArticle,
+                                   title: "H", authors: [.literal("Chen, Y.-H.")], date: "2024"))
+    }
+
+    private func authors(_ citekey: String) throws -> [Author] {
+        try XCTUnwrap(try reload().entries.first { $0.citekey == citekey }).authors
+    }
+
+    // spectra-scenario: person-resolution / Both faces surface the mark
+    func testListingTagsOnlyTheInitialAsFamilyRow() throws {
+        try seedInitialAsFamily()
+        try store.writePerson(Person(key: "kay-brown", names: ["Kay Brown"]))
+        try store.writePerson(Person(key: "k-bond", names: ["K. Bond"]))
+        try store.writeEntry(Entry(id: UUID(), citekey: "k2025", type: .periodicalArticle,
+                                   title: "K", authors: [.literal("K. Brown")], date: "2025"))
+        let r = try runCLI(["resolve-people"])
+        XCTAssertEqual(r.status, 0, r.output)
+        let lines = r.output.split(separator: "\n").map(String.init)
+        XCTAssertTrue(lines.contains { $0.contains("s2023[0]") && $0.contains(Self.initialTag) }, r.output)
+        XCTAssertFalse(lines.contains { $0.contains("h2024[0]") && $0.contains("首字母當姓") }, r.output)
+        // 歧義列的名單只標靠首字母命中的那一位
+        XCTAssertTrue(lines.contains { $0.contains(". k-bond") && $0.contains("⟨首字母當姓⟩") }, r.output)
+        XCTAssertFalse(lines.contains { $0.contains(". kay-brown") && $0.contains("首字母當姓") }, r.output)
+    }
+
+    // spectra-scenario: person-resolution / Bulk apply at the initials tier leaves the marked candidate unapplied
+    // spectra-scenario: person-resolution / Bulk apply at the initials tier leaves the marked candidate unapplied / Only the Chen row is applied
+    func testBulkApplyLeavesTheInitialAsFamilyRowUnapplied() throws {
+        try seedInitialAsFamily()
+        let r = try runCLI(["resolve-people", "--apply", "--tier", "initials"])
+        XCTAssertEqual(r.status, 0, r.output)
+        XCTAssertEqual(try authors("h2024"), [.key("chen-yi-hau")])
+        XCTAssertEqual(try authors("s2023"), [.literal("J. Stone")], r.output)
+        XCTAssertTrue(r.output.contains("只靠首字母當姓命中的候選 1 筆不套用"), r.output)
+        XCTAssertTrue(r.output.contains("--judge"), "要指路逐筆判定：\n\(r.output)")
+    }
+
+    // 裸 --apply 的 tier 閘看的是排除後的套用集：只剩被排除的寬鬆列時不叫人去具名一個不會套用的 tier
+    func testTierGateMessageCountsTheInitialAsFamilyRows() throws {
+        try seedInitialAsFamily()
+        let r = try runCLI(["resolve-people", "--apply"])
+        XCTAssertNotEqual(r.status, 0, r.output)
+        XCTAssertTrue(r.output.contains("initials 1"), "閘只數會套用的那一筆：\n\(r.output)")
+        XCTAssertTrue(r.output.contains("另有 1 筆只靠首字母當姓命中的候選"), r.output)
+    }
+
+    // spectra-scenario: person-resolution / Bulk apply at the initials tier leaves the marked candidate unapplied / Nothing left to apply
+    func testBulkApplyWithOnlyAnInitialAsFamilyRowWritesNothing() throws {
+        try seedInitialAsFamily(withChen: false)
+        let r = try runCLI(["resolve-people", "--apply", "--tier", "initials"])
+        XCTAssertNotEqual(r.status, 0, r.output)
+        XCTAssertEqual(try authors("s2023"), [.literal("J. Stone")])
+        XCTAssertTrue(try reload().people.allSatisfy { $0.references.isEmpty }, "零寫入也包括 verdict")
+        XCTAssertTrue(r.output.contains("首字母當姓 1 筆"), "空套用集的訊息要報這一類的筆數：\n\(r.output)")
+    }
+
+    // spectra-scenario: person-resolution / Per-row judgement still writes a marked candidate
+    // spectra-scenario: person-resolution / Per-row judgement still writes a marked candidate / Judge J. Stone for J. Smith
+    func testJudgeStillWritesAnInitialAsFamilyRow() throws {
+        try seedInitialAsFamily(withChen: false)
+        let r = try runCLI(["resolve-people", "--judge", "s2023:0:j-smith=婚後改姓，ORCID 相同"])
+        XCTAssertEqual(r.status, 0, r.output)
+        XCTAssertEqual(try authors("s2023"), [.key("j-smith")])
+        let p = try XCTUnwrap(try reload().people.first { $0.key == "j-smith" })
+        XCTAssertTrue(p.references.contains { $0.field == "resolution-confirmed" && $0.value == "work:s2023 :: J. Stone" },
+                      "\(p.references)")
+    }
+
+    func testCLIRejectByPositionIsRefusedForAnInitialAsFamilyRow() throws {
+        try seedInitialAsFamily(withChen: false)
+        let r = try runCLI(["resolve-people", "--reject", "s2023:0"])
+        XCTAssertNotEqual(r.status, 0, r.output)
+        XCTAssertTrue(r.output.contains("三段"), r.output)
+        XCTAssertTrue(try reload().people.allSatisfy { $0.references.isEmpty }, r.output)
+    }
+
+    // spectra-scenario: person-resolution / A row in two exclusion classes is listed once
+    // spectra-scenario: person-resolution / A row in two exclusion classes is listed once / Eliminated and marked
+    func testRowInTwoExclusionClassesIsListedOnce() throws {
+        try seedInitialAsFamily()
+        try store.writePerson(Person(key: "j-sand", names: ["J. Sand"]))
+        let refuted = try runCLI(["resolve-people", "--refute", "s2023:0:j-sand=機構不符"])
+        XCTAssertEqual(refuted.status, 0, refuted.output)
+        let r = try runCLI(["resolve-people", "--apply", "--tier", "initials"])
+        XCTAssertEqual(r.status, 0, r.output)
+        XCTAssertEqual(try authors("s2023"), [.literal("J. Stone")])
+        // 列表一列＋排除清單一列＝2；排除清單只出現在淘汰而得那一類
+        XCTAssertEqual(r.output.components(separatedBy: "s2023[0] 「J. Stone」 → j-smith").count - 1, 2, r.output)
+        XCTAssertTrue(r.output.contains("淘汰而得的唯一候選 1 筆不套用"), r.output)
+        XCTAssertFalse(r.output.contains("只靠首字母當姓命中的候選"), r.output)
+    }
+
     func testFilteredApplyExcludesDuplicateCitekeyAndWritesTheRest() throws {
         try store.writePerson(Person(key: "cheng-che", names: ["Che Cheng"]))
         try store.writePerson(Person(key: "olsson-ulf", names: ["Ulf Olsson"]))

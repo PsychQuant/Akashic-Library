@@ -76,7 +76,7 @@ AkashicKit（Package.swift）      核心 Swift package：八模組 + akashic CL
                                  閘門**只作用於 CLI**：MCP 的 active store 是 session
                                  狀態，「本次呼叫有沒有指名」恆為否（#310）——理由見
                                  `.claude/rules/mcp-cli-parity.md` 橫切選項表的 `--yes` 列。
-mcps/                            MCP server submodules（che-zotero-mcp、che-biblatex-mcp）
+mcps/                            MCP server submodule（che-zotero-mcp）
 repos/                           共用 library submodules（biblatex-apa-swift = canonical）
 plugin/                          akashic-mcp 的 Claude Code plugin shell（#275 起住本 repo）：
                                  plugin.json（version=shell、binary_version=release tag，

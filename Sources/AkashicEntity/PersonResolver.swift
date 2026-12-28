@@ -97,10 +97,17 @@ public struct ResolutionCandidate: Equatable, AuthorPairing {
     /// `--apply` 會把它升格。**刻意無預設值**——理由同 `tier`：`= 0` 會往「不是
     /// 淘汰所得」fail-open。
     public var eliminatedPairings: Int
+    /// 這個人**只靠「首字母當姓」的鍵**命中（#760；`LooseNameKey.isInitialAsFamilyKey`）。
+    ///
+    /// 無逗號的名字姓前、姓後兩種讀法各生一鍵，姓前那一種會把 `J. Stone` 的 `j` 放在姓的位置，於是跟
+    /// `J. Smith` 共鍵。照常提名（recall），但篩選式批次 `--apply` 不套用、兩段 id 指不到它。
+    /// 只有 initials 層可能為 true。**刻意無預設值**——理由同 `tier`、`eliminatedPairings`：`= false` 會往
+    /// 「不是這一類」fail-open。
+    public var initialAsFamilyOnly: Bool
 
     public init(citekey: String, authorIndex: Int, literal: String,
                 personKey: String, reason: String, tier: ResolutionTier,
-                eliminatedPairings: Int) {
+                eliminatedPairings: Int, initialAsFamilyOnly: Bool) {
         self.citekey = citekey
         self.authorIndex = authorIndex
         self.literal = literal
@@ -108,6 +115,7 @@ public struct ResolutionCandidate: Equatable, AuthorPairing {
         self.reason = reason
         self.tier = tier
         self.eliminatedPairings = eliminatedPairings
+        self.initialAsFamilyOnly = initialAsFamilyOnly
     }
 
     /// 這筆候選在一次解析內的唯一識別：`"<citekey>:<authorIndex>"`。
@@ -170,10 +178,15 @@ public struct AmbiguousMatch: Equatable {
     /// 碰撞發生在哪個提名層（#303）。initials 碰撞（93/724 的「姓＋首字母」共鍵）
     /// 與 exact 同名是不同的情報，呈現面要分得出來。
     public var tier: ResolutionTier
+    /// `personKeys` 裡**只靠「首字母當姓」的鍵**命中的那幾個（#760），已排序。只有 initials 層可能非空。
+    /// 刻意無預設值，理由同 `ResolutionCandidate.initialAsFamilyOnly`。
+    public var initialAsFamilyOnlyKeys: [String]
 
     /// 少於兩個 key 回 `nil`——**「歧義只有一個候選」在型別層不可表達**。
+    /// `initialAsFamilyOnlyKeys` 只留 `personKeys` 的成員：標到名單以外的人沒有意義。
     public init?(entryID: UUID, citekey: String, authorIndex: Int,
-                 literal: String, personKeys: Set<String>, tier: ResolutionTier) {
+                 literal: String, personKeys: Set<String>, tier: ResolutionTier,
+                 initialAsFamilyOnlyKeys: Set<String>) {
         guard personKeys.count >= 2 else { return nil }
         self.entryID = entryID
         self.citekey = citekey
@@ -181,6 +194,7 @@ public struct AmbiguousMatch: Equatable {
         self.literal = literal
         self.personKeys = personKeys.sorted()
         self.tier = tier
+        self.initialAsFamilyOnlyKeys = initialAsFamilyOnlyKeys.intersection(personKeys).sorted()
     }
 
     /// 這筆歧義的唯一識別：`"<entryID>:<authorIndex>"`。
@@ -276,15 +290,20 @@ public enum PersonResolver {
                 //
                 // 沒有任何 tier 命中＝合法長期狀態，**不回報**——報出來會讓報告被
                 // 噪音淹沒，而被淹沒的報告等於沒有報告。
+                // initials 層逐人記下「共用的鍵是不是**全部**都屬於首字母當姓」（#760）。命中集合就是這張表的 key，
+                // 提名不受影響；只要有一把鍵的姓是真的姓，那個人就不屬於這一類
+                var initialsHits: [String: Bool] = [:]
+                for k in LooseNameKey.initialsKeys(literal) {
+                    let weak = LooseNameKey.isInitialAsFamilyKey(k)
+                    for person in initialsMap[k] ?? [] { initialsHits[person] = (initialsHits[person] ?? true) && weak }
+                }
                 let tiers: [(ResolutionTier, Set<String>, String)] = [
                     (.exact, exactMap[norm] ?? [], "alias 完全命中"),
                     (.confirmedElsewhere, Set(confirmedByLiteral[norm]?.keys ?? [:].keys),
                      "同 literal 已於他處 confirmed"),
                     (.reorder, reorderMap[LooseNameKey.reorderKey(literal)] ?? [],
                      "token 重排命中"),
-                    (.initials,
-                     Set(LooseNameKey.initialsKeys(literal).flatMap { initialsMap[$0] ?? [] }),
-                     "姓＋首字母命中"),
+                    (.initials, Set(initialsHits.keys), "姓＋首字母命中"),
                 ]
                 // 跨 tier 淘汰累計（R2-fix R3-6，spec R7 後果 b）：高 tier 的命中
                 // 被否決**清空**而 fall-through 時，低 tier 的提名同樣要留痕——
@@ -300,6 +319,7 @@ public enum PersonResolver {
                     }
                     eliminated.formUnion(rawHits.subtracting(hits))
                     guard !hits.isEmpty else { continue }
+                    let initialAsFamily: Set<String> = tier == .initials ? hits.filter { initialsHits[$0] == true } : []
                     if hits.count == 1, let key = hits.first {
                         var reason = baseReason
                         // R3-7：confirmed-elsewhere 的弱血統可見——exact 血統不加噪音
@@ -318,6 +338,9 @@ public enum PersonResolver {
                                 reason += "（rule: \(weak.joined(separator: "、"))）"
                             }
                         }
+                        if initialAsFamily.contains(key) {
+                            reason += "（首字母當姓：共用的鍵裡姓的每一段都只有一個字母，多半是首字母而不是姓）"
+                        }
                         // **淘汰而得的唯一命中要留痕**（R1-fix B7）：同 tier 餘一
                         // 與高 tier 全滅 fall-through 兩種來源都算——去重後計人
                         if !eliminated.isEmpty {
@@ -326,10 +349,12 @@ public enum PersonResolver {
                         candidates.append(ResolutionCandidate(
                             citekey: entry.citekey, authorIndex: i, literal: literal,
                             personKey: key, reason: reason, tier: tier,
-                            eliminatedPairings: eliminated.count))
+                            eliminatedPairings: eliminated.count,
+                            initialAsFamilyOnly: initialAsFamily.contains(key)))
                     } else if let m = AmbiguousMatch(entryID: entry.id, citekey: entry.citekey,
                                                      authorIndex: i, literal: literal,
-                                                     personKeys: hits, tier: tier) {
+                                                     personKeys: hits, tier: tier,
+                                                     initialAsFamilyOnlyKeys: initialAsFamily) {
                         ambiguities.append(m)
                     }
                     break   // 最高命中 tier 之後全部抑制——同配對不重複出現

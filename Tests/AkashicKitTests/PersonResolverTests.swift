@@ -78,6 +78,81 @@ final class PersonResolverTests: XCTestCase {
                        ["chen-chi-hsin", "chen-chun-houh"])
     }
 
+    // MARK: - 只靠「首字母當姓」的鍵命中（#760）
+
+    /// 一個 literal 對一個人（一個別名），回唯一的候選。
+    private func onlyCandidate(_ literal: String, _ alias: String,
+                               file: StaticString = #filePath, line: UInt = #line) throws -> ResolutionCandidate {
+        let r = PersonResolver.resolve(entries: [entry("x2025", literal: literal)],
+                                       people: [person("p", names: [alias])], rejected: [], confirmed: [:])
+        XCTAssertTrue(r.ambiguities.isEmpty, "\(literal) → \(alias)", file: file, line: line)
+        return try XCTUnwrap(r.candidates.count == 1 ? r.candidates.first : nil,
+                             "\(literal) → \(alias)：\(r.candidates)", file: file, line: line)
+    }
+
+    // spectra-scenario: person-resolution / A different family name reached through an initial is marked
+    // spectra-scenario: person-resolution / A different family name reached through an initial is marked / Which shared keys mark a candidate
+    func testWhichSharedKeysMarkACandidate() throws {
+        let rows: [(literal: String, alias: String, shared: Set<String>, marked: Bool)] = [
+            ("J. Stone", "J. Smith", ["j s"], true),
+            ("H-H Liu", "H-H Lu", ["h-h l"], true),
+            ("Liu, H.-H.", "Liu, Hsin-Hui", ["liu hh"], false),
+            ("J. Smith", "John Smith", ["smith j"], false),
+            ("O, J.", "O, Jin", ["o j"], true),        // 真的只有一個字母的姓：鍵分不出來，仍提名
+            ("J-2 Stone", "J-2 Smith", ["j-2 s"], false),   // 數字不是字母
+            ("HH Liu", "HH Lu", ["hh l"], false),      // 沒有分隔的首字母：不在 #760 範圍（#953）
+        ]
+        for row in rows {
+            let label = "\(row.literal) → \(row.alias)"
+            XCTAssertEqual(LooseNameKey.initialsKeys(row.literal).intersection(LooseNameKey.initialsKeys(row.alias)),
+                           row.shared, label)
+            let c = try onlyCandidate(row.literal, row.alias)
+            XCTAssertEqual(c.tier, .initials, label)
+            XCTAssertEqual(c.initialAsFamilyOnly, row.marked, label)
+            XCTAssertEqual(c.reason.contains("首字母當姓"), row.marked, "reason 揭露這一類：\(c.reason)")
+        }
+    }
+
+    // 有一把鍵的姓是真的姓，就不是這一類——標記要的是「全部」命中的鍵都屬於它，不是「有一把」
+    func testOneRealFamilyKeyIsEnoughToLeaveACandidateUnmarked() throws {
+        // 兩個別名各給一把共用鍵：`j s`（首字母當姓）與 `smith j`（真的姓）
+        let r = PersonResolver.resolve(entries: [entry("x2025", literal: "J. Smith")],
+                                       people: [person("p", names: ["J. Stone", "John Smith"])],
+                                       rejected: [], confirmed: [:])
+        XCTAssertEqual(r.candidates.map(\.tier), [.initials])
+        XCTAssertEqual(r.candidates.map(\.initialAsFamilyOnly), [false], "\(r.candidates)")
+    }
+
+    // spectra-scenario: person-resolution / A marked candidate is still nominated
+    // spectra-scenario: person-resolution / A marked candidate is still nominated / J. Stone still nominates J. Smith
+    func testMarkedCandidateIsStillNominated() throws {
+        let c = try onlyCandidate("J. Stone", "J. Smith")
+        XCTAssertEqual(c.personKey, "p")
+        XCTAssertEqual(c.tier, .initials)
+        XCTAssertTrue(c.initialAsFamilyOnly)
+    }
+
+    // spectra-scenario: person-resolution / An ambiguity names the persons in the class
+    // spectra-scenario: person-resolution / An ambiguity names the persons in the class / J. Smith hits two people
+    func testAmbiguityNamesOnlyThePersonsHitThroughAnInitialAsFamily() {
+        let r = PersonResolver.resolve(
+            entries: [entry("x2025", literal: "J. Smith")],
+            people: [person("a", names: ["John Smith"]), person("b", names: ["J. Stone"])],
+            rejected: [], confirmed: [:])
+        XCTAssertTrue(r.candidates.isEmpty, "\(r.candidates)")
+        XCTAssertEqual(r.ambiguities.map(\.personKeys), [["a", "b"]])
+        XCTAssertEqual(r.ambiguities.first?.tier, .initials)
+        XCTAssertEqual(r.ambiguities.first?.initialAsFamilyOnlyKeys, ["b"])
+    }
+
+    // 其他層不做這個判斷：exact 命中的名字即使也有首字母當姓的鍵，也不標
+    func testOnlyTheInitialsTierCarriesTheMark() throws {
+        // `J. S.` 的兩把鍵都屬於首字母當姓，所以少了層的條件就會被標
+        let c = try onlyCandidate("J. S.", "J. S.")
+        XCTAssertEqual(c.tier, .exact)
+        XCTAssertFalse(c.initialAsFamilyOnly)
+    }
+
     // MARK: - confirmed-elsewhere
 
     func testConfirmationElsewhereNominatesSameLiteral() {
@@ -184,7 +259,7 @@ final class PersonResolverTests: XCTestCase {
         let other = entry("d2021", literal: "Che Cheng")
         let cand = { (ck: String) in ResolutionCandidate(
             citekey: ck, authorIndex: 0, literal: "Che Cheng", personKey: "cheng-che",
-            reason: "alias 完全命中", tier: .exact, eliminatedPairings: 0) }
+            reason: "alias 完全命中", tier: .exact, eliminatedPairings: 0, initialAsFamilyOnly: false) }
         let out = PersonResolver.apply([cand("c2020"), cand("d2021")], to: [a, b, other])
         XCTAssertEqual(out.map(\.id), [a.id, b.id, other.id], "順序與身分不變")
         XCTAssertEqual(out[0].authors, [.literal("Ulf Olsson")], "另一筆不得被換成同一份")
@@ -217,7 +292,7 @@ final class PersonResolverTests: XCTestCase {
         let other = entry("d2021", literal: "Che Cheng")
         let cand = { (ck: String) in ResolutionCandidate(
             citekey: ck, authorIndex: 0, literal: "Che Cheng", personKey: "cheng-che",
-            reason: "alias 完全命中", tier: .exact, eliminatedPairings: 0) }
+            reason: "alias 完全命中", tier: .exact, eliminatedPairings: 0, initialAsFamilyOnly: false) }
         let out = PersonResolver.apply([cand("c2020"), cand("d2021")], to: [edited, stale, other])
         XCTAssertEqual(out[0], edited, "被編輯的那份一個位元都不動")
         XCTAssertEqual(out[1], stale)
@@ -231,7 +306,7 @@ final class PersonResolverTests: XCTestCase {
         let other = entry("d2021", literal: "Che Cheng")
         let cand = ResolutionCandidate(
             citekey: "d2021", authorIndex: 0, literal: "Che Cheng", personKey: "cheng-che",
-            reason: "alias 完全命中", tier: .exact, eliminatedPairings: 0)
+            reason: "alias 完全命中", tier: .exact, eliminatedPairings: 0, initialAsFamilyOnly: false)
         for _ in 0..<5 {   // 舊的 byID 對應順序取決於 hash seed——多跑幾次
             let out = PersonResolver.apply([cand], to: [x, y, other])
             XCTAssertEqual(out[0], x); XCTAssertEqual(out[1], y)
@@ -245,7 +320,7 @@ final class PersonResolverTests: XCTestCase {
         var y = x; y.citekey = "y2019"; y.authors = [.literal("Ulf Olsson")]
         let cand = ResolutionCandidate(
             citekey: "x2019", authorIndex: 0, literal: "Che Cheng", personKey: "cheng-che",
-            reason: "alias 完全命中", tier: .exact, eliminatedPairings: 0)
+            reason: "alias 完全命中", tier: .exact, eliminatedPairings: 0, initialAsFamilyOnly: false)
         XCTAssertEqual(PersonResolver.apply([cand], to: [x, y]), [x, y])
     }
 

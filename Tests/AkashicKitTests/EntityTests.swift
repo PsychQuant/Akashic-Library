@@ -18,7 +18,7 @@ final class EntityTests: XCTestCase {
         XCTAssertEqual(candidates, [ResolutionCandidate(
             citekey: "a2020b", authorIndex: 0, literal: "Che Cheng",
             personKey: "cheng-che", reason: "alias 完全命中", tier: .exact,
-            eliminatedPairings: 0)])
+            eliminatedPairings: 0, initialAsFamilyOnly: false)])
     }
 
     func testMatchIsCaseAndWhitespaceInsensitive() {
@@ -91,10 +91,13 @@ final class EntityTests: XCTestCase {
 
     /// 「歧義只有一個候選」在型別層不可表達。
     func testAmbiguousMatchRefusesFewerThanTwoKeys() {
-        XCTAssertNil(AmbiguousMatch(entryID: UUID(), citekey: "a", authorIndex: 0, literal: "X", personKeys: [], tier: .exact))
-        XCTAssertNil(AmbiguousMatch(entryID: UUID(), citekey: "a", authorIndex: 0, literal: "X", personKeys: ["one"], tier: .exact))
+        XCTAssertNil(AmbiguousMatch(entryID: UUID(), citekey: "a", authorIndex: 0, literal: "X", personKeys: [], tier: .exact,
+                                    initialAsFamilyOnlyKeys: []))
+        XCTAssertNil(AmbiguousMatch(entryID: UUID(), citekey: "a", authorIndex: 0, literal: "X", personKeys: ["one"], tier: .exact,
+                                    initialAsFamilyOnlyKeys: []))
         XCTAssertNotNil(AmbiguousMatch(entryID: UUID(), citekey: "a", authorIndex: 0, literal: "X",
-                                       personKeys: ["one", "two"], tier: .exact))
+                                       personKeys: ["one", "two"], tier: .exact,
+                                       initialAsFamilyOnlyKeys: []))
     }
 
     func testResolvedKeyAuthorsAreNotCandidates() {

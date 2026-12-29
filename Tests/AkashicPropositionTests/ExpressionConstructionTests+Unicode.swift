@@ -586,8 +586,9 @@ extension ExpressionConstructionTests {
         manifestURL: URL,
         generatedURL: URL
     ) throws {
-        let runRoot = URL(fileURLWithPath: "/tmp/akashic-214-red-unicode", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        // #947: no fixed folder above the run's own one — a fixed /tmp folder belongs to whichever account made it
+        let runRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("akashic-214-red-unicode-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: runRoot, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: runRoot) }
         let outputURL = runRoot.appendingPathComponent("UnicodeNormalizationTablesV1.swift")

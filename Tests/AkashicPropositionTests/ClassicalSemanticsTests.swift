@@ -62,15 +62,9 @@ final class ClassicalSemanticsTests: XCTestCase {
         _ source: String
     ) throws -> (status: Int32, output: String) {
         let fileManager = FileManager.default
-        let scratchRoot = URL(
-            fileURLWithPath: "/tmp/akashic-214-red-classical",
-            isDirectory: true
-        )
-        try fileManager.createDirectory(
-            at: scratchRoot,
-            withIntermediateDirectories: true
-        )
-        let directory = scratchRoot.appendingPathComponent(UUID().uuidString)
+        // #947: no fixed folder above the run's own one — a fixed /tmp folder belongs to whichever account made it
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("akashic-214-red-classical-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(
             at: directory,
             withIntermediateDirectories: true

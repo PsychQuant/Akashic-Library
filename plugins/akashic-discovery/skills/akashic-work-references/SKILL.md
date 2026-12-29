@@ -99,7 +99,7 @@ safari-browser open --new-tab --profile "<P>" "<U>"
 
 **不要用視窗編號鎖**（`--window N --tab-in-window T`）：Safari 的視窗編號依前後順序排，使用者一切換視窗，同一個編號就指到別的視窗。2026-09-24 落地時就發生過一次，其中一步報了「無法取得 tab 8 of window 7」；那次讀回的資料經 id 核對是正確的，但這純屬運氣。
 
-每一次取得都用同一個頁內 fetch 讀法（`akashic-fetch-fulltext/scripts/fetch-fulltext.sh` 的模式），**每次請求換一個新的變數名**，而且**一次取得的五個步驟寫在同一次 Bash 呼叫裡**（開頭的守衛擋住變數遺失）：
+每一次取得都用同一個頁內 fetch 讀法（寫法在下面的區塊），**每次請求換一個新的變數名**，而且**一次取得的五個步驟寫在同一次 Bash 呼叫裡**（開頭的守衛擋住變數遺失）：
 
 ```bash
 set -euo pipefail

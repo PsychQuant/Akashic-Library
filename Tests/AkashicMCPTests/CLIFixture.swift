@@ -63,7 +63,7 @@ enum CLIFixture {
         // `readDataToEndOfFile()` 各自阻塞到 EOF，沒有共享可變狀態，DispatchGroup
         // 保證兩邊都讀完才回。（`CLITestHarness` 用同一個 API 而不需要這些，是因為
         // 它把 stdout/stderr 併成一根管子——兩根照抄那個寫法會 deadlock。）
-        var outData = Data(), errData = Data()
+        nonisolated(unsafe) var outData = Data(), errData = Data()   // 各由一條執行緒寫一次；`group.wait()` 之後才讀
         let group = DispatchGroup()
         DispatchQueue.global().async(group: group) {
             outData = out.fileHandleForReading.readDataToEndOfFile()

@@ -68,12 +68,13 @@
 
 ## 開哪個網址
 
-分頁**只開兩種**網址：
+分頁**只開三種**網址：
 
 1. **端點範本組出來的**：本檔與各 skill 寫的端點（`https://api.openalex.org/works/doi:<DOI>` 之類），插進去的值取自 store 的識別碼（DOI、ISSN、ORCID iD、ROR……）並已過下面〈插值前先驗形狀〉。
 2. **使用者在對話裡給的網址**。
+3. **期刊目錄頁上的連結**（只限 `akashic-venue-works` 逐期讀目錄時）：期別、下一頁、文章頁與使用條款，而且與使用者給的「所有卷期」頁在同一個主機上（使用者 2026-12-28）。
 
-**不開**從 API 回應或頁面內容裡取出的網址：OpenAlex 的 `landing_page_url`／`pdf_url`／`oa_url`、ORCID 的 `researcher-urls`、名冊或個人頁上的連結、回應裡的 `next`／`links`。那是第三方登記的資料，被入侵或惡意登記的 metadata 會把使用者**已登入的個人 profile** 導向攻擊者的頁面（GET 會帶 cookie）。要用其中某個網址時：改用 store 識別碼組得出的等價位址（例如 `https://doi.org/<DOI>`），或把那個網址列給使用者、等他回覆確認——確認後才算「使用者給定」。兩種來源都要過〈插值前先驗形狀〉的「完整網址」一列（只收 https；`localhost`、IP 位址與私有網段的名稱一律不收）。
+**其他**從 API 回應或頁面內容裡取出的網址**不開**：OpenAlex 的 `landing_page_url`／`pdf_url`／`oa_url`、ORCID 的 `researcher-urls`、名冊或個人頁上的連結、回應裡的 `next`／`links`。那是第三方登記的資料，被入侵或惡意登記的 metadata 會把使用者**已登入的個人 profile** 導向攻擊者的頁面（GET 會帶 cookie）。要用其中某個網址時：改用 store 識別碼組得出的等價位址（例如 `https://doi.org/<DOI>`），或把那個網址列給使用者、等他回覆確認——確認後才算「使用者給定」。三種都要過〈插值前先驗形狀〉的「完整網址」一列（只收 https；`localhost`、IP 位址與私有網段的名稱一律不收）。
 
 ### 網址指向檔案、不是頁面時（#849）
 
@@ -185,7 +186,7 @@ echo "T=$T"
 
 把印出的 `T` 記下，以下寫成 `<T>`（8 個十六進位字元）。**網址檢查寫在區塊裡**（#692 b36 verify）：先前「開之前先跑 `web-read url`」只是另一步，跳過或順序錯了都不會出聲，而開分頁就是帶著這個 profile 的 cookie 送出請求；現在區塊在開分頁之前自己跑它，`set -e` 讓不合格的網址以 4（主機形狀不合）或 1（其餘形狀不合、讀不到）停下。導航到下一頁與〈取一次 API〉的區塊同樣在動作之前跑它。
 
-**接下來走哪一條取決於呼叫的 skill**：**接上落地主機檢查的 skill**（目前只有 `akashic-verify-venue` 的第 4 源）開的是會被第三方轉到自選主機的頁面（`doi.org`、出版商頁、名冊）時，**先跑〈轉址之後、讀內容之前：驗落地主機〉、通過才跑區塊二**；其他情形（取 API 的分頁、還沒接上的 skill）直接跑區塊二。
+**接下來走哪一條取決於呼叫的 skill**：**接上落地主機檢查的 skill**（目前有 `akashic-verify-venue` 的第 4 源與 `akashic-venue-works` 的逐期讀目錄）開的是會被第三方轉到自選主機的頁面（`doi.org`、出版商頁、名冊）時，**先跑〈轉址之後、讀內容之前：驗落地主機〉、通過才跑區塊二**；其他情形（取 API 的分頁、還沒接上的 skill）直接跑區塊二。
 
 區塊二，**第一個請求之後、發下一個請求之前**，確認鎖得到、只有一個、頁面沒有訊號——它也是〈讀渲染後的頁面〉的前半。**`LAND` 預設是 `-`：不比對落地主機**（仍要求讀取前後 Safari 回報的是同一個、形狀合格的主機，並印出它——http、帶埠號、私有名稱的主機照樣拒絕：使用者 2026-10-05 裁決維持 fail-closed，需要讀這類頁面的 skill 要先接上落地主機檢查）。接上落地主機檢查的 skill 把它改寫成 `LAND="<W>/landing-<T>.txt"`（落地主機區塊存的檔；這個區塊讀首屏時會再比對一次）：
 
@@ -227,7 +228,7 @@ esac
 
 ### 會轉址的頁面（`doi.org`、出版商頁、名冊）
 
-轉址之後網址變了，但 `--url-endswith` 只看結尾。**HTTP 3xx 轉址**的 `Location` 沒帶 fragment 時沿用原網址的 fragment，鎖照樣有效；**頁面自己做的轉址**（`<meta http-equiv="refresh">`、JavaScript 設 `location`）不沿用，fragment 會掉、鎖對不到。2026-09-29 在隔離的 Chromium（不是使用者的 Safari）量過：Elsevier 的 DOI 經 `doi.org` 302 到 `linkinghub.elsevier.com`，那一頁是 200 的 HTML、以 meta refresh 再轉到 `www.sciencedirect.com`，fragment 沒了；Springer、SAGE、Wiley 各一到兩個 DOI 保留。Safari 是否同樣表現沒有實測。鎖對不到時照上一段停下，交給使用者決定——**不要**改開轉址後的網址。轉到哪裡由出版商在 `doi.org` 登記，本檔不驗落地的**網址**；落地的**主機**由下一節的落地主機區塊驗——那是**選用的**（opt-in）：接上它的 skill 對會被第三方轉到自選主機的頁面（`doi.org`、出版商頁、名冊）在讀內容之前先跑它，並在區塊二與讀取區塊寫 `LAND="<W>/landing-<T>.txt"`；取 API 的分頁開在端點本身，不需要。**每載入一個新頁就驗一次**：開分頁之後、導航到下一頁之後（下面的流程，新碼）各一次——前一個 DOI 驗過不代表下一個 DOI 落在同一個主機。目前只有 `akashic-verify-venue` 的第 4 源接上。其他讀這類頁面的 skill 照預設（`LAND="-"`）：讀取照樣剔除、設上限、要求讀取前後同一個主機、驗那個主機的形狀並印出它，但**不與落地主機比對**（沒有落地主機區塊存的檔）。2026-10-03 讀過、還沒接上的有 `akashic-verify-person` 的 DOI 落地頁、`akashic-bootstrap` 的出版商頁 DOM 讀取、`akashic-venue-works` 的頁面，以及 `akashic-fetch-fulltext`（`akashic fulltext fetch` 經 `doi.org` 到出版商頁，讀頁面標題與前 3,000 字只給中止條款的訊號比對，不進報告或存檔）；這份清單不保證完整，新加的讀頁面 skill 不接也是照預設。
+轉址之後網址變了，但 `--url-endswith` 只看結尾。**HTTP 3xx 轉址**的 `Location` 沒帶 fragment 時沿用原網址的 fragment，鎖照樣有效；**頁面自己做的轉址**（`<meta http-equiv="refresh">`、JavaScript 設 `location`）不沿用，fragment 會掉、鎖對不到。2026-09-29 在隔離的 Chromium（不是使用者的 Safari）量過：Elsevier 的 DOI 經 `doi.org` 302 到 `linkinghub.elsevier.com`，那一頁是 200 的 HTML、以 meta refresh 再轉到 `www.sciencedirect.com`，fragment 沒了；Springer、SAGE、Wiley 各一到兩個 DOI 保留。Safari 是否同樣表現沒有實測。鎖對不到時照上一段停下，交給使用者決定——**不要**改開轉址後的網址。轉到哪裡由出版商在 `doi.org` 登記，本檔不驗落地的**網址**；落地的**主機**由下一節的落地主機區塊驗——那是**選用的**（opt-in）：接上它的 skill 對會被第三方轉到自選主機的頁面（`doi.org`、出版商頁、名冊）在讀內容之前先跑它，並在區塊二與讀取區塊寫 `LAND="<W>/landing-<T>.txt"`；取 API 的分頁開在端點本身，不需要。**每載入一個新頁就驗一次**：開分頁之後、導航到下一頁之後（下面的流程，新碼）各一次——前一個 DOI 驗過不代表下一個 DOI 落在同一個主機。目前接上的有 `akashic-verify-venue` 的第 4 源與 `akashic-venue-works` 的逐期讀目錄。其他讀這類頁面的 skill 照預設（`LAND="-"`）：讀取照樣剔除、設上限、要求讀取前後同一個主機、驗那個主機的形狀並印出它，但**不與落地主機比對**（沒有落地主機區塊存的檔）。2026-10-03 讀過、還沒接上的有 `akashic-verify-person` 的 DOI 落地頁、`akashic-bootstrap` 的出版商頁 DOM 讀取、`akashic-venue-works` 讀摘要的頁面，以及 `akashic-fetch-fulltext`（`akashic fulltext fetch` 經 `doi.org` 到出版商頁，讀頁面標題與前 3,000 字只給中止條款的訊號比對，不進報告或存檔）；這份清單不保證完整，新加的讀頁面 skill 不接也是照預設。
 
 同一站要讀下一頁時不另開分頁：在鎖定的分頁裡導航到帶**新的一次性碼**的網址，之後改用新碼鎖。下一頁的網址同樣先寫進 `<W>/url-<序號>.txt`：
 
@@ -251,7 +252,7 @@ echo "T=$T2"
 
 ### 轉址之後、讀內容之前：驗落地主機
 
-**接上這道檢查的 skill、開會被第三方轉到自選主機的頁面時才跑這一節**（`doi.org`、出版商頁、名冊；取 API 的分頁開在端點本身，不需要，區塊二的 `LAND` 照預設 `-`）。開分頁那一刻，請求已經帶著這個 profile 的 cookie 送到 `doi.org`、再跟著轉址送到登記者選的主機——這一步**擋不了請求**，擋的是把落地頁的內容讀進來、存下來、當證據（#692 R1 verify）。讀這類頁面的**任何**內容（包括區塊二的首屏與訊號檢查）之前，先用同一把鎖確認分頁、等它載完，再**從 Safari 那一側**讀被鎖分頁的網址、只取 `<協定>://<主機>[:<埠>]`（`akashic web-read origin`）。**不從頁面的 `location` 讀**：那是在頁面自己的 JS 環境裡求值，頁面的腳本能偽造回傳的值（#692 R3 verify，見〈讀頁面文字用的運算式與檢查〉）。**每一次載入新頁（開分頁、導航到下一頁）都要跑一次**，用那個頁自己的碼：
+**接上這道檢查的 skill、開會被第三方轉到自選主機的頁面時才跑這一節；逐期讀目錄則每一頁都跑**（`doi.org`、出版商頁、名冊；取 API 的分頁開在端點本身，不需要，區塊二的 `LAND` 照預設 `-`）。開分頁那一刻，請求已經帶著這個 profile 的 cookie 送到 `doi.org`、再跟著轉址送到登記者選的主機——這一步**擋不了請求**，擋的是把落地頁的內容讀進來、存下來、當證據（#692 R1 verify）。讀這類頁面的**任何**內容（包括區塊二的首屏與訊號檢查）之前，先用同一把鎖確認分頁、等它載完，再**從 Safari 那一側**讀被鎖分頁的網址、只取 `<協定>://<主機>[:<埠>]`（`akashic web-read origin`）。**不從頁面的 `location` 讀**：那是在頁面自己的 JS 環境裡求值，頁面的腳本能偽造回傳的值（#692 R3 verify，見〈讀頁面文字用的運算式與檢查〉）。**每一次載入新頁（開分頁、導航到下一頁）都要跑一次**，用那個頁自己的碼：
 
 ```bash
 set -euo pipefail

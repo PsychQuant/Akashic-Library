@@ -63,21 +63,30 @@ final class LaunchState {
         watcher?.stop()   // 舊 watcher 監看舊 universe 目錄，已無意義
         watcher = nil
         do {
-            // #101：一律經 AppState，不自己建；#116：監看目標依佈局現況推導。
-            // **provider 捕捉 immutable snapshot 而非 state**（verify F2）：provider 在
-            // watcher queue 上執行，直接讀 state.store 是與 MainActor 上 switchFile
-            // 寫入的未同步競態（probe 實測到 torn pair）。LibraryStore 全 let——換
-            // universe 時本函式重建 watcher，snapshot 永遠對應這個 watcher 的 universe。
-            let store = state.store
-            let newWatcher = FileWatcher(directoryProvider: { FileWatcher.watchTargets(for: store) }) {
-                Task { @MainActor in
-                    try? state.externalReload()
-                }
-            }
+            let newWatcher = Self.makeWatcher(for: state)
             try newWatcher.start()
             self.watcher = newWatcher
         } catch {
             switchFileError = "已切換到「\(key)」，但外部變更監看未能啟動——外部編輯不會自動同步（重啟 App 可恢復）"
+        }
+    }
+
+    /// 監看 `state` 目前的 universe；外部（CLI/MCP/git）變更 → 主執行緒 reload + 同步時戳
+    ///（sidebar 顯示「外部變更已同步」；App 為 write-through 模型，詳見 AppState.lastExternalSyncAt 的邊界說明）。
+    private static func makeWatcher(for state: AppState) -> FileWatcher {
+        // #101：一律經 AppState，不自己建；#116：監看目標依佈局現況推導。
+        // **provider 捕捉 store 的 snapshot 而非 state**（verify F2）：provider 在
+        // watcher queue 上執行，直接讀 state.store 是與 MainActor 上 switchFile
+        // 寫入的未同步競態（probe 實測到 torn pair）。換 universe 時 switchFile 重建
+        // watcher，snapshot 永遠對應這個 watcher 的 universe。
+        // `nonisolated(unsafe)` 的依據：provider 只讀 store 的 `root` 與由它推出的路徑，`root` 是 let。
+        nonisolated(unsafe) let store = state.store
+        // 同上：`state` 只在下面的 MainActor task 裡用，watcher queue 上不碰它。
+        nonisolated(unsafe) let mainState = state
+        return FileWatcher(directoryProvider: { FileWatcher.watchTargets(for: store) }) {
+            Task { @MainActor in
+                try? mainState.externalReload()
+            }
         }
     }
 
@@ -90,17 +99,7 @@ final class LaunchState {
             let root = resolved.root
             let state = AppState(root: root, key: resolved.key)
             try state.load()
-            // #101：一律經 AppState，不自己建；#116：同上，佈局感知 + rebind；
-            // snapshot 理由同 switchFile 處（verify F2）
-            let store = state.store
-            let watcher = FileWatcher(directoryProvider: { FileWatcher.watchTargets(for: store) }) {
-                // 外部（CLI/MCP/git）變更 → 主執行緒 reload + 同步時戳
-                //（sidebar 顯示「外部變更已同步」；App 為 write-through 模型，
-                //  詳見 AppState.lastExternalSyncAt 的邊界說明）
-                Task { @MainActor in
-                    try? state.externalReload()
-                }
-            }
+            let watcher = Self.makeWatcher(for: state)
             try watcher.start()
             self.watcher = watcher
             phase = .ready(state)

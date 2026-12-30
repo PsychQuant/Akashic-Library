@@ -39,7 +39,8 @@ import XCTest
 /// - 違規**來源未知**：可能是測試逃逸，也可能是外部程序（編輯器／同步／
 ///   使用者操作 store）。訊息如實說，不預設有罪
 /// - swift-testing（`@Test`）在獨立 process 跑，不在本偵測器保護內
-public final class RealHomeSandboxGuard: NSObject, XCTestObservation {
+/// - `@unchecked Sendable`：只在載入時啟用一次，之後由 XCTest 在主執行緒依序呼叫
+public final class RealHomeSandboxGuard: NSObject, XCTestObservation, @unchecked Sendable {
     public static let shared = RealHomeSandboxGuard()
 
     /// 違規處置。預設 stop-the-world（本 process）；守衛自測可注入收集版。

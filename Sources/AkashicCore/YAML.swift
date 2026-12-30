@@ -62,7 +62,8 @@ public enum StoreYAMLError: Error, LocalizedError, Equatable, SanitizedErrorDesc
 /// store 格式刻意只存秒精度（無 fractional seconds）——truncation 是規格不是 bug。
 /// canary 比對前必須把模型的 Date 正規化到同一精度（R5 CRITICAL：次秒 Date 的
 /// 合法寫入被 identity 比對誤拒）。
-private let isoFormatter: ISO8601DateFormatter = {
+/// `nonisolated(unsafe)`：這個 class 的文件說可以從多個執行緒使用，設定好之後也沒有人改它。
+private nonisolated(unsafe) let isoFormatter: ISO8601DateFormatter = {
     let f = ISO8601DateFormatter()
     f.formatOptions = [.withInternetDateTime]
     return f
@@ -430,7 +431,8 @@ public enum EntryYAML {
     /// 間分歧（merge 面產物他家 loader 會展開/報錯）。顯式 core tag（`!!int 123`）
     /// 與 plain `123` 在 Yams resolved-tag 層不可區分——接受並正規化為 plain
     /// （已記載於 §5 的保真邊界）。
-    static let fieldsKeyTags: [Tag] = [
+    /// `nonisolated(unsafe)`：`Tag` 是 Yams 的 class、沒有標 Sendable；這裡只拿來比對，不改它。
+    nonisolated(unsafe) static let fieldsKeyTags: [Tag] = [
         Tag(.str), Tag(.int), Tag(.float), Tag(.bool), Tag(.null), Tag(.timestamp),
     ]
 
@@ -1704,7 +1706,7 @@ public enum PersonYAML {
 /// 加進 `knownLabels`，並在 `subsumes` 補上它與既有形狀的層級關係（若有）。
 /// **可由 schema 推出的上位標籤不寫進檔案**——「person 是 agent」是 schema 的事實，
 /// 不是每一筆記錄的事實，寫進每個檔是把同一件事複製 N 份。
-public enum EntityKind: String, CaseIterable {
+public enum EntityKind: String, CaseIterable, Sendable {
     case work
     case person
     case organization
@@ -1829,7 +1831,7 @@ extension PersonYAML {
     /// 新增維度要改 code，那是刻意的：維度是結構，不是資料。
     /// **affiliations 不在此清單內**：它的值是 `OrgRef`（指涉或字面），不是字串，
     /// 所以走自己的編解碼。其餘四個維度的值域來自外部且會變，維持純字串。
-    static let timelineKeys: [(String, WritableKeyPath<PersonProfile, Timeline>)] = [
+    static let timelineKeys: [(String, WritableKeyPath<PersonProfile, Timeline> & Sendable)] = [
         ("ranks", \.ranks),
         ("administrative", \.administrative),
         ("appointments", \.appointments),

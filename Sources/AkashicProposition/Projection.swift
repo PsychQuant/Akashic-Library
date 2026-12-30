@@ -4,13 +4,13 @@ import AkashicStoreIO
 
 /// 依 predicate 分型的 identity 投射。成功 case 會在型別中保存 role 方向；未解析或
 /// 類型錯誤的引數絕不會變成部分成功的投射。
-public enum Projection: Equatable {
+public enum Projection: Equatable, Sendable {
     case authored(person: Person, work: Entry)
     case affiliated(person: Person, organization: Organization)
     case unprojectable(UnprojectableReason)
 }
 
-public enum UnprojectableReason: Equatable {
+public enum UnprojectableReason: Equatable, Sendable {
     case unresolvedSymbol(role: String, literal: String)
     case unknownIdentity(role: String, key: String)
     case wrongEntityKind(role: String, key: String, expected: String)
@@ -19,7 +19,7 @@ public enum UnprojectableReason: Equatable {
 /// 開放世界真值。`authored` 只有在 exact canonical author-list completeness witness
 /// 授權 fully-resolved exclusion 時才能產生 `fails`；`affiliated` 仍沒有 negative gate。
 public enum TruthValue:
-    Equatable, CustomStringConvertible, CustomDebugStringConvertible
+    Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible
 {
     case holds
     case fails
@@ -40,7 +40,7 @@ public enum TruthValue:
 }
 
 public enum UndeterminedReason:
-    Equatable, CustomStringConvertible, CustomDebugStringConvertible
+    Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible
 {
     case notProjectable(UnprojectableReason)
     case noSupportingEvidence
@@ -250,7 +250,7 @@ public struct PropositionModelValidationError:
 }
 
 /// 從單一可信 StoreIO snapshot 取得的不可變 model view。
-public struct PropositionModel {
+public struct PropositionModel: Sendable {
     public let snapshotID: StoreSnapshotID
     public let entriesByKey: [String: Entry]
     public let peopleByKey: [String: Person]
@@ -398,7 +398,7 @@ public struct PropositionModel {
 
 /// Context 不能由互不相關的零件拆配：initializer 是 module-internal，descriptor 一律
 /// 從它保存的不可變 model 推出。
-public struct ValuationContext: Equatable {
+public struct ValuationContext: Equatable, Sendable {
     public let snapshotID: StoreSnapshotID
     public let validAt: ValidDay
     let model: PropositionModel
@@ -414,33 +414,33 @@ public struct ValuationContext: Equatable {
     }
 }
 
-public enum PredicateScope: Equatable {
+public enum PredicateScope: Equatable, Sendable {
     /// Predicate 只讀一份不可變 snapshot，不解讀 valid-time timeline。
     case snapshotScopedTimeInvariant
     /// Predicate 在 context 明示的有效日解讀 temporal evidence。
     case validTimeScoped
 }
 
-public enum EvidenceProjection: Equatable {
+public enum EvidenceProjection: Equatable, Sendable {
     case authored(personKey: String, workKey: String)
     case affiliated(personKey: String, organizationKey: String)
     case unprojectable(UnprojectableReason)
 }
 
-public enum AuthorSlotAssessment: Equatable {
+public enum AuthorSlotAssessment: Equatable, Sendable {
     case supports
     case unresolvedCandidate
     case identityUnresolved
     case doesNotSupport
 }
 
-public enum AffiliationIdentityAssessment: Equatable {
+public enum AffiliationIdentityAssessment: Equatable, Sendable {
     case resolvedMatch
     case unresolvedCandidate
     case differentIdentity
 }
 
-public enum EvidenceItem: Equatable {
+public enum EvidenceItem: Equatable, Sendable {
     case authorSlot(slot: Author, assessment: AuthorSlotAssessment)
     case authorListCompleteness(witness: AuthorListCompletenessWitness)
     case affiliationSegment(
@@ -451,7 +451,7 @@ public enum EvidenceItem: Equatable {
 }
 
 /// Atomic predicate 的完整 typed evidence。Operator trace 只能包住它，不能改寫它。
-public struct AtomicEvidenceTrace: Equatable {
+public struct AtomicEvidenceTrace: Equatable, Sendable {
     public let scope: PredicateScope
     public let projection: EvidenceProjection
     public let evidence: [EvidenceItem]
@@ -479,7 +479,7 @@ public struct AtomicEvidenceTrace: Equatable {
     }
 }
 
-public struct SupervaluationSummary: Equatable {
+public struct SupervaluationSummary: Equatable, Sendable {
     public let completionCount: Int
     public let observedTrue: Bool
     public let observedFalse: Bool
@@ -493,8 +493,8 @@ public struct SupervaluationSummary: Equatable {
 
 /// Expression 每個 syntax occurrence 的唯讀稽核樹。Storage／constructors 留在 module
 /// 內，外部 caller 不能把任意 conclusion 配到另一份 context 或 children。
-public struct EvidenceTrace: Equatable {
-    public enum Kind: Equatable {
+public struct EvidenceTrace: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
         case atom
         case not
         case and
@@ -503,7 +503,7 @@ public struct EvidenceTrace: Equatable {
         case nor
     }
 
-    private indirect enum Storage {
+    private indirect enum Storage: Sendable {
         case atom(
             expression: PropositionExpression,
             context: ValuationContext,
@@ -672,7 +672,7 @@ public struct EvidenceTrace: Equatable {
     }
 }
 
-public struct Valuation: Equatable {
+public struct Valuation: Equatable, Sendable {
     public let expression: PropositionExpression
     public let truth: TruthValue
     public let context: ValuationContext

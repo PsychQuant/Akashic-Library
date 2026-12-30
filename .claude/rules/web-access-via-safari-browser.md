@@ -53,8 +53,8 @@ Crossref、ORCID、DOI 解析、出版商頁面）一直是 skill 層的事；�
     實際行為（2026-12-24 補，#769：web-access.md 的區塊不再用 `close`。讀 safari-browser 的原始碼得知它先切到鎖對到的分頁、再關「第 N 個視窗目前的分頁」，
     關的可能是使用者的分頁（safari-browser#348），沒有實跑；這一項留著，是 2026-09-29 的狀態）。**批次前先用一個站實跑一次**。
   - **鎖不到時怎麼辦**：停下回報、交給使用者決定；**不得**退回 `--url` 子字串、`--window` 或 front tab。
-- **開的網址從哪來**：分頁只開兩種——由 store 的識別碼（DOI、ISSN、ORCID iD…，過形狀表）組進端點範本的網址，或使用者在對話裡給的網址。
-  **API 回應或頁面內容裡取出的網址**（OpenAlex 的 `landing_page_url`／`pdf_url`、ORCID 的 `researcher-urls`、名冊連結、回應的
+- **開的網址從哪來**：分頁只開三種——由 store 的識別碼（DOI、ISSN、ORCID iD…，過形狀表）組進端點範本的網址，使用者在對話裡給的網址，或期刊目錄頁上的連結（只限逐期讀目錄，哪幾種、什麼條件見 `web-access.md` 的〈開哪個網址〉，#955）。
+  **其他從 API 回應或頁面內容裡取出的網址**（OpenAlex 的 `landing_page_url`／`pdf_url`、ORCID 的 `researcher-urls`、名冊連結、回應的
   `next`）**不直接在使用者已登入的 Safari 開**：那是第三方登記的資料，被入侵或惡意登記的 metadata 會把使用者的個人 profile 導向
   攻擊者頁面（GET 會帶 cookie，#634 驗證第 8 列）；改用 store 識別碼組得出的等價位址（`https://doi.org/<DOI>`），或列給使用者、
   等他確認。一律只收 https、拒絕 `localhost`、IP 位址與私有網段的名稱。完整網址不經 shell 字串：寫進暫存檔、以

@@ -165,7 +165,7 @@ public struct AcceptedTime: Equatable, Hashable, Comparable, Sendable {
 
 // MARK: - 已記錄主張與已接受事實
 
-public enum Stance: String, Equatable {
+public enum Stance: String, Equatable, Sendable {
     case asserted
     case denied
     case questioned

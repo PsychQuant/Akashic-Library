@@ -54,7 +54,7 @@ public enum RetrievalWriteShape {
     public static let statusRange = 100...599
 
     /// 呼叫端怎麼稱呼這筆記錄與它的三個鍵——訊息指名呼叫端送來的那個鍵（`references[0].url` 對 `sourceURL`），不是 store 的欄位名。
-    public struct Names {
+    public struct Names: Sendable {
         /// 這筆擷取型記錄（`references[0]`、`來源欄位`）。
         public let record: String
         public let url: String

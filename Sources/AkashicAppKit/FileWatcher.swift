@@ -55,13 +55,13 @@ public enum FileWatcherError: Error, LocalizedError, Equatable, SanitizedErrorDe
 ///   即刻 crash（dispatch 的 non-reentrant 契約），verify F4/F5 兩個 probe 都重現過，
 ///   含 deinit 恰好發生在 queue 上的變體。
 /// - **`onChange` 與 `directoryProvider` 都在 watcher queue 上被呼叫**——回呼內要碰
-///   MainActor 狀態請自行跳轉（App 端用 `Task { @MainActor in … }`）；provider 不得
+///   MainActor 狀態請自行跳轉（App 端用 `Task { @MainActor in … }`）；兩者都標 `@Sendable`，provider 不得
 ///   捕捉跨執行緒可變狀態（App 端捕捉 immutable 的 `LibraryStore` snapshot）。
 /// - stop 之後不再有 onChange 回呼。
 public final class FileWatcher {
-    let directoryProvider: () -> [URL]
+    let directoryProvider: @Sendable () -> [URL]
     let debounce: TimeInterval
-    let onChange: () -> Void
+    let onChange: @Sendable () -> Void
 
     // 以下全部只在 `queue` 上存取
     private var sources: [String: DispatchSourceFileSystemObject] = [:]
@@ -72,8 +72,8 @@ public final class FileWatcher {
     private let queue: DispatchQueue
     private static let queueKey = DispatchSpecificKey<ObjectIdentifier>()
 
-    public init(directoryProvider: @escaping () -> [URL], debounce: TimeInterval = 0.5,
-                onChange: @escaping () -> Void) {
+    public init(directoryProvider: @escaping @Sendable () -> [URL], debounce: TimeInterval = 0.5,
+                onChange: @escaping @Sendable () -> Void) {
         self.directoryProvider = directoryProvider
         self.debounce = debounce
         self.onChange = onChange
@@ -88,7 +88,7 @@ public final class FileWatcher {
 
     /// 固定目錄集合的便利建構（provider 版的常量特例）。
     public convenience init(directories: [URL], debounce: TimeInterval = 0.5,
-                            onChange: @escaping () -> Void) {
+                            onChange: @escaping @Sendable () -> Void) {
         self.init(directoryProvider: { directories }, debounce: debounce, onChange: onChange)
     }
 

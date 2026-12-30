@@ -191,7 +191,7 @@ public struct ISSN: Identifier {
 ///
 /// 正規化：剝掉 `https://doi.org/` 之類的前綴、轉小寫（DOI 的比對規則是
 /// 大小寫不敏感，store 內存一種形式才不會出現「同一個 DOI 的兩種寫法」）。
-public struct DOI: Identifier {
+public struct DOI: Identifier, Sendable {
     public let raw: String
     public let normalized: String
     public static let shapeDescription = "10.<註冊者>/<後綴>"
@@ -226,7 +226,7 @@ public struct DOI: Identifier {
 // MARK: - PMID
 
 /// PubMed 的記錄編號。純數字，無 check digit。
-public struct PMID: Identifier {
+public struct PMID: Identifier, Sendable {
     public let raw: String
     public let normalized: String
     public static let shapeDescription = "純數字"
@@ -249,7 +249,7 @@ public struct PMID: Identifier {
 /// **刻意不把 10 碼換算成 13 碼。** 兩者是同一本書的兩種編碼，但「要不要視為同一個
 /// 識別碼」是尚未裁決的問題（#394 的 Open Questions 之一）——在裁決之前，原樣保存
 /// 來源給的那一種，不自作主張換算。
-public struct ISBN: Identifier {
+public struct ISBN: Identifier, Sendable {
     public let raw: String
     public let normalized: String
     /// 裝幀／版次註記（#394 verify）。**自由文字，不是封閉列舉**——與 `ISSNMedium`
@@ -328,7 +328,7 @@ public struct ISBN: Identifier {
 /// check digit（10 以大寫 `X` 表示）。
 ///
 /// **每人恰一個**——這是 ORCID 的定義，故 person 側是純量而非清單。
-public struct ORCID: Identifier {
+public struct ORCID: Identifier, Sendable {
     public let raw: String
     public let normalized: String
     public static let shapeDescription = "NNNN-NNNN-NNNN-NNNC（末位可為大寫 X）"
@@ -367,7 +367,7 @@ public struct ORCID: Identifier {
 /// ＋ 2 碼十進位 check digit（ISO 7064 MOD 97-10）。
 ///
 /// **每個機構恰一個**——ROR 的定義，故 organization 側是純量。
-public struct ROR: Identifier {
+public struct ROR: Identifier, Sendable {
     public let raw: String
     public let normalized: String
     public static let shapeDescription = "0 ＋ 6 碼 base32 ＋ 2 碼 check digit"

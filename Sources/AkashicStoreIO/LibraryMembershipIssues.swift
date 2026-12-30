@@ -86,8 +86,8 @@ extension LibraryLoad {
 
 /// 改名時被同批遷移的一條 library 成員規則（第 16 條邊；#642 R1 verify）。報告逐條列出——改名改寫了**別的**記錄，
 /// 不印等於沒發生過（`renameEntry` 對其他遷移面的既有立場）。
-public struct LibraryRuleRewrite: Equatable {
-    public enum Role: String, Equatable {
+public struct LibraryRuleRewrite: Equatable, Sendable {
+    public enum Role: String, Equatable, Sendable {
         case document = "文件"
         case excluded = "排除"
     }

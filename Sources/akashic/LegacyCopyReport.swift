@@ -19,14 +19,15 @@ import AkashicMCPKit
 ///
 /// **結束碼 0 而之後的寫入沒套用時 stderr 也說一行**（使用者 2026-10-05 裁決）：`successStderrLine`，進入點在命令成功之後印。
 ///
-/// CLI 一個 process 跑一個命令，所以兩個狀態放在 static：這一趟的 stdout 是不是 service JSON、stdout 上已經報了幾筆。
+/// CLI 一個 process 跑一個命令，所以三個狀態放在 static（`nonisolated(unsafe)`：那個命令從頭到尾依序執行，沒有第二個寫入者）：這一趟的 stdout 是不是 service JSON、
+/// stdout 上已經報了幾筆、其中幾筆之後的寫入沒有套用。
 enum LegacyCopyReport {
     /// `payload` 進入時設下：這個命令的 stdout 是一份 service JSON。
-    private(set) static var stdoutIsJSON = false
+    nonisolated(unsafe) private(set) static var stdoutIsJSON = false
     /// 這一趟在 stdout 上已經報告的筆數（JSON 的鍵、人可讀報告，含 `import-zotero` 自己印的那一段）。
-    private(set) static var reportedOnStdout = 0
+    nonisolated(unsafe) private(set) static var reportedOnStdout = 0
     /// 其中標了 `laterWriteRefused` 的筆數——同一個操作之後對那一筆的寫入沒有套用，刪掉 legacy 那份之後**要重跑**（#705 R2 verify 第 13／25 則）。
-    private(set) static var notAppliedOnStdout = 0
+    nonisolated(unsafe) private(set) static var notAppliedOnStdout = 0
 
     private static func count(_ items: [LegacyCopyLeft]) {
         reportedOnStdout += items.count

@@ -6,7 +6,7 @@ import Foundation
 /// **歸戶與否由 case 表達，不另設旗標欄位**。兩個欄位可以互相矛盾，一個 sum type 不會。
 ///（先前這裡引用 `RelationalExport` 的「缺席本身就是資訊」——那是**匯出表**的主張，#596 起對
 /// `publication_author` 已不成立：扁平表沒有 sum type，要靠 `author_kind` 才分得出三態。sum type 的論證不受影響。）
-public enum OrgRef: Equatable, Comparable {
+public enum OrgRef: Equatable, Comparable, Sendable {
     /// 指向一筆 organization 記錄的 key。
     case key(String)
     /// 尚未歸戶的機構名稱原文。**這是合法的長期狀態**，不是待清理的髒資料（§8）。
@@ -43,7 +43,7 @@ public enum OrgRef: Equatable, Comparable {
 /// 這在形狀改用裸標籤之前是不可行的——當時形狀要靠欄位組成判別，同名的 identity 欄位
 /// 會讓兩個形狀無法區分，於是必須發明 `orgkey` 之類的名字。改用標籤之後，判別由標籤負責，
 /// `key` 得以回歸單一職責：一個實體的人類可讀鍵。**不必為了判別而扭曲欄位命名。**
-public struct Organization: Equatable {
+public struct Organization: Equatable, Sendable {
     /// 不變的機器身分。
     public var id: UUID
     /// 人類可讀鍵（`StoreKey` 規則）。

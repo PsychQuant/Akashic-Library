@@ -240,13 +240,14 @@ final class FulltextAttemptLedgerTests: XCTestCase {
     func testTwoReservationsRacingForTheLastSlotGrantExactlyOne() throws {
         for _ in 1..<FulltextAttemptLedger.dailyCap { try ledger.append(site: "pub.example", landing: "x", at: now) }
         let results = ResultBox()
+        let path = ledger.path, now = now
         let group = DispatchGroup()
         for _ in 0..<2 {
             group.enter()
             DispatchQueue.global().async {
-                var racer = FulltextAttemptLedger(path: self.ledger.path)
+                var racer = FulltextAttemptLedger(path: path)
                 racer.afterRead = { Thread.sleep(forTimeInterval: 0.3) }
-                let r = try? racer.reserve(site: "pub.example", landing: "x", at: self.now)
+                let r = try? racer.reserve(site: "pub.example", landing: "x", at: now)
                 results.add(r)
                 group.leave()
             }
@@ -258,7 +259,7 @@ final class FulltextAttemptLedgerTests: XCTestCase {
         XCTAssertEqual(try ledger.count(site: "pub.example", on: now), FulltextAttemptLedger.dailyCap, "帳本剛好 10 筆，不是 11")
     }
 
-    final class ResultBox {
+    final class ResultBox: @unchecked Sendable {
         private let lock = NSLock()
         private var items: [FulltextAttemptLedger.Reservation?] = []
         func add(_ r: FulltextAttemptLedger.Reservation?) { lock.lock(); items.append(r); lock.unlock() }

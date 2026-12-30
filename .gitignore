@@ -37,7 +37,7 @@ openspec/.vector-search.db*
 .claude/worktrees/
 
 # IDD per-clone config。.claude/.idd/local.json 不追蹤：IDD 的 CI 閘只收未受追蹤的
-# 設定檔，各 clone 自己建（內容與重建方式見 #797）。legacy 形式照舊忽略。
+# 設定檔，各 clone 自己建（做法見 README〈IDD 的本機設定〉，範本是同目錄的 local.json.example）。legacy 形式照舊忽略。
 .claude/.idd/local.json
 .claude/issue-driven-dev.local.*
 

@@ -1,0 +1,10 @@
+{
+  "github_repo": "PsychQuant/Akashic-Library",
+  "github_owner": "PsychQuant",
+  "attachments_release": "attachments",
+  "ci": {
+    "mode": "local",
+    "command": "git submodule update --init repos/biblatex-apa-swift && PATH=/usr/bin:$PATH swift build -Xswiftc -warnings-as-errors",
+    "timeout_seconds": 900
+  }
+}

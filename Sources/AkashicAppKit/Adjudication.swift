@@ -146,6 +146,7 @@ public final class PeopleResolveModel {
         }
         // #708：entry 與 person 的寫入、index 重建都在收集範圍裡——寫進 entities/ 而 legacy 拷貝刪不掉的那一筆算寫了（進 AppState 的提示），
         // 不是 firstFailure；之後才失敗時擲的是帶著它的 LegacyCopyLeftBeforeFailure。
+        let bringsInExternalChange = state.hasUnshownExternalChange()
         try state.recordingLegacyCopies {
             let applied = PersonResolver.apply([candidate], to: state.entries)
             // R7（R6-verify M21）：per-item 收容——先寫完能寫的、reindex 保持一致，
@@ -181,7 +182,7 @@ public final class PeopleResolveModel {
             }
             // R8（R7-verify L16）：寫入失敗優先於 reindex 失敗——不可被吞掉
             do {
-                try state.reindexAndReload()
+                try state.reindexAndReload(bringsInExternalChange: bringsInExternalChange)
             } catch {
                 if firstFailure == nil { firstFailure = error }
             }
@@ -327,6 +328,7 @@ public final class OrphanModel {
         // #605：附加來源若仍活著，作品在另一個 library 還在。
         let liveAdditional = entry.additionalProvenance.firstIndex { $0.orphanedAt == nil }
         // #708：脫鉤的寫入與重建在收集範圍裡（垃圾桶不經 writeEntry，範圍對它沒有作用）
+        let bringsInExternalChange = state.hasUnshownExternalChange()
         try state.recordingLegacyCopies {
             switch action {
             case .moveToTrash:
@@ -348,7 +350,7 @@ public final class OrphanModel {
                 detached.additionalProvenance.removeAll { $0.orphanedAt != nil }
                 try state.store.writeEntry(detached)
             }
-            try state.reindexAndReload()
+            try state.reindexAndReload(bringsInExternalChange: bringsInExternalChange)
         }
     }
 
@@ -389,9 +391,10 @@ public final class OrphanModel {
         }
         var updated = entry
         updated.additionalProvenance.removeAll { $0.orphanedAt != nil }
+        let bringsInExternalChange = state.hasUnshownExternalChange()
         try state.recordingLegacyCopies {   // #708
             try state.store.writeEntry(updated)
-            try state.reindexAndReload()
+            try state.reindexAndReload(bringsInExternalChange: bringsInExternalChange)
         }
         let sources = removed.map { p in
             "\(p.libraryID.map(String.init) ?? "?"):\(displaySafeInvisible(p.zoteroKey, max: 120))"

@@ -114,7 +114,7 @@ A full rebuild and an incremental update SHALL record an inventory of the source
 ---
 ### Requirement: Reading one record SHALL decode only that record while the index is trusted
 
-A lookup of one work, person or venue by its key SHALL locate the record through the index and SHALL take its content from the YAML file. The record SHALL be returned only when its UUID equals the one the index holds for that key. Relations held by other records SHALL come from the same index as the location. When the index is not trusted, the lookup SHALL rebuild it. When the index is replaced during the lookup, the lookup SHALL be repeated once and SHALL then report an error. A key that is not found SHALL be reported as absent only when the store holds no quarantined file. When the index cannot be rebuilt, a lookup whose answer needs no relation held by another record SHALL still be answered from the records that were read, and any other lookup SHALL report why the index could not be rebuilt.
+A lookup of one work, person or venue by its key SHALL locate the record through the index and SHALL take its content from the YAML file. The record SHALL be returned only when its UUID equals the one the index holds for that key. Relations held by other records SHALL come from the same index as the location. When the index is not trusted, the lookup SHALL rebuild it. When the index is replaced during the lookup, the lookup SHALL be repeated once and SHALL then report an error. A key that is not found SHALL be reported as absent only when the store holds no quarantined file. When the index cannot be rebuilt although the library itself can be read, a lookup whose answer needs no relation held by another record SHALL still be answered from the records that were read, and any other lookup SHALL report why the index could not be rebuilt.
 
 #### Scenario: The key is not found
 
@@ -145,7 +145,7 @@ A lookup of one work, person or venue by its key SHALL locate the record through
 
 A new index SHALL be prepared in a separate file and SHALL replace the old one in one atomic step, so that a reader sees either the complete old index or the complete new one. Immediately before the replacement, the source files SHALL be compared again with the inventory of the prepared index, and a prepared index whose sources have changed SHALL be discarded. After discarding a prepared index, a full rebuild SHALL count as complete when the published index already matches the source files, because another process has published it. Otherwise it SHALL be attempted again, three attempts in all, and SHALL then report an error without replacing the index.
 
-The check and the replacement SHALL be performed under a lock shared by all processes that publish an index in the same directory. When the operating system reports that locking is not supported, a full rebuild SHALL be published without the lock and an incremental update SHALL be abandoned in favour of a full rebuild. When the lock is not obtained within 10 seconds, the operation SHALL report an error. In every case the YAML files already written SHALL be kept. An operation that creates works or changes the membership of a library SHALL return its report, with the created citekeys or the works written and with the index error, instead of the error alone. Repeating a creation would create the works a second time.
+The check and the replacement SHALL be performed under a lock shared by all processes that publish an index in the same directory. When the operating system reports that locking is not supported, a full rebuild SHALL be published without the lock and an incremental update SHALL be abandoned in favour of a full rebuild. When the lock is not obtained within 10 seconds, the index SHALL NOT be published and the operation that was publishing it SHALL report an error; a lookup is answered as the requirement on reading one record states. In every case the YAML files already written SHALL be kept. The following operations, and only these, SHALL return their report together with the index error instead of the error alone: creating works with `create-entry` or `akashic_create_entry`, and adding or removing library members with `library add`, `library remove` or `akashic_libraries`. The report names the created citekeys or the works written, and the CLI SHALL exit with a non-zero status. Repeating a creation would create the works a second time.
 
 #### Scenario: An older rebuild finishes after a newer edit
 
@@ -196,7 +196,17 @@ The check and the replacement SHALL be performed under a lock shared by all proc
 - **GIVEN** another process holds the lock and does not release it
 - **WHEN** a work is created
 - **THEN** the report names the citekey of the new work and states that the index was not updated, and the store holds one new work
-- **AND** the CLI exits with a non-zero status
+
+#### Scenario: The index file cannot be replaced after works were created
+
+- **WHEN** works have been written and replacing the index file fails
+- **THEN** the works are kept, and the report names them and the reason of the failure
+
+##### Example: a work created on the CLI while the index file cannot be replaced
+
+- **GIVEN** the path of the index file is occupied by a directory that is not empty
+- **WHEN** `create-entry` creates a work
+- **THEN** the output names the citekey of the new work and says not to repeat the command, and the exit status is not zero
 
 ---
 ### Requirement: The doctor SHALL report whether incremental updates are available

@@ -151,8 +151,8 @@ final class PersonCLITests: XCTestCase {
     /// 兩份 index 都從同一份資料建出來，答案自然相同。分岔只在**其中一份過期**時
     /// 才顯現，所以測試必須製造那個時間差。
     ///
-    /// 機制：`query` 走 `ensureCurrent()`（只驗 schema／root／incarnation，**不看
-    /// mtime**），`person` 走 `ensureFreshIndex()`（看 mtime 會重建）。
+    /// 機制：`query` 走 `ensureCurrent()`（只驗 schema／root／incarnation，**不比對
+    /// 來源檔案**），`person` 走 `ensureFreshIndex()`（比對來源檔案清單，不同就重建）。
     ///
     /// - 共用同一份 → person 的重建順便把 query 的答案修好 → query 看到新的那筆
     /// - 各自一份 → query 永遠停在舊答案
@@ -169,7 +169,7 @@ final class PersonCLITests: XCTestCase {
             Entry(id: UUID(), citekey: "cheng2026gamma", type: .periodicalArticle,
                   title: "Gamma", authors: [.key("che-cheng")], date: "2026"))
 
-        // ③ person 會依 mtime 重建它讀的那份 index
+        // ③ person 比對來源檔案清單，重建它讀的那份 index
         let p = try cli(["person", "che-cheng"])
         XCTAssertEqual(p.status, 0, p.output)
         XCTAssertTrue(p.output.contains("cheng2026gamma"),

@@ -223,26 +223,25 @@ private func runMembership(options: LibraryOptions, action: String, libraryKey: 
     let service = AkashicService(root: store.root, key: store.key,
                                  environment: ProcessInfo.processInfo.environment)
     do {
-        let report = try service.setMembership(action: action, key: libraryKey, citekeys: citekeys)
-        guard report.writeFailures.isEmpty else {
-            for f in report.writeFailures {
-                print("  ! \(displaySafe(f.citekey, max: 200)) — \(displaySafeClipOnly(f.error, max: 3_200))")   // display-safe-exempt: error 已消毒（生產端 displaySafeError，R28 D80），只截
-            }
-            if let failure = report.indexFailure {
-                print("  ! 索引沒有更新：\(displaySafeClipOnly(failure, max: 3_200))")   // display-safe-exempt: failure 已消毒（生產端 displaySafeError），只截
-            }
-            throw RuntimeFailure.state("\(report.writeFailures.count) 筆寫入失敗（其餘已寫入）")   // display-safe-exempt: Int
-        }
-        return report
+        return try service.setMembership(action: action, key: libraryKey, citekeys: citekeys)
     } catch let e as ServiceError {
         throw RuntimeFailure.state(displaySafeErrorText(e))
     }
 }
 
-/// `query` 不會自己重建索引，沒更新成功要說出原因並以非零結束（#893）。
-private func requireUpdatedIndex(_ report: AkashicService.MembershipReport) throws {
-    guard let failure = report.indexFailure else { return }
-    throw RuntimeFailure.state("書單已寫入 \(report.written.count) 筆，索引沒有更新：\(displaySafeClipOnly(failure, max: 3_200))")   // display-safe-exempt: Int；failure 已消毒（生產端 displaySafeError），只截
+/// 兩個命令印完寫入、未改寫與略過的作品之後才呼叫（#893）：有作品寫不進去，或索引沒有更新，都說出原因並以非零結束。
+/// 後者要說，是因為 `query` 不會自己重建索引。
+private func requireCompleteMembershipWrite(_ report: AkashicService.MembershipReport) throws {
+    for f in report.writeFailures {
+        print("  ! 寫入失敗：\(displaySafe(f.citekey, max: 200)) — \(displaySafeClipOnly(f.error, max: 3_200))")   // display-safe-exempt: error 已消毒（生產端 displaySafeError，R28 D80），只截
+    }
+    let failed = report.writeFailures.count
+    guard failed > 0 || report.indexFailure != nil else { return }
+    let result = (report.written.isEmpty ? "書單沒有改動" : "書單已寫入 \(report.written.count) 筆") + (failed > 0 ? "；\(failed) 筆寫入失敗" : "")
+    guard let failure = report.indexFailure else {
+        throw RuntimeFailure.state("\(result)")   // display-safe-exempt: result：只含 Int
+    }
+    throw RuntimeFailure.state("\(result)；索引沒有更新，排除原因後執行 akashic doctor：\(displaySafeClipOnly(failure, max: 3_200))")   // display-safe-exempt: result：只含 Int；failure 已消毒（生產端 displaySafeError），只截
 }
 
 struct LibraryAdd: ParsableCommand {
@@ -270,10 +269,10 @@ struct LibraryAdd: ParsableCommand {
             print("  ✕ 不符規則、未寫：\(displaySafe(skip.citekey, max: 200))——\(displaySafeClipOnly(skip.reason, max: 1_200))")   // display-safe-exempt: skip.reason：reason 已逐項消毒（LibraryMembershipViolation.message），只截
         }
         // 全數不符＝零寫入：非零結束（#624 全數排除的同形）。部分不符照常結束——寫了的就是正確的那部分
-        if report.written.isEmpty, report.unchanged.isEmpty, !report.skipped.isEmpty {
+        if report.written.isEmpty, report.unchanged.isEmpty, report.writeFailures.isEmpty, !report.skipped.isEmpty {
             throw RuntimeFailure.state("\(report.skipped.count) 筆全部不符 library「\(displaySafeInvisible(libraryKey, max: 200))」的成員規則，零寫入")   // display-safe-exempt: Int
         }
-        try requireUpdatedIndex(report)
+        try requireCompleteMembershipWrite(report)
     }
 }
 
@@ -295,6 +294,6 @@ struct LibraryRemove: ParsableCommand {
         for ck in report.unchanged {
             print("原本不在書單，未重寫：\(displaySafe(ck, max: 200))")
         }
-        try requireUpdatedIndex(report)
+        try requireCompleteMembershipWrite(report)
     }
 }

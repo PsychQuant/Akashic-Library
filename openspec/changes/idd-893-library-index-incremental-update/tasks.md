@@ -17,9 +17,11 @@
 - [x] 3.4 requirement〈Reading one record SHALL decode only that record while the index is trusted〉：Example `absent key with and without a quarantined file` 有帶標記的測試，表格的兩列都驗。驗證：Tests/AkashicMCPTests/LibraryOperationTests.swift 通過。
 - [x] 3.5 requirement〈A new index SHALL replace the old one only after its sources are checked again〉的 Example `status set while a rebuild is running` 有帶標記的測試；另驗證來源持續變動時試三次後回報錯誤、舊索引不變。驗證：IncrementalIndexTests 與 IndexPublicationTests 通過。
 - [x] 3.6 requirement〈Dry run is the default and apply is gated on the CLI only〉的 Example `two proposals located by citekey` 有帶標記的測試，斷言其他作品的列沒有被重寫。驗證：Tests/AkashicMCPTests/EnrichServiceTests.swift 通過。
+- [x] 3.7 requirement〈A new index SHALL replace the old one only after its sources are checked again〉的 Example `the second attempt loses to a published index`、`works created while the lock is held`、`a work created on the CLI while the index file cannot be replaced`，與 requirement〈Reading one record SHALL decode only that record while the index is trusted〉的 Example `two works share a citekey` 各有一個帶標記的測試；書單操作的報告另有不帶標記的測試。驗證：IndexPublicationTests、IndexQueryTests、CreateEntryCLITests 與 LibraryRuleCLITests 通過。
 
 ## 4. 文件與量測
 
 - [x] 4.1 docs/store-format.md 的索引一段寫明：索引記有來源清單、什麼時候會自動重建、`doctor` 那一行怎麼讀；內容依設計決定〈規格只寫行為，不寫做法〉指向 `library-index` 規格，不重抄清單。README.md 與 changelog/2026-12-17-incremental-index-893.md 同步，拿掉「第一次更新會補上」那一句並寫明不支援鎖時的行為。驗證：內容審閱，逐句對照規格沒有不一致。
 - [x] 4.2 [after: 2.2] docs/operation-performance.csv 加入在目前基底上重量的四種操作（加標籤、讀單筆、批次建立 10 篇、外部改檔後加標籤），5,000 篇合成庫、新舊兩版各五輪，記錄等待時間與 CPU 時間；舊基底的列保留，並在「版本與環境」分得出是哪一次。驗證：以 CSV 解析器確認欄數一致、紀錄代碼唯一、中位數可由各輪數值重算，且不含本機路徑。
-- [x] 4.3 [after: 4.1, 4.2] 整體驗證：`swift test` 涵蓋的全部測試目標（分別執行，合計 5,885 個測試）與 .githooks/run-guards.sh 的整套守衛（28 支）都沒有失敗。這次驗證早於併入 main，合併前要在合併後的版本重跑。驗證：保存兩者的完整輸出，記下執行的測試數與守衛數。
+- [x] 4.3 [after: 4.1, 4.2] 整體驗證：`swift test` 涵蓋的全部測試目標（分別執行，合計 5,885 個測試）與 .githooks/run-guards.sh 的整套守衛（28 支）都沒有失敗。驗證：保存兩者的完整輸出，記下執行的測試數與守衛數。
+- [ ] 4.4 [after: 4.3] 併入 main 之後，在 macOS 上重跑 4.3 的兩項。4.3 早於併入 main，之後又有修改；PR 的 CI 只跑建置與守衛，不跑測試。驗證：同 4.3。

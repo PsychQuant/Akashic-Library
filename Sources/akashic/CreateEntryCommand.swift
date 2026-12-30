@@ -114,10 +114,10 @@ struct CreateEntryCmd: ParsableCommand {
         print("✓ created \(report.created.count)")   // display-safe-exempt: Int
         Self.printDOIHits(report.doiHits)
         if let failure = report.indexFailure {
-            print("⚠ 以上作品已經建立，不要重試，重試會再建一筆。索引沒有更新：\(displaySafeClipOnly(failure, max: 3_200))")   // display-safe-exempt: failure 已消毒（生產端 displaySafeError），只截
+            print("⚠ 以上作品已經建立，不要重試，重試會再建一筆。索引沒有更新，排除原因後執行 akashic doctor：\(displaySafeClipOnly(failure, max: 3_200))")   // display-safe-exempt: failure 已消毒（生產端 displaySafeError），只截
         }
         if !report.writeFailures.isEmpty {
-            print("failed \(report.writeFailures.count)（磁碟層，其餘已寫入）：")   // display-safe-exempt: Int
+            print("failed \(report.writeFailures.count)（磁碟層，其餘 \(report.created.count) 筆已建立）：")   // display-safe-exempt: Int
             for f in report.writeFailures.prefix(10) {
                 print("  ! \(displaySafe(f.title, max: 80)) — \(displaySafeClipOnly(f.error, max: 3_200))")   // display-safe-exempt: error 已消毒（生產端 displaySafeError，R28 D80），只截
             }

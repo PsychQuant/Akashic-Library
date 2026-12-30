@@ -191,6 +191,19 @@ final class AdjudicationTests: XCTestCase {
         XCTAssertTrue(model.orphans.isEmpty)
     }
 
+    /// 裁決之後的重載順帶顯示別的程式的修改；之後的監看事件不再重載，同步提示要在這裡留下（#893）。只有自己的寫入時不提示。
+    func testAdjudicationShowsTheSyncNoticeForAnExternalEdit() throws {
+        let people = PeopleResolveModel(state: state)
+        try people.accept(try XCTUnwrap(people.candidates.first))
+        XCTAssertNil(state.lastExternalSyncAt, "只有自己的寫入")
+        var external = try XCTUnwrap(state.entries.first { $0.citekey == "a2020paper" })
+        external.title = "Updated externally"
+        try LibraryStore(root: root).writeEntry(external)
+        try OrphanModel(state: state).resolve(citekey: "b2019gone", action: .detachFromZotero)
+        XCTAssertEqual(state.entries.first { $0.citekey == "a2020paper" }?.title, "Updated externally")
+        XCTAssertNotNil(state.lastExternalSyncAt)
+    }
+
     func testOrphanDeleteMovesToTrash() throws {
         let model = OrphanModel(state: state)
         try model.resolve(citekey: "b2019gone", action: .moveToTrash)

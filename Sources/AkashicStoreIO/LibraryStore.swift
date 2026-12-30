@@ -456,7 +456,7 @@ public final class LibraryStore {
                         guard let r = body.range(of: ".sqlite.rebuild-") ?? body.range(of: ".sqlite.update-"),
                               isIndexStem(body[body.startIndex..<r.lowerBound]) else { return false }
                         var tag = body[r.upperBound...]
-                        for suffix in ["-wal", "-shm", "-journal"] where tag.hasSuffix(suffix) { tag = tag.dropLast(suffix.count) }
+                        if let suffix = ["-wal", "-shm", "-journal"].first(where: { tag.hasSuffix($0) }) { tag = tag.dropLast(suffix.count) }
                         return UUID(uuidString: String(tag)) != nil
                     }
                     for suffix in [".sqlite", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal"]

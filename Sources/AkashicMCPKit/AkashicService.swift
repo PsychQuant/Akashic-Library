@@ -1308,7 +1308,7 @@ public final class AkashicService {
             if action == "add" { out["basis"] = report.basis }
             if let skip = report.skipped.first { out["skipped"] = skip.reason }   // display-safe-exempt: reason 已逐項消毒（LibraryMembershipViolation.message）
             if let failure = report.indexFailure {
-                Self.noteIndexUpdateFailure(failure, in: &out, written: "書單已經寫入，不必重試。")
+                Self.noteIndexUpdateFailure(failure, in: &out, written: report.written.isEmpty ? "書單沒有改動。" : "書單已經寫入，不必重試。")
             }
             return try jsonString(out)
         default:
@@ -1333,7 +1333,7 @@ public final class AkashicService {
         public var basis: String = ""
         /// 寫入或略過的 citekey 當下的 membership（略過的是未改動的原值）。
         public var libraries: [String: [String]] = [:]
-        /// 書單已寫入、索引沒有更新時的原因（已消毒）。只擲錯會連逐筆的寫入失敗一起丟掉（#893）。
+        /// 索引沒有更新時的原因（已消毒）；書單有沒有寫入看 `written`。只擲錯會連逐筆的寫入失敗一起丟掉（#893）。
         public var indexFailure: String?
         public init() {}
     }
@@ -1435,7 +1435,8 @@ public final class AkashicService {
                 report.indexFailure = displaySafeError(error, max: 512)
             }
         } else if !report.unchanged.isEmpty, let records {
-            try index.ensureFresh(reusing: records)
+            // 沒有改動時也不讓索引的錯誤蓋掉報告：呼叫端要知道那些作品本來就是（或本來就不是）成員
+            do { try index.ensureFresh(reusing: records) } catch { report.indexFailure = displaySafeError(error, max: 512) }
         }
         return report
     }

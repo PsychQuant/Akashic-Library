@@ -414,6 +414,7 @@ extension CreateEntryCLITests {
     }
 
     /// 作品寫入之後索引更新失敗：照樣印出建立的 citekey，說明不要重試，以非零結束（#893）。
+    // spectra-scenario: library-index / The index file cannot be replaced after works were created / a work created on the CLI while the index file cannot be replaced
     func testCreatedWorksArePrintedWhenTheIndexCannotBeUpdated() throws {
         try blockIndex(of: LibraryStore(root: root))
         let r = try runCLI(["create-entry", "--format", "json"], stdin: """
@@ -424,6 +425,28 @@ extension CreateEntryCLITests {
         XCTAssertTrue(r.out.contains("索引沒有更新") && r.out.contains("不要重試"), r.out)
         XCTAssertEqual(try loadedEntries().map(\.citekey), ["author2024kept"])
     }
+
+    /// 一筆都寫不進去時，不說其餘的已經建立（#893）。
+    func testFailedCreationSaysHowManyWereCreated() throws {
+        let entities = LibraryStore(root: root).entitiesDir
+        try FileManager.default.createDirectory(at: entities, withIntermediateDirectories: true)
+        try setImmutable(entities, true)
+        defer { try? setImmutable(entities, false) }
+        let r = try runCLI(["create-entry", "--format", "json"], stdin: """
+        {"type":"periodical-article","title":"Refused","authors":["Some Author"],"date":"2024"}
+        """)
+        XCTAssertNotEqual(r.status, 0, r.out)
+        XCTAssertTrue(r.out.contains("failed 1（磁碟層，其餘 0 筆已建立）") && r.out.contains("Refused"), r.out)
+    }
+}
+
+/// 讓檔案或目錄寫不進去（仍讀得到）。用完要解除，否則 tearDown 刪不掉。
+func setImmutable(_ url: URL, _ on: Bool) throws {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/chflags")
+    p.arguments = [on ? "uchg" : "nouchg", url.path]
+    try p.run(); p.waitUntilExit()
+    XCTAssertEqual(p.terminationStatus, 0, url.path)
 }
 
 /// 索引的位置放一個非空目錄，換檔必定失敗，寫作品不受影響。

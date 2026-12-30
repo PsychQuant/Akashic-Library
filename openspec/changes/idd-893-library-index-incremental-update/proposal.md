@@ -10,9 +10,10 @@
 - **刪掉補建索引的相容路徑**：`idx_entry_libraries_entry` 只在完整重建時建立。增量更新不再替舊索引補建。
 - **不支援檔案鎖的檔案系統**：完整重建照做、不取鎖；增量更新放棄，改走完整重建。現在兩條路都會失敗，而那時 YAML 已經寫進去了。
 - **`doctor` 說出目前能不能增量更新**：CLI 每次多印一行，MCP 的回應多一個鍵 `incrementalIndex`。不能的時候寫出原因。
+- **索引沒有更新時照樣交回報告**：建立作品與加入、移出書單的操作，作品已寫入而索引更新失敗時，報告列出建立的 citekey 或已寫入的作品，另附索引的原因。只回報錯誤的話，重試會重複建檔。
 - **`add-only-enrichment` 的一句規範放寬**：從「讀一次整庫、重建一次索引」改成「每次呼叫至多讀一次整庫、更新一次索引」（完整重建自己的讀取不算在內）。
 
-增量更新與單筆讀取本身已經在 branch `idd/893-incremental-index-cluster` 上實作（commit `1a99eb87`）。這個 change 的程式工作是上面第 2 到第 4 點，以及替既有行為補齊規格要求的測試。
+增量更新與單筆讀取本身已經在 branch `idd/893-incremental-index-cluster` 上實作（commit `1a99eb87`）。這個 change 的程式工作是上面第 2 到第 5 點，以及替既有行為補齊規格要求的測試。
 
 ## Capabilities
 
@@ -29,6 +30,6 @@
 - Affected specs: `library-index`（新增）、`add-only-enrichment`（修改）
 - Affected code:
   - New: Sources/AkashicIndex/IncrementalIndex.swift, Sources/AkashicIndex/RecordLookup.swift, Sources/AkashicIndex/IndexInputs.swift, Sources/AkashicIndex/IndexLock.swift, Sources/AkashicIndex/IncrementalAvailability.swift, Tests/AkashicKitTests/IndexTables.swift, Tests/AkashicKitTests/IndexPublicationTests.swift
-  - Modified: Sources/AkashicIndex/LibraryIndex.swift, Sources/AkashicMCPKit/AkashicService.swift, Sources/akashic/Commands.swift, Sources/akashic-mcp/Server.swift, Tests/AkashicKitTests/IncrementalIndexTests.swift, Tests/AkashicMCPTests/LibraryOperationTests.swift, Tests/AkashicMCPTests/EnrichServiceTests.swift, Tests/AkashicCLITests/DoctorSinglePathTests.swift, docs/store-format.md, docs/operation-performance.csv, changelog/2026-12-17-incremental-index-893.md, README.md
+  - Modified: Sources/AkashicIndex/LibraryIndex.swift, Sources/AkashicMCPKit/AkashicService.swift, Sources/AkashicMCPKit/RemovalReportSupport.swift, Sources/AkashicQuery/QueryEngine.swift, Sources/AkashicStoreIO/LibraryStore.swift, Sources/AkashicAppKit/AppState.swift, Sources/AkashicAppKit/Adjudication.swift, Sources/akashic/Commands.swift, Sources/akashic/CreateEntryCommand.swift, Sources/akashic/LibraryCommands.swift, Sources/akashic/EntryEditCommands.swift, Sources/akashic/FulltextCommands.swift, Sources/akashic-mcp/Server.swift, Tests/AkashicKitTests/IncrementalIndexTests.swift, Tests/AkashicMCPTests/LibraryOperationTests.swift, Tests/AkashicMCPTests/EnrichServiceTests.swift, Tests/AkashicCLITests/DoctorSinglePathTests.swift, Tests/AkashicCLITests/CreateEntryCLITests.swift, Tests/AkashicCLITests/LibraryRuleCLITests.swift, docs/store-format.md, docs/operation-performance.csv, changelog/2026-12-17-incremental-index-893.md, README.md
   - Removed: (none)
 - 相關 issue：#889、#893。同一個 PR 另含 #885、#888、#890、#891、#892，它們的規格或宣告各自處理，不在這個 change 裡。

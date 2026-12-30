@@ -182,7 +182,7 @@ final class IndexPublicationTests: XCTestCase {
     /// 建好的副本過期了，而另一個程式發布的索引與磁碟相符：更新已經完成，不必再建一次。
     // spectra-scenario: library-index / Another process has already published a matching index / the second attempt loses to a published index
     func testAnotherWritersCurrentIndexIsAcceptedInsteadOfRebuildingAgain() throws {
-        let store = self.store!
+        nonisolated(unsafe) let store = self.store!   // 鎖的替身在同一條執行緒上執行
         let file = store.entityURL(id: try XCTUnwrap(store.load().entries.first { $0.citekey == b }).id)
         let calls = Counter()
         let stats = try IndexPublicationIO.$tryLock.withValue({ _, _ in
@@ -204,7 +204,8 @@ final class IndexPublicationTests: XCTestCase {
 
     /// 單筆讀取重建索引時，另一個程式先寫了同一筆並發布索引：改用它的索引，答案是新值，也不再重建。
     func testASingleReadUsesTheIndexAnotherWriterJustPublished() throws {
-        let store = self.store!, b = self.b
+        nonisolated(unsafe) let store = self.store!   // 鎖的替身在同一條執行緒上執行
+        let b = self.b
         var work = try XCTUnwrap(store.load().entries.first { $0.citekey == b })
         work.title = "First edit"
         try store.writeEntry(work)

@@ -44,6 +44,6 @@ extension AkashicService {
         payload["indexRebuilt"] = false   // display-safe-exempt: Bool
         payload["indexRebuildError"] = failure   // display-safe-exempt: 呼叫端都先經 displaySafeError
         payload["indexNote"] = written
-            + "衍生的 index 沒有重建成功：MCP 的讀取面會自動重建；CLI 的 query 不會自己重建，要跑 akashic doctor"
+            + "衍生的 index 沒有重建成功：先排除 indexRebuildError 的原因，之後 MCP 的讀取面會自動重建；CLI 的 query 不會自己重建，要跑 akashic doctor"
     }
 }

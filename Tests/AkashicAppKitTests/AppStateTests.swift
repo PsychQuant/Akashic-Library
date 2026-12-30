@@ -169,6 +169,17 @@ final class AppStateTests: XCTestCase {
         _ = try state.rename(from: "olsson1979maximum", to: "olsson1979bmaximum")   // 不要報告就寫出來（#465：沒有 @discardableResult）
         XCTAssertNotNil(state.entries.first { $0.citekey == "olsson1979bmaximum" })
         XCTAssertNil(state.entries.first { $0.citekey == "olsson1979maximum" })
+        XCTAssertNil(state.lastExternalSyncAt, "只有自己的寫入，沒有要提示的同步")
+    }
+
+    /// 改名之後的重載順帶顯示別的程式的修改；之後的監看事件不再重載，同步提示要在這裡留下（#893）。
+    func testRenameShowsTheSyncNoticeForAnExternalEdit() throws {
+        var external = try XCTUnwrap(state.entries.first { $0.citekey == "cheng2025identifiability" })
+        external.title = "Updated externally"
+        try LibraryStore(root: root).writeEntry(external)
+        _ = try state.rename(from: "olsson1979maximum", to: "olsson1979bmaximum")
+        XCTAssertEqual(state.entries.first { $0.citekey == "cheng2025identifiability" }?.title, "Updated externally")
+        XCTAssertNotNil(state.lastExternalSyncAt)
     }
 
     /// #465：App 面的 rename 要把 `RenameReport` 帶回來——relations、歧異候選、verdict 三類

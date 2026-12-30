@@ -360,9 +360,10 @@ public final class AppState {
     public func rename(from oldKey: String, to newKey: String) throws -> RenameReport {
         // #708：範圍只包 `renameEntry`。之後的重建失敗走下面的 `renamedButReloadFailed`——那個錯誤本身就說「改名已寫入磁碟」、帶著報告，
         // 不包成 `LegacyCopyLeftBeforeFailure`（包了會讓 view 認不出這個部分成功的回執）；留下的 legacy 拷貝照樣在提示裡。
+        let bringsInExternalChange = hasUnshownExternalChange()
         let report = try recordingLegacyCopies { try store.renameEntry(from: oldKey, to: newKey) }
         do {
-            try reindexAndReload()
+            try reindexAndReload(bringsInExternalChange: bringsInExternalChange)
         } catch {
             // 改名已經寫進磁碟（全庫改寫完成），只是 index／快照沒跟上。錯誤訊息要說出這件事，
             // 而且帶著報告——否則本張要修的形狀在更窄的窗口重演（verify regression／logic）。
@@ -424,9 +425,15 @@ public final class AppState {
         }
     }
 
-    func reindexAndReload() throws {
+    /// 別的程式在上次載入之後改過檔，畫面還沒顯示。要在寫入之前問：寫入之後來源一定不同，分不出是誰改的。
+    func hasUnshownExternalChange() -> Bool { loadedRecords?.matches(store) == false }
+
+    /// 改名與裁決寫入之後的重建與重載。`bringsInExternalChange`：這次重載順帶顯示別的程式的修改，之後的監看事件不再重載，
+    /// 同步提示在這裡留下（`mutate` 自己判斷）。
+    func reindexAndReload(bringsInExternalChange: Bool = false) throws {
         let result = try LibraryIndex(store: store).rebuildAndLoad()
         install(result.records, afterWrite: true)
+        if bringsInExternalChange { lastExternalSyncAt = Date() }
     }
 
     /// App 寫入者的收集範圍（#708）。`body` 裡的 `writeEntry`／`writePerson` 寫進 `entities/`、而搬移後的 legacy 拷貝刪不掉時，

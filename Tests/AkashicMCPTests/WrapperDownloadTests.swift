@@ -371,4 +371,27 @@ final class WrapperDownloadTests: XCTestCase {
         XCTAssertFalse(r.err.contains("installed v"), r.err)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: place.path), [], "檔被搬進那個目錄了")
     }
+
+    /// 同一個目錄，另外三條路（合併前的獨立審查）：版本檔已經是要裝的那一版、digest 不符、下載失敗。`-x` 對目錄也成立，先前這三條都把
+    /// 它當成現成的 binary：不下載、或說「沿用現有的 binary」，再 `exec` 一個目錄、以 126 結束。
+    func testADirectoryInTheBinarysPlaceIsNeverTakenAsTheExistingBinary() throws {
+        let place = root.appendingPathComponent("home/bin/akashic-mcp")
+        try FileManager.default.removeItem(at: place)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        let cases: [(what: String, version: String, tagOK: Bool, digest: String?)] = [
+            ("版本檔已經是要裝的那一版", "0.12.1", true, Self.newDigest),
+            ("digest 不符", "0.12.0", true, String(repeating: "0", count: 64)),
+            ("下載失敗", "0.12.0", false, nil),
+        ]
+        for c in cases {
+            try (c.version + "\n").write(to: root.appendingPathComponent("home/bin/.akashic-mcp.version"), atomically: true, encoding: .utf8)
+            let r = try runWrapperWithStderr(tagOK: c.tagOK, digest: c.digest,
+                                             extraEnv: c.tagOK ? [:] : ["STUB_LATEST_OK": "0"])
+            XCTAssertEqual(r.status, 1, "\(c.what)：\(r.err)")
+            XCTAssertEqual(r.result.out, "", "\(c.what)：\(r.err)")
+            XCTAssertEqual(r.result.version, c.version, "\(c.what)：版本檔不動")
+            XCTAssertTrue(r.err.contains("ERROR"), "\(c.what)：\(r.err)")
+            XCTAssertFalse(r.err.contains("沿用現有的 binary") || r.err.contains("keeping existing binary"), "\(c.what)：\(r.err)")
+        }
+    }
 }

@@ -49,7 +49,7 @@
 
 ## www.cambridge.org（Cambridge Core——期刊目錄頁）
 
-2026-12-28 量，*Psychometrika*，經使用者自己的 Safari，網路在中研院：
+2026-12-28 量，*Psychometrika*，經使用者自己的 Safari（這裡刪了一段不是 plugin 規則第 5 條容許寫法的字；與哪一天是不是同一條路徑：沒有記錄）：
 
 - **使用條款**（`/core/legal-notices/terms`）：「Metadata」一節說 Cambridge 建立的書目資料以 CC0 開放；「Machine Analysis」一節准許非商業的文字與資料探勘，並說會監看下載量、保留限制的權利；「Restrictions」一節不准以每小時 500 份 PDF 以上的速率下載。
 - **所有卷期**：`/core/journals/<期刊>/all-issues`。一頁就有全部 368 期的連結（1936 年第 1 期到 2026 年第 4 期），收合的年代也在頁面裡：`a[href*="/journals/<期刊>/issue/"]`。
@@ -74,8 +74,8 @@
 
 **現行取法（未實測——批次前先以 1 筆 PsycNet DOI 試跑）**：照 web-access.md 的〈讀渲染後的頁面〉——在使用者自己 profile
 開一個帶一次性 fragment 的分頁、以 `--profile`＋`--url-endswith` 鎖定；同一分頁重用，逐筆導航到帶新碼的網址，再探測渲染後的
-節點。**例外**：上一筆的分頁要留給使用者看時（落地主機不合、讀不到、讀回是空的、不是對的那一頁），下一筆另開一個分頁、不在那個分頁導航
-（web-access.md〈會轉址的頁面〉，#769）；多一筆這樣的失敗就多留一個分頁，回報時照通用紀律第 4 條列出。記 `none-verified` 的（頁面讀得到、
+節點。**例外**：上一筆的分頁要留給使用者看時，下一筆另開一個分頁、不在那個分頁導航（web-access.md〈會轉址的頁面〉，#769）：
+落地主機不合、不是對的那一頁，批次接著做；讀不到、讀回是空的，先停下回報，使用者說接著做才做下一筆。多一筆這樣的失敗就多留一個分頁，回報時照通用紀律第 4 條列出。記 `none-verified` 的（頁面讀得到、
 只是沒有摘要節點）不在例外裡，照樣重用。
 這條路**沒有量過**：PsycNet 的跳轉鏈（`doi.org → doi.apa.org → psycnet.apa.org/doiLanding → record`，外加 Incapsula
 擋截頁）保不保留 fragment、`open --new-tab` 現在是不是仍必前景、~9 秒/筆的節奏在這條路下是否成立，三件都沒有量。**保留不了
@@ -122,7 +122,7 @@ do JavaScript "…" in current tab of window id WID
    git remote）。
 4. 批次結束不關分頁，把自己開的分頁列給使用者（#769）。第一版累積了 79 個分頁在使用者的 Safari 裡，之後改成整批沒有觸發中止條款時以同一把
    鎖關分頁；#769 起不關：`close` 關的可能是使用者的分頁（safari-browser#348）。現行做法照 web-access.md〈其他〉的「用完的分頁」：回報時列出
-   每個分頁的 profile、網址結尾的碼與主機，請使用者自己關；觸發中止條款時也一樣列。
+   每個分頁的 profile、網址結尾的碼與主機，請使用者自己關；觸發中止條款時也一樣列，等人驗證而使用者還沒完成的那一個請他先不要關（要在同一個分頁接著走）。
 5. 取得途中出現懷疑是自動化的訊號（含 Incapsula 擋截頁）：整批停，見 web-access.md。
 
 ## 誠實邊界

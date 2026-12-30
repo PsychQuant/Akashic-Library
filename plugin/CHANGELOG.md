@@ -8,6 +8,21 @@ binary 與契約版本不變，不需要重建 CLI。只改 `bin/akashic-mcp-wra
 
 - 下載與核對都通過之後，設執行權限與搬進 `~/bin` 都成功，才寫版本檔、才印 `installed`。先前不看搬移的結果：搬移失敗而版本檔寫得進去時，版本檔記成新版、binary 還是舊的，之後每次啟動都不再重試。現在失敗時版本檔不動、下次啟動重試（#630 的語意）：有現成的 binary 就沿用，沒有就以結束碼 1 停下，stderr 說出是設定執行權限或搬移失敗。`~/bin/akashic-mcp` 是目錄時也算失敗（`mv` 會把檔搬進去而回成功）。
 
+## #910 到 #913、#916 到 #919、#931、#932 — 合在一起之後的獨立審查（2026-12-30）：plugin 殼 0.13.29 → 0.13.30，契約版本不變（14）；`akashic-discovery` 0.2.21 → 0.2.22
+
+十張合在一起、併入 `main` 之後，再由沒有參與實作的審查逐張讀過一次，每一條都由第二個審查試著反駁過。沒有找到擋合併的問題；下面是改掉的（多數是同一件事兩處寫得不一樣）。沒有改 `akashic` CLI。
+
+- `bin/akashic-mcp-wrapper.sh`（#924）：`~/bin/akashic-mcp` 是目錄時，另外三處（要不要下載、核對不過、下載失敗）先前只看 `-x`，而 `-x` 對目錄也成立，於是說「沿用現有的 binary」、再執行一個目錄。現在四處都連 `-f` 一起看，以結束碼 1 停下、說出原因。
+- `hooks/check-cli.sh`（#790）：「換了 git 就會比」那一句收窄，`--filter=tree:0` 的 clone 換了 git 仍可能比不出來；檔頭補上 git 卡住時會留下的程序。
+- `akashic-bootstrap`：`create_entry` 不是「已在庫就拒寫」，它會另建一筆（`SKILL.md` 與 `references/writing-to-the-store.md` 兩處）；第 1 步補上只有 DOI 時怎麼查、只有 MCP 時怎麼比對標題（先前寫「做不到」）；第 4 步的範本照 #925 改成「未核對」並帶線索標籤；第 5 步補上 `authorize-names` 留下 `歧異記錄` 的人怎麼補完。
+- `akashic-bootstrap` 的 `references/work-sources.md`：開頭不再說 `crossref-match` 自己直連（它不連網）；「書沒有 DOI」改成不一定有；正式版的查重改成 DOI 與標題都查，與第 1 步相同。
+- `references/web-access.md`（#769、#849）：「上一頁的分頁留著」的四種情形分開寫，落地主機不合、不是對的那一頁時批次接著做，讀不到、讀回是空的先停下回報；等人驗證還沒完成的分頁請使用者先不要關；兩處還寫「兩種網址」的句子照現在的三種改寫。`akashic-venue-works` 的 `references/site-access.md` 與 `references/journal-toc.md`、`akashic-verify-venue` 跟著改。
+- `akashic-venue-works` 的 `references/site-access.md`：一段不是規則第 5 條容許寫法的字刪去、留短註（#925 那一版寫進來的）。
+- `akashic-fetch-fulltext` 的 `references/publishers.md`：記號不在時的鎖法改成 #772 之後的樣子（視窗 id），別的 profile 的視窗開著不影響；規則表的 Taylor & Francis、SAGE 兩列指到〈2026-12-02 的實測〉；SAGE 那一篇的看法還給 #845；反方向的例子換成量到過的（`10.1093` 與 `10.1111`）；#895 的紀錄註明 `SKILL.md` 已經改好。
+- `akashic-promote-literals`：歧義的出口建了第三個人之後，也指到對外名字那一步。`akashic-work-references`：citekey 多出字母時先逐一核對，是同一篇才回報為重複。
+- `rules/site-knowledge-goes-back-into-the-plugin.md`：「哪些寫法有測試擋」照實寫（`akashic-discovery` 0.2.22 的殼因此也變了）。
+- 測試：`WrapperDownloadTests` 加一支（目錄的三條路）；`CheckCLIHookTests` 的 partial clone 那一支加上 `--filter=blob:none` 的 clone，確認真的比出落後，停住探測的那個輔助函式改成確認停成功、CLI 還活著；`WebAccessKeepsTabsOpenTests` 釘住上面分開寫的四種情形與兩個例外。
+
 ## #714 — `akashic-mcp` wrapper 下載後先核對 SHA-256（2026-12-24）：plugin 殼 0.13.29 → 0.13.30
 
 binary 與契約版本不變，不需要重建 CLI。只改 `bin/akashic-mcp-wrapper.sh`（加上 repo 裡的測試）。
@@ -94,7 +109,7 @@ binary 與契約版本不變（14），不需要重建 CLI。只改 `hooks/check
 
 照 `rules/site-knowledge-goes-back-into-the-plugin.md` 第 4 條 (a) 寫回。**只改 `akashic-fetch-fulltext` 的 `references/publishers.md` 與 `SKILL.md` 兩處註，加上版號、版號表與本檔；沒有改 `akashic` CLI，也沒有改流程怎麼判**。
 
-- `references/publishers.md` 新增三節：〈2026-12-02 的實測〉，arXiv 一篇（#852：`pdf-shown`，`save-pdf` 取得作者稿，`take` 結束碼 5）與 Taylor & Francis、SAGE、SIAM 各一篇（#845：三篇都沒有取到）；〈2026-12-04 的實測〉，Cambridge Core 上的 Psychometrika 一篇（#853 第 1 項：開放取用、`pdf-shown`、取得）；〈2026-12-05 的實測〉，Oxford Academic 一篇（#866：`html-page`，PDF 連結導航之後分頁仍在摘要頁，頁面上是取得權限與購買的選項）。規則表只有 Oxford Academic 那一列在觀察欄加一句指到〈2026-12-05 的實測〉；OSF／PsyArXiv 那一列的「沒有量過」照 #852 維持原樣。
+- `references/publishers.md` 新增三節：〈2026-12-02 的實測〉，arXiv 一篇（#852：`pdf-shown`，`save-pdf` 取得作者稿，`take` 結束碼 5）與 Taylor & Francis、SAGE、SIAM 各一篇（#845：三篇都沒有取到）；〈2026-12-04 的實測〉，Cambridge Core 上的 Psychometrika 一篇（#853 第 1 項：開放取用、`pdf-shown`、取得）；〈2026-12-05 的實測〉，Oxford Academic 一篇（#866：`html-page`，PDF 連結導航之後分頁仍在摘要頁，頁面上是取得權限與購買的選項）。規則表的 Oxford Academic 那一列在觀察欄加一句指到〈2026-12-05 的實測〉，Taylor & Francis 與 SAGE 兩列各加一句指到〈2026-12-02 的實測〉；OSF／PsyArXiv 那一列的「沒有量過」照 #852 維持原樣。
 - `SKILL.md`〈中止條款〉等人驗證的第一點與〈每站每天 10 次嘗試〉：「同一個 DOI 前綴當成同一個站」那兩句加註量到過的例外，Psychometrika 的 DOI（前綴 `10.1007`）經 `doi.org` 落在 `www.cambridge.org`（#853 第 1 項）。判法沒有改。
 - 測試：`Tests/AkashicCLITests/PublishersDatedObservationsTests.swift`（七支：三節各一、節的日期順序、publishers.md 沒有完整的 DOI、完整 DOI 的判法本身、SKILL 兩處的例外註）。
 - 沒有做的：#845 SAGE 那一篇碰到的起點那一段（`html-page` 交接之後，帶記號的分頁不在、同一個位置換成別的主機的分頁時判「取不到」）要不要加判法，#845 交給維護者，這裡只在 publishers.md 記事實；#853 第 2 項（`pdf-shown` 之後鎖分頁那一段印 `dialog=unknown` 時，照第 (5) 種字面要停，這條規則要不要改）還沒有定，沒有動，改之前照 SKILL 停；同前綴判法的反方向（不同前綴落在同一站）也交給維護者（#853）。

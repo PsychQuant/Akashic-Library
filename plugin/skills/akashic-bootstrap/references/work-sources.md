@@ -2,7 +2,7 @@
 
 補完一筆論文需要的東西通常是：DOI、卷期頁、作者機構。三者的來源不同，覆蓋率差很多。
 
-本檔寫的端點網址都是**要取的位址**，一律經 safari-browser 取——程序、分頁鎖定與中止條款見 [web-access.md](web-access.md)。例外只有文末〈附帶的腳本〉那一支，它自己直連。
+本檔寫的端點網址都是**要取的位址**，一律經 safari-browser 取——程序、分頁鎖定與中止條款見 [web-access.md](web-access.md)。本檔文末的〈附帶的比對工具〉（`akashic crossref-match`）也不例外：它不連網，缺的請求由你照 web-access.md 取回。
 
 ## 決策順序
 
@@ -158,7 +158,7 @@ https://api.crossref.org/works?query.bibliographic=<標題>+<期刊名>&rows=5
 
 這與判定門檻的邏輯一致——期刊名是提高精確度的合取項，在**查詢**階段就該用上，不是等命中後才驗。
 
-**書沒有 DOI**，識別碼是 ISBN，Crossref 對書的覆蓋差，要換 OpenLibrary／Google Books。`unpublished` / `misc` / `online` 本來就沒有標準識別碼。
+**書不一定有 DOI**（2026-12-06 那一批有一本 Springer 的書有，見下）：先照上面用 Crossref 查，查不到才以 ISBN 查 OpenLibrary／Google Books；Crossref 對書的覆蓋差。`unpublished` / `misc` / `online` 本來就沒有標準識別碼。
 
 ### 書：OpenLibrary 的端點與版次（2026-12-06，#871 第 2、3 項）
 
@@ -282,7 +282,7 @@ https://openlibrary.org/isbn/<ISBN-13>.json
 
 ### 找到時
 
-1. **條目**：正式版建成一筆 `periodical-article`（`akashic_create_entry`），或對到 store 裡已有的那一筆——照 SKILL.md 第 1 步先用 DOI 查，沒中再用標題與年份比對 `export-tables` 的 `publication` 表（store 裡可能已有一筆沒有 DOI 的正式版）。預印本的 arXiv 編號記在正式版的 `fields.eprint`、`fields.eprinttype` 記 `arxiv`（新建時放進 `fields`；既有條目用 `enrich` 補，它只補不存在的鍵，既有而值不同的不覆寫、列進乾跑給使用者看，見 [writing-to-the-store.md](writing-to-the-store.md)）。這兩個欄位寫進期刊條目之後，`akashic export-bib` 匯出的參考文獻會怎麼排沒有量過（#857）。
+1. **條目**：正式版建成一筆 `periodical-article`（`akashic_create_entry`），或對到 store 裡已有的那一筆——照 SKILL.md 第 1 步，DOI 與標題都查（標題比對不論 DOI 查到什麼都要做：拿標題與年份對 `export-tables` 的 `publication` 表，store 裡可能已有一筆沒有 DOI 的正式版）。預印本的 arXiv 編號記在正式版的 `fields.eprint`、`fields.eprinttype` 記 `arxiv`（新建時放進 `fields`；既有條目用 `enrich` 補，它只補不存在的鍵，既有而值不同的不覆寫、列進乾跑給使用者看，見 [writing-to-the-store.md](writing-to-the-store.md)）。這兩個欄位寫進期刊條目之後，`akashic export-bib` 匯出的參考文獻會怎麼排沒有量過（#857）。
 2. **兩筆都在 store 時**以 `akashic_link` 的 `related` 連起來（上方〈找 store 內部的重複〉：版本沿革不是消歧的對象），**不合併、不刪預印本**，正式版的 DOI、卷期頁與其他欄位一律不寫進預印本條目。
 3. **全文**：正式版的全文照 `akashic-fetch-fulltext` 取。已經在手的 arXiv 檔，照那個 skill 第 6 步確認通過才存成另一份 source，`note` 寫「preprint（arXiv <編號> v<版本>）」，不讓它看起來像正式版；確認不了照「取不到（驗證不過）」處理。
 4. **回報**：有證據的才寫。補充資料的 DOI 在找到時就從 Crossref 記錄的欄位取、列進回報，不等檔；要讀出版商頁面時只經 `https://doi.org/<正式版 DOI>`，不開 Crossref 回應裡的網址（web-access.md〈開哪個網址〉）。兩個版本的頁數要兩份檔都存進 store 才比得了，所以在取正式版全文的那一批比：正式版的全文存好之後，用 `akashic_relations` 看它有沒有以 `related` 連著一筆預印本條目、那一筆有沒有存著 arXiv 的 source；有就以 `akashic fulltext text --citekey <citekey> [--source <digest>] --out <git 工作樹以外、還不存在的檔>` 各讀一次兩份，把兩個 `pageCount` 寫進回報。頁數差很多時，兩份都讀過才寫差在哪裡（例如證明移到補充資料），沒讀就寫「差 N 頁，差在哪裡沒有看」。「找到正式版」與「取到正式版全文」分開寫。

@@ -31,7 +31,8 @@ INSTALLED_VERSION=""
 [[ -f "$VERSION_FILE" ]] && INSTALLED_VERSION=$(tr -d '[:space:]' < "$VERSION_FILE" 2>/dev/null || true)
 
 NEED_DOWNLOAD=false
-if [[ ! -x "$BINARY" ]]; then
+# `-x` 對目錄也成立，所以每一處都連 `-f` 一起看：`~/bin/akashic-mcp` 是目錄時不得當成現成的 binary。
+if [[ ! -f "$BINARY" || ! -x "$BINARY" ]]; then
     NEED_DOWNLOAD=true
 elif [[ -n "$DESIRED_VERSION" ]] && [[ "$INSTALLED_VERSION" != "$DESIRED_VERSION" ]]; then
     NEED_DOWNLOAD=true
@@ -42,7 +43,8 @@ if $NEED_DOWNLOAD; then
     # 先前這一格改走 `releases/latest/download/…`：那是任何一個 release 的 asset，下載後只看 `file` 說是不是 Mach-O 就 chmod、
     # 放進 ~/bin、exec。版本讀不到是不正常的狀態（plugin 裝壞了一半），猜一個版本來執行不如停下；沒有 tag 也就沒有那一版公布的
     # SHA-256 可以比（下面的完整性檢查，#714）。
-    # 有現成 binary 時不會走到這裡（上面的 NEED_DOWNLOAD 只在沒有 binary 時為真），照舊執行它。
+    # 有現成 binary 時不會走到這裡（上面的 NEED_DOWNLOAD 只在沒有 binary 時為真），照舊執行它。macOS 15 以前的系統固定用
+    # 0.13.0（上面那一行），也不會走到這裡。
     if [[ -z "$DESIRED_VERSION" ]]; then
         echo "${BINARY_NAME}: ERROR — plugin.json 讀不到 binary_version 或 version，不知道要裝哪一版，~/bin 也沒有現成的 ${BINARY_NAME}。" >&2
         echo "${BINARY_NAME}: 不下載未釘版本的 latest 來執行（沒有 tag 就沒有那一版公布的 SHA-256 可以核對，#714）。請重新安裝 plugin，或確認 .claude-plugin/plugin.json 有 binary_version。" >&2
@@ -136,14 +138,14 @@ if $NEED_DOWNLOAD; then
         rm -rf "$TMP_DIR"
         if [[ -n "${VERIFY_ERR}" ]]; then
             # 下載到了、但沒有通過完整性檢查（#714）：不裝、不執行下載的檔
-            if [[ -x "$BINARY" ]]; then
+            if [[ -f "$BINARY" && -x "$BINARY" ]]; then
                 echo "${BINARY_NAME}: WARNING — 下載的 v${DESIRED_VERSION} 沒有通過完整性檢查（${VERIFY_ERR}），沒有安裝；沿用現有的 binary，版本檔不動，下次啟動重試。" >&2
             else
                 echo "${BINARY_NAME}: ERROR — 下載的 v${DESIRED_VERSION} 沒有通過完整性檢查（${VERIFY_ERR}），沒有安裝也沒有執行；~/bin 沒有現成的 ${BINARY_NAME}。" >&2
                 echo "${BINARY_NAME}: 下次啟動會重試。一直不符時，可能是下載被改動，或 release 的 asset 與 digest 不一致。" >&2
                 exit 1
             fi
-        elif [[ -x "$BINARY" ]]; then
+        elif [[ -f "$BINARY" && -x "$BINARY" ]]; then
             echo "$BINARY_NAME: WARNING — download failed, keeping existing binary" >&2
         else
             # 兩條都試過才會走到這裡：先 gh release download（有裝 gh 才試），再 curl 公開的 release 網址（repo 是公開的，

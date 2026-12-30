@@ -344,7 +344,8 @@ final class FulltextClickProcedureTests: XCTestCase {
     /// 都必須是 `${名字:?}`（`"${D:?}/${K:?}.x"` 的 `D` 或 `K` 任一是空的，shell 都在執行 `rm` 之前停下）。一個 `rm` 都沒掃到也算失敗，
     /// 否則區塊的寫法一變，這支測試就什麼都沒看而照樣綠。
     /// 命令名也認 `/bin/rm`、`/usr/bin/rm`；`command rm` 的 `rm` 前面是空白，同一個式子就認得。反斜線續行先接回一行再掃，
-    /// 引號裡的 `rm`（`trap 'rm …' EXIT`、`sh -c "rm …"`）也認，掃到那個引號收起為止（#913 verify 第 1 輪第 1、2 項）。
+    /// 引號裡的 `rm`（`trap 'rm …' EXIT`、`sh -c "rm …"`）也認（#913 verify 第 1 輪第 1、2 項）：緊接在引號後面的那一個掃到收起它的
+    /// 引號為止；同一個引號裡排在後面的 `rm`，引數會讀過那個引號，可能把守住的目標誤判成沒守住（往紅的方向）。
     func testRmTargetsInBashBlocksGuardTheirVariables() throws {
         // 掃描本身的負對照：這幾種寫法掃不到或判錯，下面對 SKILL 的掃描就可能什麼都沒看而綠。
         let controls: [(block: String, targets: Int, unguarded: Int, what: String)] = [

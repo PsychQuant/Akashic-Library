@@ -1272,16 +1272,16 @@ final class CheckCLIHookTests: XCTestCase {
         return p.terminationStatus == 0
     }
 
-    private func partialClone(_ name: String) throws -> URL {
+    private func partialClone(_ name: String, filter: String = "tree:0") throws -> URL {
         try git("config", "uploadpack.allowFilter", "true")
         let clone = root.appendingPathComponent(name)
-        try git("-c", "protocol.file.allow=always", "clone", "-q", "--no-checkout", "--filter=tree:0", "file://" + src.path, clone.path)
+        try git("-c", "protocol.file.allow=always", "clone", "-q", "--no-checkout", "--filter=" + filter, "file://" + src.path, clone.path)
         return clone
     }
 
     /// PATH 上換成像 CVE-2024-32465 修補之前的 git：不認得 `--no-lazy-fetch`、不理 `GIT_NO_LAZY_FETCH`。真的這種 git 現在不好找
-    ///（2026-12-24 的 Linux 實測機器上是有修補的 2.43.0，理那個變數），所以用包裝腳本模擬；`protocol.file.allow=always`
-    /// 讓缺物件時的 lazy fetch 走得通測試的 `file://` 遠端（git 預設擋它，那時什麼都抓不到，測試會安靜地綠）。
+    ///（2026-12-24 的 Linux 實測機器上是有修補的 2.43.0，理那個變數），所以用包裝腳本模擬。明寫 `protocol.file.allow=always`，
+    /// 不靠預設：預設的 `user` 在 `GIT_PROTOCOL_FROM_USER=0` 時會擋測試的 `file://` 遠端，那時什麼都抓不到，測試會安靜地綠。
     private func writeOldGitStub() throws {
         try writeExecutable("stubs/bin/git", """
             #!/bin/bash
@@ -1330,11 +1330,12 @@ final class CheckCLIHookTests: XCTestCase {
     }
 
     /// 同一個 partial clone，PATH 上是這台機器真的 git：只要它理那個變數，就照舊往下比（讀得到多少算多少），不印 partial clone
-    /// 那一句。這一版之前以 `git --no-lazy-fetch version` 判斷，會把有修補 CVE-2024-32465 而沒有那個選項的 git（v2.39.4、
+    /// 那一句。`tree:0` 的 clone 只用來看「沒有去抓」：它缺歷史的 tree，本來就比不出落後；「真的比了」以 `blob:none` 的 clone 看。
+    /// 這一版之前以 `git --no-lazy-fetch version` 判斷，會把有修補 CVE-2024-32465 而沒有那個選項的 git（v2.39.4、
     /// v2.43.4、v2.44.1 等，Ubuntu 24.04 的 2.43.0 也是）一起擋掉；這台 git 沒有那個選項時，這支就是那個情形的回歸測試。
     func testAPartialCloneWithAGitThatHonoursTheVariableIsStillCompared() throws {
         let clone = try partialClone("partial")
-        try git("-C", clone.path, "config", "protocol.file.allow", "always")   // 真的 lazy fetch 會走得通，「沒有抓」才有意義
+        try git("-C", clone.path, "config", "protocol.file.allow", "always")   // 明寫、不靠預設：真的 lazy fetch 要走得通，「沒有抓」才有意義
         let treeA = try git("rev-parse", shas["A"]! + "^{tree}")
         let tmp = try emptyTmp()
         let r = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)", "TMPDIR": tmp.path],
@@ -1343,6 +1344,12 @@ final class CheckCLIHookTests: XCTestCase {
         XCTAssertFalse(r.out.contains("partial clone"), r.out)
         XCTAssertFalse(objectPresent(clone, treeA), "理那個變數的 git 不該去抓：\(r.out)")
         XCTAssertEqual(lazyFetchCheckLeftovers(in: tmp), [], "實測用的暫存目錄要收掉")
+
+        let blobless = try partialClone("partial-blobless", filter: "blob:none")
+        XCTAssertTrue(objectPresent(blobless, treeA), "blob:none 的 clone 應該有歷史的 tree，量不到")
+        let compared = try runHook(["FAKE_VERSION": try short("A"), "FAKE_CONTRACT": "\(Self.required)"], sourceDir: blobless.path)
+        assertQuietSuccess(compared)
+        XCTAssertTrue(compared.out.contains(behind), "理那個變數的 git 讀得到歷史時要照舊比出落後：\(compared.out)")
     }
 
     /// partial clone 有兩種標法：`remote.<名字>.promisor = true`，或 `extensions.partialClone = <名字>`。這台 git（2.43）的
@@ -1518,7 +1525,8 @@ final class CheckCLIHookTests: XCTestCase {
     }
 
     /// 跑探測的 shell 被停住、計時器收掉 CLI，再放行那個 shell，回傳 hook 的輸出（第 5、6 項共用）。
-    /// `cliBody` 是假 CLI 在寫下 PID 之前要做的事；之後它睡 300 秒，所以 40 秒內結束只會是計時器收的。
+    /// `cliBody` 是假 CLI 在寫下 PID 之前要做的事；之後它睡 300 秒，所以 40 秒內結束是計時器收的；
+    /// 前提是 SIGSTOP 趕在探測自己約 3 秒的期限之前送到，所以送出後確認 CLI 還活著。
     private func runWithTheProbeShellStopped(tmp: String, cliBody: String) throws -> (out: String, fired: Bool) {
         let ids = root.appendingPathComponent("probe-ids")
         try writeExecutable("stubs/bin/akashic", "#!/bin/bash\n\(cliBody)\necho \"$PPID $$\" > '\(ids.path)'\nexec /bin/sleep 300\n")
@@ -1547,7 +1555,8 @@ final class CheckCLIHookTests: XCTestCase {
             XCTFail("假 CLI 沒有起來，或讀到的 PID 不是探測的 shell 與 CLI：\(owner) \(cli)")
             return ("", false)
         }
-        kill(owner, SIGSTOP)
+        XCTAssertEqual(kill(owner, SIGSTOP), 0, "停不住跑探測的 shell，量不到")
+        XCTAssertFalse(hasExited(cli), "停住探測的 shell 之前 CLI 已經被它自己的期限收掉，量不到計時器")
         var fired = false
         for _ in 0..<400 {
             if hasExited(cli) { fired = true; break }

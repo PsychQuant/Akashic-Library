@@ -48,7 +48,8 @@
 #     計時器起來之前被砍；在計時器檢查之後才死；它的 PID 被重用；計時器自己被砍；刪目錄時計時器正好建出標記；
 #     TMPDIR 變成不可寫。留下的只會是那個
 #     私有目錄，裡面最多是輸出檔與標記檔。確認 git 的實測另有一個私有目錄（`akashic-check-git.*`），由那個子 shell 的
-#     EXIT trap 刪掉；它沒有計時器，SIGKILL 落在實測期間時，那個目錄與裡面的兩個測試 repo 會留在 TMPDIR。Claude Code 怎麼處理被砍的 hook 已經寫出的輸出，沒有驗證（verify r3、r4 實測）。
+#     EXIT trap 刪掉；它沒有計時器，SIGKILL 落在實測期間時，那個目錄與裡面的兩個測試 repo 會留在 TMPDIR；
+#     那支 git 若卡住，它與跑實測的子 shell（自己一個 process group）也會留著，沒有時限。Claude Code 怎麼處理被砍的 hook 已經寫出的輸出，沒有驗證（verify r3、r4 實測）。
 #   · 任何失敗都 exit 0、不寫 stderr。
 #   · 不吃繼承的環境：`bash -p`（不讀 `BASH_ENV`、不匯入環境裡的函式、不吃 `SHELLOPTS`），清掉所有 `GIT_*`（`GIT_DIR` 會把
 #     git 帶到別的 repo），`PATH` 只看以絕對路徑寫的項目，內部用的工具只從 /usr/bin、/bin 找。PATH 上以絕對路徑寫的
@@ -561,7 +562,7 @@ if [[ -n "${SOURCE_TOP}" ]] \
     case "${LAZY}" in
         honours) ;;
         ignores) LAZY_WHY="而 PATH 上的 git 不理 GIT_NO_LAZY_FETCH（實測：帶著它讀缺的物件時，git 去找了遠端）"
-                 LAZY_FIX="換成有 CVE-2024-32465 修補的 git（2.45 以上，或 2.39.4、2.43.4、2.44.1 這類安全更新版），或用一般的 clone，就會比。" ;;
+                 LAZY_FIX="換成有 CVE-2024-32465 修補的 git（2.45 以上，或 2.39.4、2.43.4、2.44.1 這類安全更新版）之後會再比（--filter=tree:0 的 clone 缺歷史的 tree，可能仍比不出來）；用一般的 clone 就會比。" ;;
         timeout) LAZY_WHY="而確認 PATH 上的 git 理不理 GIT_NO_LAZY_FETCH 的測試在約 4 秒內沒有結束"
                  LAZY_FIX="下一個 session 開始時會再測一次；用一般的 clone 則不必測，就會比。" ;;
         mktemp)  LAZY_WHY="而 hook 建不出確認 git 用的暫存目錄（TMPDIR=$(shown_tmpdir "${TMPDIR:-/tmp}")），無法確認 PATH 上的 git 理不理 GIT_NO_LAZY_FETCH"

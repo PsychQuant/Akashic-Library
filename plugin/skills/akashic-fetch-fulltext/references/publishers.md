@@ -17,8 +17,8 @@
 
 | 站 | 已知行為 | `fetch` 的處置／交給人之後 | 觀察 |
 |---|---|---|---|
-| Taylor & Francis（tandfonline.com）| 跳轉中繼頁先回 `readyState=complete`，文章頁還沒載入，此時找不到 PDF 連結 | `fetch` 等 PDF 連結出現（45 秒）；頁面的 `/doi/pdf/<doi>` 連結 | 2026-09-23，6 篇成功（頁內 fetch；導航未量）。2026-11-20 補：導航之後量到一篇 `pdf-shown`，見〈2026-11-20 的實測〉（「導航未量」是 2026-09-23 的狀態，留著不刪）。2026-12-06 補：導航之後一篇 `pdf-shown`，見〈2026-12-06 的實測〉|
-| SAGE（journals.sagepub.com）| `citation_pdf_url` 指向 `/doi/reader/`（HTML 線上閱讀器）| 導航後分頁是 HTML → 結束碼 7 `html-page`：閱讀器上這篇自己的下載鈕由 Claude 按（見下方〈2026-11-10、2026-11-19 的實測〉SAGE 兩列） | 2026-09-23，3 篇成功（當時以拼出來的 `?download=true` 頁內 fetch；#613 起不拼）。2026-12-06 補：兩篇是結束碼 1 `points off-site`，經閱讀頁的「Download PDF」取得，按了之後兩篇不一樣，見〈2026-12-06 的實測〉|
+| Taylor & Francis（tandfonline.com）| 跳轉中繼頁先回 `readyState=complete`，文章頁還沒載入，此時找不到 PDF 連結 | `fetch` 等 PDF 連結出現（45 秒）；頁面的 `/doi/pdf/<doi>` 連結 | 2026-09-23，6 篇成功（頁內 fetch；導航未量）。2026-11-20 補：導航之後量到一篇 `pdf-shown`，見〈2026-11-20 的實測〉（「導航未量」是 2026-09-23 的狀態，留著不刪）。2026-12-02 補：一篇結束碼 3（落在 `/doi/abs/`，沒有 PDF 連結），見〈2026-12-02 的實測〉。2026-12-06 補：導航之後一篇 `pdf-shown`，見〈2026-12-06 的實測〉|
+| SAGE（journals.sagepub.com）| `citation_pdf_url` 指向 `/doi/reader/`（HTML 線上閱讀器）| 導航後分頁是 HTML → 結束碼 7 `html-page`：閱讀器上這篇自己的下載鈕由 Claude 按（見下方〈2026-11-10、2026-11-19 的實測〉SAGE 兩列） | 2026-09-23，3 篇成功（當時以拼出來的 `?download=true` 頁內 fetch；#613 起不拼）。2026-12-02 補：一篇結束碼 7 `html-page`、沒有取得，見〈2026-12-02 的實測〉。2026-12-06 補：兩篇是結束碼 1 `points off-site`，經閱讀頁的「Download PDF」取得，按了之後兩篇不一樣，見〈2026-12-06 的實測〉|
 | SAGE | 頁面 60 秒內 `readyState` 未到 `complete` | `interactive` 即可繼續 | 2026-09-23，1 篇 |
 | Wiley（onlinelibrary.wiley.com）| 頁面的 `/doi/pdf/<doi>` 通到 HTML 檢視器 | 導航後分頁是 HTML → 結束碼 7 `html-page`：`snapshot -i` 讀得到這篇自己的下載鈕就由 Claude 按；epdf 閱讀器讀不到任何下載鈕（見下方實測 Wiley 一列）→「取不到」（2026-11-20 補：這一格的「epdf 閱讀器讀不到」也只是 2026-11-10 那一篇；到了 epdf 閱讀器照樣先讀，讀不到這篇自己的下載鈕才是「取不到」，見觀察欄） | 2026-09-23，2 篇成功（當時以拼出來的 `pdfdirect` 頁內 fetch；#613 起不拼）。**「epdf 閱讀器讀不到任何下載鈕」是 2026-11-10 那一篇量到的；2026-11-20 在學會子網域上的另一篇讀得到、也按成了**，見〈2026-11-20 的實測〉。所以到了 epdf 閱讀器先照 SKILL 讀那一頁，讀不到才是「取不到」|
 | APA PsycNet（psycnet.apa.org）| 有權限時 DOI 跳到 `/fulltext/<id>.html`；有時停在 `doiLanding?doi=…`、只有 `/record/<id>` 連結 | 頁面沒有 `fetch` 認得的 PDF 連結時 → 結束碼 3。**不拼** `/fulltext/<id>.pdf`；Claude 照〈一層層按〉在頁面上找這篇自己的 PDF 連結 | 2026-09-23，3 篇成功（拼網址＋頁內 fetch）|
@@ -65,7 +65,7 @@
 
 ## `fetch` 已內建、不必每次想起的陷阱
 
-- **同一網址兩個分頁**：使用者已開著同一頁時，以網址鎖定會比對到兩個分頁，safari-browser 依設計 fail-closed。`fetch` 以它自己這次執行的記號鎖定（`--profile`＋`--url-endswith`，記號每次不同，不會對到使用者開著的同一頁）；記號不在時以視窗編號與分頁位置鎖，每一步前核對；有別的 profile 的視窗開著時一開始就停，執行當中才開的下一眼就停（一眼與命令之間才開、又搶到同一個編號的視窗，那一次擋不住，#768）。
+- **同一網址兩個分頁**：使用者已開著同一頁時，以網址鎖定會比對到兩個分頁，safari-browser 依設計 fail-closed。`fetch` 以它自己這次執行的記號鎖定（`--profile`＋`--url-endswith`，記號每次不同，不會對到使用者開著的同一頁）；記號不在時以開頭選定的視窗的 id（`--window-id`）與分頁位置鎖，每一步前核對；別的視窗（包括別的 profile 的）開著不影響（#772；#768 當時是有別的 profile 的視窗開著就停）。
 - **推薦文章的 PDF 連結**：頁面上可能有別篇的 PDF 連結（ScienceDirect 的推薦文章）。`fetch` 取的是頁面上第一個符合的連結；拿到別篇時 `take` 的驗證（首頁標題、DOI）會擋下，結束碼 5。
 - **zsh 保留變數**：`UID` 在 zsh 是唯讀的使用者 ID，賦值會變成「切換使用者」而被拒。這是舊 shell 腳本踩過的；#629 起 `fetch` 是 Swift，不再有這個問題（條目保留當作紀錄：新寫的 shell 片段仍要避開這個名字）。
 - **`%PDF` 不等於這篇**：補充資料、作者稿都通過檔頭檢查；`akashic fulltext take`（與 `verify`）比對頁數與首頁標題（門檻與校準資料寫在 akashic repo 內 `FulltextVerify.swift` 的型別註解，plugin 安裝處讀不到）。
@@ -169,12 +169,12 @@
 |---|---|---|---|
 | arXiv（`arxiv.org`；條目是期刊版，arXiv 上的是它的作者稿；#852）| `--landing` 是使用者指定的 `https://arxiv.org/abs/<編號>`。結束碼 7 `pdf-shown`：`page:` 是摘要頁，`pdf:` 是同站的 `/pdf/<編號>`；起點那一段印 `by=mark`（記號在導航之後還在） | 鎖分頁那一段印 `dialog=unknown`，與 [safari-measurements.md](safari-measurements.md) 的 P2（視窗的作用中分頁顯示 PDF）一致；回報寫 `pdf-shown` 不經〈一層層按〉，所以沒有因此停下。SKILL 八種停止的第 (5) 種字面涵蓋鎖分頁那一段，照字面是要停的；還沒有定的是這條規則要不要改（#853 的第 2 項），改之前照 SKILL 停。`save-pdf` 結束碼 0，33 頁、約 1.4 MB，`source` 是 `tab`。`take` 結束碼 5：`doi_state` 是 `absent`、`pages_ok` 是 false（33 頁對期刊版的 15 頁）、`title_score` 1.0 而 `title_match` 是 null、`flags` 是空的。作者稿上沒有期刊的 DOI 與卷期，SKILL 第 6 步〈Claude 讀首頁確認〉的第 2 條不成立；這一篇是使用者指定之後才連上的，note 寫明是 preprint | 1 篇，使用者指定之後連上 |
 | Taylor & Francis（`www.tandfonline.com`；*Multivariate Behavioral Research* 1968；#845）| 結束碼 3：落在 `/doi/abs/<DOI>`，沒有 PDF 連結；沒有記嘗試 | `snapshot -i` 與頁面文字：頁首寫「Access provided by <機構>」，文章區只有「Read this article」（`a.grant-access`，href 是同一頁的 `/doi/abs/…`）、引文下載與購物車，沒有這篇自己的 PDF 或下載元件。判「取不到（無權限）」，沒有按。機構身分被認出、這一篇卻沒有 PDF：回報推論是訂閱範圍不含這一卷，沒有對照 | 1 篇未取得 |
-| SAGE（`journals.sagepub.com`；*Educational and Psychological Measurement* 1968；#845）| 結束碼 7 `html-page`：`/doi/pdf/<DOI>` 通到 HTML 頁；記 1 次嘗試 | 之後跑起點那一段：帶記號的分頁不在，同一個位置的分頁在 `www.google.com/search`（不是 `/recaptcha/`），元件只有一個「重新載入網頁」的提交鈕。照起點那一段的規則（主機與交接時不同）判「取不到」。分不出是頁面自己轉走、還是那個分頁被動過；沒有讀那一頁的文字 | 1 篇未取得 |
+| SAGE（`journals.sagepub.com`；*Educational and Psychological Measurement* 1968；#845）| 結束碼 7 `html-page`：`/doi/pdf/<DOI>` 通到 HTML 頁；記 1 次嘗試 | 之後跑起點那一段：帶記號的分頁不在，同一個位置的分頁在 `www.google.com/search`（不是 `/recaptcha/`），元件只有一個「重新載入網頁」的提交鈕（起點那一段只印 `by=` 與主機，元件是另外讀到的；照 SKILL，`by=position` 而主機不同時不讀那個分頁，這一步不要照做）。照起點那一段的規則（主機與交接時不同）判「取不到」。分不出是頁面自己轉走、還是那個分頁被動過；沒有讀那一頁的文字 | 1 篇未取得 |
 | SIAM（`epubs.siam.org`；*SIAM J. Matrix Anal. Appl.* 1996；#845）| 結束碼 7 `html-page`，交接網址是網站根目錄 `https://epubs.siam.org/`：`/doi/pdf/<DOI>` 被轉回首頁；記 1 次嘗試 | 頁首是「Register / Sign In」「Access via your Institution」，沒有機構名稱；`bot-signals` 沒有命中。判「取不到（無權限）」。OpenAlex 對這篇列出一個 green OA 位置（機構典藏庫，submittedVersion） | 1 篇未取得 |
 
 **arXiv 這一篇沒有量到的**：有多個版本的條目（`/pdf/<編號>` 給哪一版）、舊式編號（斜線前是學科類別的那一種）、同一天第二篇以後的表現。上面〈規則表〉OSF／PsyArXiv 那一列的「經 `fetch` 取這幾站沒有量過」不變：這一篇是 arXiv，那幾站仍然沒有量過。
 
-**SAGE 這一篇碰到起點那一段的一條規則**：`html-page` 交接之後，帶記號的分頁不在、而同一個位置換成別的主機的分頁時，起點那一段判「取不到」、不讀它（`by=position` 而主機不同；記號還在的分頁換了主機時印 `by=mark`，照常往下讀，見 SKILL 鎖分頁那一段的〈起點〉）。那是頁面自己的轉址（例如導到搜尋頁）時，這個判法沒有錯；是使用者動了分頁時，#845 認為回報裡應該分得出來，現在的程序分不出來。要不要加判法交給維護者（#845），這裡只記事實，流程沒有改。
+**SAGE 這一篇碰到起點那一段的一條規則**：`html-page` 交接之後，帶記號的分頁不在、而同一個位置換成別的主機的分頁時，起點那一段判「取不到」、不讀它（`by=position` 而主機不同；記號還在的分頁換了主機時印 `by=mark`，照常往下讀，見 SKILL 鎖分頁那一段的〈起點〉）。#845 認為：那是頁面自己的轉址（例如導到搜尋頁）時，這個判法沒有錯；是使用者動了分頁時，回報裡應該分得出來。現在的程序分不出來。要不要加判法交給維護者（#845），這裡只記事實，流程沒有改。
 
 ## 2026-12-04 的實測（#853：Cambridge Core 上的 Psychometrika，開放取用一篇）
 
@@ -186,7 +186,7 @@
 
 **與〈2026-11-20 的實測〉Cambridge Core 那一列不同**：那一列的三篇（同一本期刊，DOI 也是 `10.1007/…`）頁面上是取得權限與購買的選項、`tab-unchanged`，沒有取得 PDF；這一篇是開放取用、`pdf-shown`、取得。兩天、不同篇；差別是不是只在開放取用，沒有對照。
 
-**這一篇碰到 SKILL 的一條經驗法則**：〈中止條款〉與〈每站每天 10 次嘗試〉把同一個 DOI 前綴當成同一個站。Psychometrika 的 `10.1007/s11336-…` 落在 `www.cambridge.org`，而同前綴的其他 Springer 期刊在 `link.springer.com`（#853）。SKILL 那兩處加註了這個例外，判法沒有改。反方向也沒有處理：不同前綴的 DOI 落在同一個站時（例如 Cambridge 自己的 `10.1017` 也在 `www.cambridge.org`），那個站先要求驗證之後，這批裡還沒跑到的那一篇照前綴不延後，會再載入那個站一次；這在 `main` 就是這樣。要不要改判法由維護者決定（#853）。
+**這一篇碰到 SKILL 的一條經驗法則**：〈中止條款〉與〈每站每天 10 次嘗試〉把同一個 DOI 前綴當成同一個站。Psychometrika 的 `10.1007/s11336-…` 落在 `www.cambridge.org`，而同前綴的其他 Springer 期刊在 `link.springer.com`（#853）。SKILL 那兩處加註了這個例外，判法沒有改。反方向也沒有處理：不同前綴的 DOI 落在同一個站時（例如 `10.1093` 與原屬 Wiley 的 `10.1111` 都落在 `academic.oup.com`，見〈2026-12-06 的實測〉），那個站先要求驗證之後，這批裡還沒跑到的那一篇照前綴不延後，會再載入那個站一次；這是現行判法原本就有的行為，這次沒有改。要不要改判法由維護者決定（#853）。
 
 ## 2026-12-05 的實測（#866：Oxford Academic 沒有權限的一篇）
 
@@ -269,4 +269,4 @@
 
 **2026-12-18 16:18（+08:00）同一頁的 DOM 量測**（只讀，不下載、不記帳；這個括號原本還有一段不是 plugin 規則第 5 條容許寫法的字，2026-12-24 刪去，#909 第 7 列）：這個 item 自己的下載連結共 16 個，全部在 `section.boxy.white-bg.item-download-options` 裡（頁面恰好一個 `section.item-download-options`、裡面 19 個連結），每個格式有一個 `a.format-summary.download-pill` 與一個 `a.stealth`，另有「SHOW ALL」的連結；描述區沒有指向 `/download/` 的連結。據此 `linkJS` 在 item 頁只看那一區（使用者 2026-12-18 裁決）。沒有量到的：別的 item 頁的 DOM 是否相同；archive.org 改版之後這個 class 是否還在（不在時 `fetch` 以結束碼 3 交給人）。
 
-**照 SKILL 的起點那一段原文跑時被擋了一次**：那一段的 `rm -f "$D/$K.clicked" …` 被 Claude Code 內建的安全檢查拒絕（變數若是空的，路徑會展開到根目錄）。這一次改成不刪檔的寫法（暫存目錄是新的，那幾個檔不存在）。處置在 #895。
+**照 SKILL 的起點那一段原文跑時被擋了一次**：那一段的 `rm -f "$D/$K.clicked" …` 被 Claude Code 內建的安全檢查拒絕（變數若是空的，路徑會展開到根目錄）。這一次改成不刪檔的寫法（暫存目錄是新的，那幾個檔不存在）。處置在 #895。（2026-12-24 補，#895：plugin 殼 0.13.30 起，SKILL 每一段的 `rm` 目標都寫成 `"${D:?}/${K:?}.…"`；照 SKILL 的原文跑，不要改成不刪檔的寫法。）

@@ -4,7 +4,7 @@
 
 | 要做的事 | 入口 | 語意 |
 |---|---|---|
-| 建立新 work | `akashic_create_entry` MCP | **create-only**——目的檔已存在直接拒寫 |
+| 建立新 work | `akashic_create_entry` MCP | **只新增**——那篇已經在庫也不會拒絕，會另建一筆（citekey 在年份後面多一個字母，DOI 相同時回應帶 `doiHits`）；先查在不在（SKILL.md 第 1 步） |
 | 建立新 person | `akashic_add_person` MCP | **create-only**——key 已存在直接拒 |
 | 從裸字串作者批次建 person | `akashic bootstrap-people --apply` CLI | 有 `--min-occurrences` 與 `--limit`；計畫讀到 legacy 拷貝（同一筆 work 或 person 在 `entries/`／`people/` 還有一份）或無法唯一定位的記錄（work：citekey 重複、與另一筆共用 id，或檔案寫入時會被拒；person：key 重複，或檔案寫入時會被拒——`akashic validate` 說出是哪一種）時整批拒絕、零寫入。乾跑逐份、逐筆點名，`--json` 的 `legacyCopiesInPlan`／`unlocatableInPlan` 是兩個計數；拷貝確認 entities/ 那份是新的之後刪掉 legacy 那份，無法唯一定位的先修好，再跑（#709） |
 | 把裸字串作者歸戶到 person | `akashic resolve-people --apply` CLI | 篩選式批次：寬鬆層（非 exact）要 `--tier` 具名；有 `--citekey` / `--person` 可收窄；淘汰而得的唯一候選（#624）與只靠首字母當姓命中的候選（`J. Stone` → `J. Smith`，#760；CLI 標「首字母當姓」、MCP 候選列 `initialAsFamilyOnly: true`；CLI 要用含 #760 的原始碼重建才有，舊版會照樣套用；akashic-mcp 0.14.0 與更早的版本沒有這個鍵，缺席不是 false）自動排除。**沒有標記不代表安全**：沒有分隔符號的首字母（`HH Liu` → `HH Lu`）不會被標，initials 層批次套用前仍要逐筆查證。**查過但判不出來的配對不要放進批次**——工具看不到它（#619），確認過的逐筆 `--judge` 或 MCP 三段 id 送 |
@@ -16,7 +16,7 @@
 
 ## 沒有正規入口的操作
 
-**更新既有 work 的部分欄位，各欄位的路徑不同**（`create_entry` 與 `add_person` 都是 create-only，對已存在的目標拒寫，不能拿來改）：
+**更新既有 work 的部分欄位，各欄位的路徑不同**（`create_entry` 與 `add_person` 都只能新增，不能拿來改：`add_person` 對已存在的 key 拒寫，`create_entry` 不會因為那篇已經在庫就拒絕，會另建一筆）：
 
 - **作者列**：`update-entry --replace-authors`（上表；#742）。依作品本身的 byline 整組替換，依據寫進 store。局部的改動另有 `resolve-people` 的歸戶、拆分、移除各腿。
 - **卷、期、頁碼、article number**（住在 `fields` 的 `volume`、`number`、`pages`、`eid`）：`enrich` 只補**不存在**的鍵；值錯了要先 `update-entry --remove-field <鍵>=理由` 移除再 `enrich` 補。這條路寫得進值，卻**記不下「出自哪份全文第幾頁」**——`enrich` 的來源記錄要 url 與 HTTP 狀態，本機全文沒有這兩欄。

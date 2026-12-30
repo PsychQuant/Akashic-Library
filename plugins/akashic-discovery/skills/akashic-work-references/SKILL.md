@@ -195,7 +195,7 @@ warnings：
 條件不成立的那一筆，照第 4 步重新判定——可能改成另一類或「判不了」——不影響其他筆。其餘的都成立才寫入。只靠下游擋不住重複：`create-entry` 遇到已在庫的 DOI 只以 ⚠ 回報，新記錄照樣建立、citekey 帶字母尾碼（#637）；DOI 沒登、或寫法不同的它看不出來，標題要另外比對（bootstrap 第 1 步，#638）。
 
 寫入：
-- 建檔：把 DOI 清單交給 `akashic-bootstrap`，照它自己的驗證與乾跑流程走。它拒絕的 DOI 移到報告。建完檢查新 citekey：若某個 citekey 去掉年份後的那個字母尾碼（`b`、`c`……）就是寫入前已有的 citekey，那是撞號，表示漏了一筆重複——停下來回報。
+- 建檔：把 DOI 清單交給 `akashic-bootstrap`，照它自己的驗證與乾跑流程走。它拒絕的 DOI 移到報告。建完檢查新 citekey：若某個 citekey 去掉年份後的那個字母尾碼（`b`、`c`……）就是寫入前已有的 citekey，那是撞號，可能漏了一筆重複——停下來，照 `akashic-bootstrap` 第 5 步〈建完 work 之後看回傳的 citekey〉逐一核對；是同一篇才回報為重複。
 - 連結：`akashic_link(citekey: <種子>, kind: "cites", add: [<citekeys>])`。
 - library（D5）：**一律不自動掛**。用 `akashic_libraries(action: "list")`（CLI `akashic library list`）讀出種子所屬每個 library 的名稱、描述、性質（`kind`）與規則，在乾跑裡一起列給使用者，由他逐一指定要掛哪個 library、掛哪幾筆（每次執行問一次）；種子屬於 0 個 → 不掛、不問。描述只給使用者看，**不拿它猜性質**：使用者指定之後照 `kind` 走（工具的四個值；理由見 [`source-of-truth-over-consent`](../../rules/source-of-truth-over-consent.md)）。掛的動作是 `akashic_libraries(action: "add", key: …, citekey: …)`，一次一筆（CLI `akashic library add <key> <citekey>...` 可以多筆），排在上一點的 `cites` 寫完之後。
   1. `rule`（成員由規則決定，例如某期刊的全量）→ 使用者指定的那幾筆交給 `add`：工具逐筆拿規則比對，不符的不寫，回 `written: false` 與原因（`skipped`）。照原樣進報告，不要繞過。原因是「沒有 venue 邊」（`create-entry` 不寫 venue 邊，剛建的條目都是這樣）或「venue 只有未歸戶的字面值」時不是不符，是查不出，報告照這樣寫。前一種先用 CLI `akashic migrate-venues --library <store>` 從刊名欄位補上字面值：它掃整個 store、只改寫 git 追蹤中的檔（剛建的條目要先 commit），乾跑給使用者看過才加 `--apply`。兩種都再走 `resolve-venues` 歸戶，然後重新 `add`；做不到時列進報告，不掛。

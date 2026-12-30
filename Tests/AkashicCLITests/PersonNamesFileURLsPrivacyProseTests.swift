@@ -61,6 +61,10 @@ final class PersonNamesFileURLsPrivacyProseTests: XCTestCase {
                                 "< \"<W>/names-<序號>.json\"", "`^[a-z0-9][a-z0-9-]*$`",
                                 // 第 2 列：寫之前讀出現有名字、寫完讀回
                                 "`akashic person --library <store> <key> --json`", "不列哪些名字會被拿掉", "寫完讀回", "`judgementsRecorded`",
+                                // 2026-12-25 審查第 3 列：讀到的是顯示用的字串，逃脫過或截斷過的不照抄寫回
+                                "含 `\\u{`", "「…（已截斷）」", "停下", "不照抄寫回",
+                                // 同一輪第 1 列：使用者另外給了名字時，讀回會多一個
+                                "多出的恰好是那一個",
                                 // 第 3 列
                                 "\"authorized\":[\"<漢字對外名字>\",\"<拉丁字母對外名字>\"]"], "update-person 那一條")
         XCTAssertFalse(update.contains("--fields '"), "update-person 那一條不可把 JSON 放進 shell 單引號（PR #911 verify 第 1 列）")
@@ -71,18 +75,54 @@ final class PersonNamesFileURLsPrivacyProseTests: XCTestCase {
                                    // 第 4 列：只在使用者同意由工具挑名字時用，寫完逐一讀回列給使用者
                                    "**只在使用者同意由工具替他挑名字時用**", "逐一讀回",
                                    // 第 5 列：`--yes` 不是指名
-                                   "不是指名", "`akashic doctor --library <store>`"], "authorize-names 那一條")
+                                   "不是指名", "`akashic doctor --library <store>`",
+                                   // 2026-12-25 審查第 2 列：唯一候選是引用形也採用，寫完從 doctor 的另一個人數看得出來
+                                   "引用形也照樣採用", "`authorized only by citation form: N person`"], "authorize-names 那一條")
         XCTAssertFalse(authorize.contains("--judgement '"), "authorize-names 那一條不可把理由放進 shell 單引號")
+    }
+
+    /// 步驟 4 報告範本的「新建 person」那一段。範本在 code fence 裡，`SkillText.section` 不把 fence 裡的 `###` 當標題：
+    /// 取「### 新建 person」到下一個「### 」之間。
+    private func newPeopleTemplate() throws -> String {
+        let step4 = SkillText.section(try file("plugin/skills/akashic-bootstrap/SKILL.md"), "### 4. 乾跑報告")
+        let start = try XCTUnwrap(step4.range(of: "### 新建 person"), "步驟 4 範本沒有「新建 person」")
+        let rest = step4[start.upperBound...]
+        return String(rest[..<(rest.range(of: "\n### ")?.lowerBound ?? rest.endIndex)])
     }
 
     /// PR #911 verify 第 6 列：「列進乾跑報告」寫在步驟 5，步驟 4 的報告範本也要有那一欄，照順序做的人做報告時才知道要列。
     func testStep4ReportTemplateListsTheAuthorizedName() throws {
-        let step4 = SkillText.section(try file("plugin/skills/akashic-bootstrap/SKILL.md"), "### 4. 乾跑報告")
-        // 範本在 code fence 裡，`SkillText.section` 不把 fence 裡的 `###` 當標題：取「### 新建 person」到下一個「### 」之間
-        let start = try XCTUnwrap(step4.range(of: "### 新建 person"), "步驟 4 範本沒有「新建 person」")
-        let rest = step4[start.upperBound...]
-        let newPeople = String(rest[..<(rest.range(of: "\n### ")?.lowerBound ?? rest.endIndex)])
+        let newPeople = try newPeopleTemplate()
         XCTAssertTrue(newPeople.contains("對外名字"), "步驟 4 範本的「新建 person」沒有對外名字那一欄：\(newPeople)")
+    }
+
+    /// 2026-12-25 審查第 1 列：步驟 5 寫「只有引用形時先不指定，列給使用者問」，範本卻替來源只有引用形的人列了一個來源裡沒有的倒轉名字。
+    /// 範本指定的名字要是那個人的來源裡就有的寫法、不是「姓, 名」；另外要示範一個只有引用形、先不指定的人。
+    func testStep4TemplateDesignatesOnlyNamesFoundInTheSource() throws {
+        var sources: [String] = []   // 目前這個人 `←` 後面引號裡的寫法
+        var designated = 0, leftOpen = 0
+        for line in try newPeopleTemplate().components(separatedBy: "\n") {
+            if let arrow = line.range(of: "←") {
+                sources = line[arrow.upperBound...].components(separatedBy: "\"").enumerated()
+                    .filter { $0.offset % 2 == 1 }.map { $0.element }
+                continue
+            }
+            guard line.trimmingCharacters(in: .whitespaces).hasPrefix("對外名字") else { continue }
+            if line.contains("先不指定") {
+                leftOpen += 1
+                XCTAssertFalse(sources.isEmpty, "先不指定的那一列上面沒有來源的寫法")
+                XCTAssertTrue(sources.allSatisfy { $0.contains(", ") }, "先不指定的是只有引用形的人，來源卻有別的寫法：\(sources)")
+                continue
+            }
+            let opening = try XCTUnwrap(line.range(of: "「"), "對外名字那一列沒有寫是哪一個名字：\(line)")
+            let closing = try XCTUnwrap(line.range(of: "」"), "對外名字那一列沒有寫是哪一個名字：\(line)")
+            let name = String(line[opening.upperBound..<closing.lowerBound])
+            designated += 1
+            XCTAssertTrue(sources.contains(name), "範本指定的對外名字「\(name)」不在來源的寫法裡：\(sources)")
+            XCTAssertFalse(name.contains(","), "範本指定了引用形：「\(name)」")
+        }
+        XCTAssertGreaterThan(designated, 0, "範本沒有示範指定對外名字")
+        XCTAssertGreaterThan(leftOpen, 0, "範本沒有示範只有引用形、先不指定的人")
     }
 
     /// SKILL 寫的命令名與旗標要在 CLI 的原始碼裡：ArgumentParser 把 `dryRun` 寫成 `--dry-run`，其餘照屬性名。
@@ -96,7 +136,18 @@ final class PersonNamesFileURLsPrivacyProseTests: XCTestCase {
         // SKILL 寫「以 `--library`（或 `--yes`）指名」：閘的通過條件就是這兩個之一
         assertContains(try file("Sources/akashic/DestructiveTargetGate.swift"), ["if explicitLibrary != nil || yes { return }"], "寫入閘")
         assertContains(try file("Sources/akashic/CLI.swift"), ["var yes = false"], "LibraryOptions")
-        assertContains(commands, ["print(\"no authorized name: ", "nameGaps.people.count) person"], "doctor 的原始碼")
+        assertContains(commands, ["print(\"no authorized name: ", "nameGaps.people.count) person",
+                                  "print(\"authorized only by citation form: \\(citationOnly.count) person\""], "doctor 的原始碼")
+        // SKILL 寫「唯一候選是引用形也照樣採用」：只有一個候選的那一支先採用、不看寫法，消去引用形在它之後
+        let propose = try file("Sources/AkashicStoreIO/AuthorizedNameMigration.swift")
+        let sole = try XCTUnwrap(propose.range(of: "if candidates.count == 1 {"), "propose 沒有唯一候選那一支")
+        let filter = try XCTUnwrap(propose.range(of: "candidates.filter { !NameForm.isCitationForm($0) }"), "propose 沒有消去引用形那一行")
+        XCTAssertTrue(sole.lowerBound < filter.lowerBound, "propose 先消去引用形才看唯一候選：SKILL 的「引用形也照樣採用」要改")
+        // SKILL 寫「讀到的名字含 `\\u{` 或以「…（已截斷）」結尾時停下」：讀取面回的是 displaySafe 過的名字
+        assertContains(try file("Sources/AkashicMCPKit/AkashicService.swift"),
+                       ["personDict[\"names\"] = record.names.all.map { displaySafe($0, max: 200) }"], "person 讀取面")
+        assertContains(try file("Sources/AkashicCore/Models.swift"),
+                       ["put(String(format: \"\\\\u{%04X}\", v))", "return truncated ? body + \"…（已截斷）\" : body"], "displaySafe")
         let update = try file("Sources/akashic/UpdatePersonCommand.swift")
         assertContains(update, ["commandName: \"update-person\"", "var key: String", "var fields: String?", "var dryRun: Bool",
                                 "var judgement: String?"], "update-person 的原始碼")

@@ -33,7 +33,7 @@ import Foundation
 
 func pluginStoreFormatParity() -> Int32 {
     func fail(_ msg: String) -> Int32 {
-        FileHandle.standardError.write(Data("✗ \(msg)\n".utf8))
+        writeStderrShown("✗ \(msg)\n")
         return 1
     }
 

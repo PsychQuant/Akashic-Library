@@ -103,19 +103,19 @@ func zeroInstanceIssuePrefixes(in src: String) -> Set<String> {
 func zeroInstanceRowsAudit() -> Int32 {
     let rulePath = zeroInstanceRulePath
     guard let rule = readFile(rulePath) else {
-        FileHandle.standardError.write(Data("✗ 找不到 \(rulePath)\n".utf8))
+        writeStderrShown("✗ 找不到 \(rulePath)\n")
         return 1
     }
     // 量測文件不在不是「沒有量測」：兩者在輸出上要分得開（第 3 列）
     guard let measurements = readFile(zeroInstanceMeasurementsPath) else {
-        FileHandle.standardError.write(Data(("✗ 找不到 \(zeroInstanceMeasurementsPath)——各列的量測與棘輪標記住在那裡（#711），"
-            + "它不在時自證閘與棘輪都沒有輸入\n").utf8))
+        writeStderrShown(("✗ 找不到 \(zeroInstanceMeasurementsPath)——各列的量測與棘輪標記住在那裡（#711），"
+            + "它不在時自證閘與棘輪都沒有輸入\n"))
         return 1
     }
     // 裁決表不在不是「沒有列」：搬出規則檔之後，表格、列號與共通段的檢查都讀這份（2026-10-15）
     guard let rulings = readFile(zeroInstanceRulingsPath) else {
-        FileHandle.standardError.write(Data(("✗ 找不到 \(zeroInstanceRulingsPath)——裁決表與「各列共通的東西」住在那裡（2026-10-15 從規則檔搬出），"
-            + "它不在時列號、實作與共通段的檢查都沒有輸入\n").utf8))
+        writeStderrShown(("✗ 找不到 \(zeroInstanceRulingsPath)——裁決表與「各列共通的東西」住在那裡（2026-10-15 從規則檔搬出），"
+            + "它不在時列號、實作與共通段的檢查都沒有輸入\n"))
         return 1
     }
     // **檔案大小的上限**（#711 b37）：這三份檔 PR 改得到（`census-parity.yml` 以 `pull_request` 觸發），判讀的工作量要有界。
@@ -124,8 +124,8 @@ func zeroInstanceRowsAudit() -> Int32 {
         .filter { $0.1.utf8.count > selfProofMaxFileBytes }
     if !oversized.isEmpty {
         for (path, text) in oversized {
-            FileHandle.standardError.write(Data(("✗ \(path) 有 \(text.utf8.count) 位元組，超過上限 \(selfProofMaxFileBytes)——這支守衛不掃它"
-                + "（被掃的檔 PR 改得到，上限讓判讀的工作量有界）。拆檔，或提高 `selfProofMaxFileBytes` 並寫理由\n").utf8))
+            writeStderrShown(("✗ \(path) 有 \(text.utf8.count) 位元組，超過上限 \(selfProofMaxFileBytes)——這支守衛不掃它"
+                + "（被掃的檔 PR 改得到，上限讓判讀的工作量有界）。拆檔，或提高 `selfProofMaxFileBytes` 並寫理由\n"))
         }
         return 1
     }
@@ -136,8 +136,8 @@ func zeroInstanceRowsAudit() -> Int32 {
         .filter { $0.1.utf8.contains(0x0D) }
     if !withCR.isEmpty {
         for (path, _) in withCR {
-            FileHandle.standardError.write(Data(("✗ \(path) 含 CR（`\\r`，多半是 CRLF 行尾）——這支守衛逐行判讀，CR 會讓標題、fence 與段落都認錯，"
-                + "之後的訊息會指向錯的原因。轉成 LF 行尾再跑\n").utf8))
+            writeStderrShown(("✗ \(path) 含 CR（`\\r`，多半是 CRLF 行尾）——這支守衛逐行判讀，CR 會讓標題、fence 與段落都認錯，"
+                + "之後的訊息會指向錯的原因。轉成 LF 行尾再跑\n"))
         }
         return 1
     }
@@ -174,8 +174,7 @@ func zeroInstanceRowsAudit() -> Int32 {
     let ns = rulings as NSString
     let rows = rowRe.matches(in: rulings, range: NSRange(location: 0, length: ns.length))
     guard !rows.isEmpty else {
-        FileHandle.standardError.write(
-            Data("✗ 裁決表一列都沒讀到——抽取式與表的寫法脫節了\n".utf8))
+        writeStderrShown("✗ 裁決表一列都沒讀到——抽取式與表的寫法脫節了\n")
         return 1
     }
 
@@ -196,7 +195,7 @@ func zeroInstanceRowsAudit() -> Int32 {
         let msg = "✗ 裁決表的列號跳號：讀到第 \(bad.offset + 1) 個是「\(bad.element)」——"
             + "很可能有一列的分隔符缺了空格（抽取式要 ` |`，markdown 不要）"
             + "而它**整列被跳過**，守衛照樣綠只是少數一列\n"
-        FileHandle.standardError.write(Data(msg.utf8))
+        writeStderrShown(msg)
         return 1
     }
 
@@ -337,7 +336,7 @@ func zeroInstanceRowsAudit() -> Int32 {
     for f in fails { out += "  ✗ \(f)\n" }
     out += "\n══ " + (fails.isEmpty ? "每一列裁決「寫」的都找得到實作"
                                     : "**\(fails.count) 列有問題**") + " ══\n"
-    FileHandle.standardOutput.write(Data(out.utf8))
+    FileHandle.standardOutput.write(Data(shownLines(out).utf8))   // #767 A：逸出（見 `main.swift` 的 `print`）
     return fails.isEmpty ? 0 : 1
 }
 

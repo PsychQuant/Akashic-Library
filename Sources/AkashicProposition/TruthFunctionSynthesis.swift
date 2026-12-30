@@ -48,7 +48,7 @@ struct RewriteVerificationFaultInjector {
         self.mutation = mutateNodeTag
     }
 
-    static let noOp = RewriteVerificationFaultInjector { _, tag in tag }
+    static var noOp: Self { RewriteVerificationFaultInjector { _, tag in tag } }
 
     func nodeTag(at index: Int, original: UInt8) -> UInt8 {
         mutation(index, original)
@@ -63,7 +63,7 @@ struct SynthesisVerificationFaultInjector {
         self.mutation = mutateOutput
     }
 
-    static let noOp = SynthesisVerificationFaultInjector { _, output in output }
+    static var noOp: Self { SynthesisVerificationFaultInjector { _, output in output } }
 
     func output(at rowIndex: Int, original: Bool) -> Bool {
         mutation(rowIndex, original)

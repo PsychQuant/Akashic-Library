@@ -145,7 +145,7 @@ extension FulltextReconcile {
     }
 
     /// 純量欄位與它在 store 裡的位置（封閉列舉）。卷、期、頁碼、article number 住 `fields`，鍵名照 biblatex（`number` 是期、`eid` 是 article number）。
-    public static let scalarFields: [(name: String, read: (Entry) -> String?)] = [
+    public static let scalarFields: [(name: String, read: @Sendable (Entry) -> String?)] = [
         ("title", { $0.title }),
         ("volume", { $0.fields["volume"] }),
         ("issue", { $0.fields["number"] }),

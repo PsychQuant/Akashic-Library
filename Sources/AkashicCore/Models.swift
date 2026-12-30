@@ -12,7 +12,7 @@ public enum IndexList {
     }
 }
 
-public struct Entry: Equatable {
+public struct Entry: Equatable, Sendable {
     /// 「同一 work 兩條 key 邊指同一 venue」warning 的家族前綴（#554 R11 D28；R15 起有前綴——`StoreHealth.duplicateVenueEdges`
     /// 用它篩、doctor 與 App 各一個計數）。**單一定義**：訊息由它組出、StoreHealth 只引用。
     public static let duplicateVenueEdgePrefix = "同一 venue 多條 key 邊"
@@ -205,7 +205,7 @@ public extension Entry {
 /// APA7 §9.11 Group Authors 的 biblatex 慣例是 `author = {{Group Name}}`（雙大括號，
 /// 讓 BibTeX 不把團體名當人名拆解「姓, 名」）。WoS 的大括號標記與它是**同一個慣例**
 /// ——那些 literal 不是髒資料，是模型先前接不住的正規表述。
-public enum Author: Equatable {
+public enum Author: Equatable, Sendable {
     /// 已歸戶為 `entities/` 裡的 person。
     case key(String)
     /// 已歸戶為 `entities/` 裡的 organization（#323）。
@@ -229,7 +229,7 @@ public enum Author: Equatable {
 /// 保真的兩個既知例外（見 docs/store-format.md §5）：column-0 stream 標記
 /// （`---`/`...` 及變體、`%` directive）於擷取時剝除；寫回時縮排可能整塊
 /// 等量平移。舊 binary 的 read-modify-write 不得剝掉新欄位（資料毀損防線）。
-public struct UnknownField: Equatable {
+public struct UnknownField: Equatable, Sendable {
     /// key 的字串內容（顯示 / validate 用；型別資訊在 raw 內保真）。
     public var key: String
     /// 原文區塊：含 key 行到下一個同層 entry 前的全部行（保留原縮排，以 \n
@@ -242,7 +242,7 @@ public struct UnknownField: Equatable {
     }
 }
 
-public struct AttachmentRef: Equatable {
+public struct AttachmentRef: Equatable, Sendable {
     /// 鍵域是**封閉集合，且只剩一種**（#223）。可 ingest 的內容一律以 digest 引用
     /// （見 `AkashicMeta.sources`），不以檔案系統路徑引用——路徑會因搬移或改名斷鏈，
     /// 且無法偵測內容變更。
@@ -250,7 +250,7 @@ public struct AttachmentRef: Equatable {
     /// 僅存的路徑型引用是指向**外部文獻管理器自有儲存**的過渡形式：它存在的理由是
     /// 那個管理器持有本 store 尚未 ingest 的位元組。這是**一的封閉列舉**——不得因
     /// 「形狀相似」而據以新增第二種路徑型引用。
-    public enum Kind: String, Equatable {
+    public enum Kind: String, Equatable, Sendable {
         /// 相對 Zotero 資料目錄的 reference（storage/<KEY>/<file>）。
         case zotero
     }
@@ -264,7 +264,7 @@ public struct AttachmentRef: Equatable {
     }
 }
 
-public struct Provenance: Equatable {
+public struct Provenance: Equatable, Sendable {
     /// 是否指向同一個 Zotero 來源（#605）。身分是 `(libraryID, zoteroKey)`（#3）；libraryID
     /// 有一方缺席時視為同一 library——`nil` 是「pre-Phase-2 未記錄」，不是「不同 library」
     /// （#157 verify 157-12）。
@@ -319,7 +319,7 @@ public struct Provenance: Equatable {
     }
 }
 
-public struct AkashicMeta: Equatable {
+public struct AkashicMeta: Equatable, Sendable {
     public var tags: [String]
     /// 所屬 library keys（#13 membership views）——store 是全集，library 只是成員集合；
     /// 空陣列＝只屬全集 view。元素須符合 StoreKey 格式（write 時驗證）。
@@ -469,7 +469,7 @@ public struct LibraryRule: Equatable {
 }
 
 /// 需要「存」的關係；同作者/同期刊由 metadata 推導、不存。
-public struct Relations: Equatable {
+public struct Relations: Equatable, Sendable {
     public var cites: [String]
     public var related: [String]
 
@@ -495,7 +495,7 @@ public struct Relations: Equatable {
 /// 的 fallback（取第一個 authorized，缺席時退到 key）依賴這個順序——改動串接順序
 /// 會靜默改變對外顯示的名字。`authorized` 內部的順序有語意（fallback 取 first）；
 /// `variant` 的順序不帶語意（#81 原意）。
-public struct PersonNames: Equatable, ExpressibleByArrayLiteral {
+public struct PersonNames: Equatable, ExpressibleByArrayLiteral, Sendable {
     /// 對外可稱呼的名字。空集合合法：「還沒指定該怎麼稱呼他」——那時 `displayName`
     /// 退到 `key`，讓缺口在輸出上看得見，而不是靜默印出索引系統產生的引用形。
     /// 每書寫系統至多一個——那是**內容**約束，結構管不到，仍由寫入邊界的
@@ -570,7 +570,7 @@ public struct PersonNames: Equatable, ExpressibleByArrayLiteral {
 }
 
 /// 人物實體（people/<person-key>.yaml）。
-public struct Person: Equatable {
+public struct Person: Equatable, Sendable {
     /// 不變的身分（#35／#241）：建立時發放的 v4，隨檔攜帶（`id:` 是必要欄位，
     /// decode 對缺席 fail-closed）。不由任何屬性推導——身分是名字的函數時，
     /// 名字撞、被改、或因 import 順序拿到不同後綴，身分就跟著漂。

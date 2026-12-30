@@ -7,7 +7,7 @@ import XCTest
 ///
 /// `expects` 是守衛自己的護欄——情境若因為 fixture 漂移而悄悄退成錯誤訊息或純文字，`.object` 的預期會讓它紅，
 /// 而不是讓「零個鍵」被當成「全部有描述」。
-struct PayloadScenario {
+struct PayloadScenario: Sendable {
     enum Kind { case object, array, text }
     let tool: String
     let leg: String
@@ -18,10 +18,10 @@ struct PayloadScenario {
     /// 這是**宣告**：情境直接呼叫 `AkashicService`、不經 MCP 的引數解碼，守衛驗得到「參數名在真 binary 的 schema 裡」，
     /// 驗不到「情境真的傳了它」。
     let params: Set<String>
-    let run: (PayloadWorld) throws -> String
+    let run: @Sendable (PayloadWorld) throws -> String
 
     init(_ tool: String, _ leg: String, _ expects: Kind = .object, params: [String] = [],
-         run: @escaping (PayloadWorld) throws -> String) {
+         run: @escaping @Sendable (PayloadWorld) throws -> String) {
         self.tool = tool; self.leg = leg; self.expects = expects; self.params = Set(params); self.run = run
     }
 }

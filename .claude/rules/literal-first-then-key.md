@@ -24,6 +24,8 @@ key，不限於人，而是所有 entity」。
 3. **升格是顯式消歧動作。** literal → key 只經消歧路徑（`resolve-people` 一族、
    divergence 記錄＋judgement、或人工單筆裁決），且升格留下 provenance（resolution
    verdict，#232 的機制）。**不在讀取時自動配對**——讀取面看到 literal 就回報 literal。
+   作者的門檻（#925，使用者 2026-12-28）：有線索**指名**是誰就升格，標成「未核對」，看過作品全文才是「已由全文核對」；
+   只有姓名相同的不升格。寫法與工具寫不進去時怎麼辦，見 `plugin/rules/source-of-truth-over-consent.md` 的〈作者歸屬的兩種狀態〉。這不改第 1 條：匯入時仍然不猜。
 
 **終局（#303 campaign 的完成定義）**：所有 literal 都轉成 key，全 entity 域。
 殘留 literal＝查證未完成，不是穩態。campaign 的進度量測即 literal 邊數的趨勢。

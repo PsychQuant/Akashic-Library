@@ -20,7 +20,7 @@ import AkashicCore
 /// vertical slice：`affiliated(person:organization:)`。兩者都維持固定 arity、具方向的
 /// role 與明確 identity 狀態；沒有因此退回通用 predicate registry，也沒有一次納入
 /// 所有關係。
-public enum Proposition: Equatable, Hashable {
+public enum Proposition: Equatable, Hashable, Sendable {
     /// 「這個人寫了這件作品」。**方向不可交換**——`authored(a, b)` 與
     /// `authored(b, a)` 是不同的命題，而且後者多半不可投射（work 不是 person）。
     case authored(person: EntityRef, work: EntityRef)
@@ -35,7 +35,7 @@ public enum Proposition: Equatable, Hashable {
 /// 任何 identity。把它強制轉成 identity 會**把未知偽裝成已解析的事實**——那是
 /// #198 診斷列的風險之一，也是 `resolve-people` 一直堅持「只提名、絕不自動歸戶」
 /// 的同一件事。
-public enum EntityRef: Equatable, Hashable {
+public enum EntityRef: Equatable, Hashable, Sendable {
     /// 已歸戶：指向 store 的一個 identity。
     case key(String)
     /// 未歸戶：只有字面符號，還不知道指誰。

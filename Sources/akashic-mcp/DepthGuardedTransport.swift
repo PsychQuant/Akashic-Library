@@ -1,6 +1,6 @@
 import Foundation
 import Logging
-import MCP
+import CheMCPKit
 
 /// 入站訊息的巢狀深度預檢（#152）。
 ///
@@ -14,31 +14,27 @@ import MCP
 /// 修法：在 **raw bytes 層**數 nesting 深度（引號感知、不 parse），超限的訊息不
 /// 交給 server，改回 JSON-RPC error——服務層的深度上限（#148 的 64）是第二道
 /// defence in depth，這裡是第一道。
-actor DepthGuardedTransport: Transport {
+actor DepthGuardedTransport: TransportWrapper {
     nonisolated let logger: Logger
 
     /// 128：SDK 撞毀窗口的下緣約 200，合法 MCP 訊息（tool schema + fields）
     /// 深度個位數——128 給足餘裕又遠離窗口。
     static let maxDepth = 128
 
-    private let inner: StdioTransport
+    nonisolated let wrapped: any Transport
 
-    init(wrapping inner: StdioTransport,
+    init(wrapping wrapped: any Transport,
          logger: Logger = Logger(label: "akashic-mcp.depth-guard")) {
-        self.inner = inner
+        self.wrapped = wrapped
         self.logger = logger
     }
 
-    func connect() async throws { try await inner.connect() }
-    func disconnect() async { await inner.disconnect() }
-    func send(_ data: Data) async throws { try await inner.send(data) }
-
-    func receive() -> AsyncThrowingStream<Data, Swift.Error> {
-        let inner = self.inner
+    func receive() async -> AsyncThrowingStream<Data, Swift.Error> {
+        let wrapped = self.wrapped
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    for try await data in await inner.receive() {
+                    for try await data in await wrapped.receive() {
                         if Self.nestingDepth(of: data, cap: Self.maxDepth + 1) > Self.maxDepth {
                             // 超限：不往下送（下游會炸），直接回 error。id 盡力而為地
                             // 淺層抽取——抽不到就 null（JSON-RPC 對無法可靠讀出 id 的

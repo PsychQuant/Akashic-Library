@@ -28,14 +28,14 @@ extension AkashicService {
     static let maxReferencesPerCall = 200
 
     /// 兩種記錄各自的收件政策。
-    struct ReferenceHolderPolicy {
+    struct ReferenceHolderPolicy: Sendable {
         /// 這個 holder 收不收這個 field（`at` 是 `references[i]`）；不收就丟具名的參數錯誤。在 kind 與其餘鍵之前跑。
-        let admitField: (_ field: String, _ at: String) throws -> Void
+        let admitField: @Sendable (_ field: String, _ at: String) throws -> Void
         /// `value` 入庫前的正規化（例：venue 的 issn 以正規形入庫）。在 holder 收下那個 field、其餘鍵都驗過之後跑。
-        let normalizeValue: (_ field: String, _ value: String, _ at: String) throws -> String
+        let normalizeValue: @Sendable (_ field: String, _ value: String, _ at: String) throws -> String
 
-        init(admitField: @escaping (_ field: String, _ at: String) throws -> Void,
-             normalizeValue: @escaping (_ field: String, _ value: String, _ at: String) throws -> String = { _, v, _ in v }) {
+        init(admitField: @escaping @Sendable (_ field: String, _ at: String) throws -> Void,
+             normalizeValue: @escaping @Sendable (_ field: String, _ value: String, _ at: String) throws -> String = { _, v, _ in v }) {
             self.admitField = admitField
             self.normalizeValue = normalizeValue
         }

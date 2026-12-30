@@ -704,7 +704,8 @@ final class GitignorePreservationCLITests: XCTestCase {
 
     /// `EINTR` 也看期限：試鎖一直回 `EINTR` 時照樣在上限之後報 `lockTimedOut`（先前直接重試、不看期限，永遠不返回）。
     func testAnInterruptedLockAttemptStillHonoursTheDeadline() throws {
-        let (store, gi) = try layoutStore("eintr", gitignore: Data("*.srt\n".utf8))
+        let (made, gi) = try layoutStore("eintr", gitignore: Data("*.srt\n".utf8))
+        nonisolated(unsafe) let store = made   // 只有下面那條執行緒用它
         let done = expectation(description: "ensureLayout returns")
         let box = ProblemBox()
         Thread.detachNewThread {
@@ -822,7 +823,8 @@ final class GitignorePreservationCLITests: XCTestCase {
     /// 持鎖的程序卡住時，先看不無限期等（b36 verify LOW：先前 `flock(LOCK_SH)` 沒有上限，`doctor` 與兩個匯入卡在連佈局都還沒建的
     /// 第一步）。上限到了報 `lockTimedOut`，不讀不寫。測試把上限換成 0.3 秒；修前 `ensureLayout` 一直等到放鎖。
     func testAWedgedLockHolderDoesNotHangTheFirstLook() throws {
-        let (store, gi) = try layoutStore("wedged", gitignore: Data("*.srt\n".utf8))
+        let (made, gi) = try layoutStore("wedged", gitignore: Data("*.srt\n".utf8))
+        nonisolated(unsafe) let store = made   // 只有下面那條執行緒用它
         let fd = open(gi.path, O_RDWR)
         XCTAssertGreaterThanOrEqual(fd, 0)
         XCTAssertEqual(flock(fd, LOCK_EX), 0)

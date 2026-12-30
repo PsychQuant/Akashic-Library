@@ -72,7 +72,7 @@
 - **429 退避**：收到 429 時鎖住狀態檔，把 `nextAllowedAt` 與 `blockedUntil` 都推到至少 `now + retryAfter`，所有呼叫者一起等。
 - **醒來後重新檢查**：只推 `nextAllowedAt` 不夠——已經預約了較早時段、正在睡的呼叫者不會受影響（實作任務 3.2 時發現）。所以每個呼叫者睡醒後、送出前，在鎖內再看一次 `blockedUntil`；仍在封鎖期就重新預約。`Retry-After` 可以是秒數或 HTTP-date；沒有這個 header 時依序用 2、4、8 秒。
 - **放行間隔在鎖內保證**（#701）：預約只保證每一次放行不早於自己的時段，不保證兩次放行的間隔。`Task.sleep` 睡得越久晚醒越多（2026-09-30 實測：睡約 1.05 秒的晚醒 124–139 ms，睡約 0.5 秒的晚醒約 58 ms），前一個呼叫者晚醒、後一個準時醒時，兩次放行只差 0.92–0.98 秒。所以醒來後在鎖內比對上一次放行的時刻（`lastReleasedAt`），不到 1.05 秒就再等；放行時記下這一刻，並把 `nextAllowedAt` 推到至少這一刻加 1.05。小於 1 ms 的等待不睡，所以保證的間隔是 1.049 秒。舊 binary 寫回狀態檔時會丟掉 `lastReleasedAt`，那一次的間隔回到只由預約保證。
-- **上限**：同一請求最多重試 3 次；`Retry-After` 超過 60 秒視為限流用盡，不等。讀到的 `nextAllowedAt` 與 `lastReleasedAt` 比現在晚超過 60 秒（時鐘回撥或狀態檔損毀）時視為過期，以現在為準重設。
+- **上限**：同一請求最多重試 3 次；`Retry-After` 超過 60 秒視為限流用盡，不等。讀到的 `nextAllowedAt` 與 `lastReleasedAt` 比現在晚超過 60 秒（時鐘回撥或狀態檔損毀）時視為過期，以現在為準重設。有退避時，`nextAllowedAt` 從退避結束的時間算起（#727）。
 - **放棄之前先記退避**（verify R1）：收到 429 時**先**把退避寫進共用狀態，再決定這次呼叫要不要等或放棄。最後一次 429 與 `Retry-After` 超過 60 秒原本都在寫入之前就拋錯，其他 session 看不到，照常打。沒有 `Retry-After` 時第 4 次 429 記 8 秒。
 - **長退避不被當成過期**（verify R1）：`blockedUntil` 有自己的過期門檻——記錄時最多記一小時（`maxBackOff`），讀到比現在晚超過一小時加 60 秒才視為過期。原本與時段共用 60 秒的門檻，所以 `Retry-After: 120` 即使記下來也會在下次讀取時被清掉。
 - **快速失敗，不睡過去**（verify R1）：其他呼叫者遇到剩下超過 60 秒（`maxWait`）的封鎖，在預約時段之前就以 `S2ThrottleError.blocked` 失敗，`S2Client` 把它報成 `rateLimited`（結束碼 4），不送請求、不睡；剩下 60 秒以內才睡過去再送。`Retry-After` 超過 60 秒的呼叫者與這些呼叫者因此得到同一個結果。
@@ -147,7 +147,7 @@ in-process 的 client 測試用 `URLProtocol` stub 攔截請求，並注入替�
 - 參數：`endpoint`（`paper`／`match`／`batch`／`references`／`citations`／`recommend`／`author_search`／`author_papers`／`status`）、`id`、`title`、`year`、`name`、`ids`（陣列）、`fields`（陣列）、`offset`、`limit`。
 - 回傳：`{"endpoint","total","returned","truncated","offset","nextOffset","data"}`。只放完整的筆數，加入下一筆會超過 48 KiB（量的是實際輸出的文字，含 `\uXXXX` 逃脫）就停，此時 `truncated: true`。**續查的訊號是 `nextOffset`，不是 `truncated`**：`nextOffset` 非 null 就用它當下一次的 `offset`，null 就是沒有下一頁。
 - `nextOffset` 的規則（verify R1）：分頁端點（references／citations／author_search／author_papers）在位元組上限截斷、或 S2 自己回了前進的 `next`（`S2Result.hasMore`）時是 `offset + returned`，否則 null；`paper`／`match`／`batch`／`recommend` 不接 `offset`，永遠 null；空的一頁永遠 null（`nextOffset == offset` 是定點）。**不用 `total` 判斷有沒有下一頁**：它來自另一個請求，可以比 S2 實際給得出的筆數大（出版商沒提供的參考文獻），也可以查不到。第一筆就超過 48 KiB 時回錯誤並點名 `fields`，不回「成功、0 筆」。
-- `limit`：分頁端點 1–1000（S2 的一頁），預設 100（一個呼叫不拉回上千筆，其餘以 `nextOffset` 續查）；不分頁的 `batch` 一次至多 500 個 id（空白的 id 丟掉，含空白或控制字元、超過 512 字元的 id 不送出）。
+- `limit`：分頁端點 1–1000（S2 的一頁），預設 100（一個呼叫不拉回上千筆，其餘以 `nextOffset` 續查）；不分頁的 `batch` 一次至多 500 個 id（空白的 id 丟掉，不是 S2 識別碼格式的 id 不送出，格式見主規格 `s2-interface-bounds`（#727））。
 - `total` 的來源：references／citations 以同一個 paper 的 `referenceCount`／`citationCount` 取得（多一次請求，受同一個節流）；author-papers 以 author 的 `paperCount` 取得；search 類端點用 S2 回應的 `total`。
 - 錯誤時 `isError: true`，文字與 CLI 同一段訊息（金鑰不可用、限流用盡、S2 錯誤）。
 
@@ -199,7 +199,7 @@ pai-ensemble 六席驗證（4 lens＋DA＋Codex）判 FAIL，49 條合併為 33 
 - [ACL 所有 app 可讀：同使用者的任何程序都能讀到金鑰] → S2 金鑰免費、有額度、可撤銷；設定文件寫明取捨，使用者可以改成限定 binary，代價是每次重建都要重新授權
 - [base URL 覆寫把金鑰導到別的主機] → 覆寫只接受 loopback，host 規則在非 S2 主機一律不附金鑰
 - [錯誤訊息或除錯輸出印出 header] → 金鑰以 redacted 型別持有；錯誤訊息只含狀態碼與端點，不含請求 header
-- [時鐘回撥或狀態檔損毀讓所有呼叫者卡住] → `nextAllowedAt` 比現在晚超過 60 秒即視為過期並重設
+- [時鐘回撥或狀態檔損毀讓所有呼叫者卡住] → `nextAllowedAt` 比現在晚超過 60 秒即視為過期並重設（有退避時從退避結束算起，#727）
 - [MCP 的 `total` 多花一次請求] → 受同一個節流，額度內可接受；`total` 取得失敗時回 `null`，資料照回
 - [S2 改欄位名或回應形狀] → 接口原樣轉交 S2 的資料，不做欄位對映；只有 `total` 的取得依賴三個欄位名，失敗時回 `null`
 - [守衛把註解中的字樣也算進去，可能誤報] → 目前 0 處；訊息說明改寫方式。之後若有正當需要，依規則加列，不放寬判準

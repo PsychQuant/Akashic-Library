@@ -163,7 +163,7 @@ struct S2MatchCmd: ParsableCommand {
 
 struct S2BatchCmd: ParsableCommand {
     static let configuration = CommandConfiguration(commandName: "batch", abstract: "批次查詢（檔案一行一個 id，至多 500 個）")
-    @Option(name: .long, help: "id 清單檔") var idsFile: String
+    @Option(name: .long, help: "id 清單檔；收 S2 的識別碼格式（40 個十六進位字元的 S2 id、DOI、CorpusId:、PMID: 等前綴），有一個不合就整批不送") var idsFile: String
     @OptionGroup var options: S2Options
     static let maxIdsFileBytes = 256 * 1024
     func run() throws {
@@ -275,7 +275,7 @@ struct S2AuthorPapersCmd: ParsableCommand {
 }
 
 /// 不連網。回報 keychain 項目存在與否、可否讀取、節流狀態；**不印金鑰，也不印它的長度**。
-/// 結束碼：金鑰存在且可讀為 0，否則 3。skill 選路要再看 `--json` 的 `keychain.present`（false＝keychain 說找不到；true＝項目在、現在讀不到，不是沒有金鑰）。
+/// 結束碼：金鑰存在且可讀為 0，否則 3。skill 選路要再看 `--json` 的 `keychain.present`（false＝keychain 說找不到；true＝keychain 沒有說找不到、現在讀不到，不是沒有金鑰）。
 struct S2StatusCmd: ParsableCommand {
     static let configuration = CommandConfiguration(commandName: "status", abstract: "檢查金鑰與節流狀態（不連網、不印金鑰）")
     @Flag(name: .long, help: "輸出 JSON") var json = false

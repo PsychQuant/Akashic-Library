@@ -49,6 +49,8 @@ final class S2InterfaceBoundsTests: XCTestCase {
         let sha = String(repeating: "a", count: 40)
         for bad in ["API_KEY=SECRET-VALUE", "https://user:SECRET-VALUE@example.org/x", "https://example.org/x",
                     "URL:https://user:SECRET-VALUE@example.org/x", "URL:https://user@example.org/x",
+                    "URL:https://user%3ASECRET-VALUE%40example.org/x", "ARXIV:SECRET-VALUE x", "ACL:SECRET-VALUE\u{1B}[31m",
+                    "ARXIV:" + String(repeating: "1", count: 507),
                     "URL:ftp://example.org/x", "URL:SECRET-VALUE", "URL:https://", "URL:",
                     "SECRET-VALUE", "TOKEN:SECRET-VALUE", "DOI:", "DOI:SECRET-VALUE", "10.SECRET-VALUE", "10./x", "10.1/",
                     "CorpusId:SECRET-VALUE", "PMID:SECRET-VALUE", "MAG:12a", "PMCID:SECRET-VALUE",
@@ -149,6 +151,18 @@ final class S2InterfaceBoundsTests: XCTestCase {
         XCTAssertEqual(r.hasMore, true)
     }
 
+    /// `next` 是 S2 給的整數：接近 `Int.max` 時不得因為加法溢位而停掉整個程式。
+    func testANextNearTheIntegerLimitDoesNotTrap() async throws {
+        StubURLProtocol.install { req in
+            let first = req.url!.absoluteString.contains("offset=0")
+            let body = first ? #"{"data":[{"i":0}],"next":9223372036854775806}"#
+                : #"{"data":[{"i":1},{"i":2}],"next":9223372036854775807}"#
+            return .init(status: 200, headers: [:], body: Data((req.url!.path.hasSuffix("/references") ? body : "{}").utf8))
+        }
+        let r = try await endpoints().references(id: "DOI:10.1/x", fields: [], limit: 3, offset: 0)
+        XCTAssertEqual(indices(r), [0, 1, 2])
+    }
+
     // MARK: 5 — 人可讀的 status 不把「不確定」說成「是」
 
     /// spectra-scenario: s2-interface-bounds / An unanswered keychain is not shown as present / The four states of the status line
@@ -156,8 +170,18 @@ final class S2InterfaceBoundsTests: XCTestCase {
         XCTAssertEqual(S2Output.presenceText(S2KeyProbe(present: true, readable: true)), "是")
         XCTAssertEqual(S2Output.presenceText(S2KeyProbe(present: false, readable: false)), "否")
         let unsure = S2Output.presenceText(S2KeyProbe(present: true, readable: false))
-        XCTAssertFalse(unsure.hasPrefix("是"), unsure)
+        XCTAssertTrue(unsure.hasPrefix("不確定"), unsure)
         XCTAssertTrue(unsure.contains("沒有回答「找不到」"), unsure)
         XCTAssertTrue(S2Output.presenceText(nil).hasPrefix("未檢查"))
+    }
+
+    /// skill 靠 `--json` 的 `present` 選路：讀不到而 keychain 沒說找不到時仍是 true（主規格同一條 requirement）。
+    func testTheStatusJSONKeepsPresentWhenTheKeyIsUnreadable() throws {
+        let settings = try S2Settings.resolve(environment: ["AKASHIC_S2_KEYCHAIN_SERVICE": "akashic-test-x"])
+        let text = S2Output.statusJSON(settings: settings, probe: S2KeyProbe(present: true, readable: false))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        let keychain = try XCTUnwrap(object["keychain"] as? [String: Any])
+        XCTAssertEqual(keychain["present"] as? Bool, true)
+        XCTAssertEqual(keychain["readable"] as? Bool, false)
     }
 }

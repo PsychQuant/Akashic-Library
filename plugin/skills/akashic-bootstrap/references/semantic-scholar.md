@@ -68,7 +68,7 @@ akashic s2 status --json
 {"keychain":{"service":"semantic-scholar","account":"default","present":true,"readable":true},"throttle":{"stateFile":"…","nextAllowedAt":null},"host":"api.semanticscholar.org"}
 ```
 
-結束碼 3 涵蓋兩種不同的情形，skill 選路要再看 `--json` 的 `keychain.present`：`false`＝keychain 明確說找不到；`true`＝項目在、現在讀不到（見下〈結束碼 3〉），**不是沒有金鑰**。用 MCP 時呼叫 `akashic_s2` 的 `endpoint: status`，讀回傳的 `keychain.present` 與 `keychain.readable`；金鑰不在或讀不了時它也不會回 `isError`。
+結束碼 3 涵蓋兩種不同的情形，skill 選路要再看 `--json` 的 `keychain.present`：`false`＝keychain 明確說找不到；`true`＝keychain 沒有說找不到（項目多半在），現在讀不到（見下〈結束碼 3〉），**不是沒有金鑰**。用 MCP 時呼叫 `akashic_s2` 的 `endpoint: status`，讀回傳的 `keychain.present` 與 `keychain.readable`；金鑰不在或讀不了時它也不會回 `isError`。
 
 ## 結束碼
 
@@ -76,7 +76,7 @@ akashic s2 status --json
 |---|---|
 | 0 | 成功 |
 | 1 | 要讀參數以外才判得出的錯誤：`--ids-file` 讀不到、超過 256 KiB、筆數不合、有一個 id 不是 S2 的識別碼格式（送出前就擋，只說第幾個，並列出收哪些格式），節流狀態檔無法使用，測試用的環境覆寫（`AKASHIC_S2_*`，一般使用不要設）被拒 |
-| 3 | 金鑰不可用：keychain 沒有這個項目，或項目在而現在讀不到（鎖著、存取權限、內容壞、不明的 keychain 錯誤；下一節） |
+| 3 | 金鑰不可用：keychain 沒有這個項目，或沒有說找不到而現在讀不到（鎖著、存取權限、內容壞、不明的 keychain 錯誤；下一節） |
 | 4 | 限流用盡：同一請求 429 重試 3 次後仍是 429，或 `Retry-After` 超過 60 秒，或另一個呼叫者記下的 429 封鎖還剩超過 60 秒（不送請求、不睡） |
 | 5 | S2 或網路錯誤：404（訊息寫明哪一個 id 找不到）、其他 4xx、5xx、連線失敗 |
 | 64 | 只看參數就判得出的錯誤：`--limit`、`--offset` 超出範圍、識別碼或 `--title`／`--name` 空白、識別碼含 `.`／`..` 路徑片段；早於任何 keychain 讀取與連線 |
@@ -101,7 +101,7 @@ skill 查 Semantic Scholar 之前先跑 `akashic s2 status --json`（MCP：`akas
 
 1. **都是 true（結束碼 0）**：一律用 `akashic s2`／`akashic_s2`。不會再經 safari-browser 查 S2——那會用另一個額度打同一個主機，繞過全機節流。
 2. **`present` 為 false**（keychain 明確回答找不到；其他任何狀態都不會是 false）：skill 先請你照〈存金鑰〉**自己**設定。你不設定、或這次設定不了，skill 才**最後**經 safari-browser、不帶金鑰查 S2（共用額度，常回 429；照 [web-access.md](web-access.md) 的程序與中止條款）。
-3. **`present` 為 true、`readable` 為 false**（項目在，現在讀不到）：**不是沒有金鑰**。skill 停下回報，並請你看一次查詢子命令的錯誤訊息。訊息分得出「內容不是可用的金鑰」與「不明的 keychain 錯誤」，但**分不出「鎖著」與「權限」**（同一個狀態碼，見上〈結束碼 3〉）：先解鎖，解鎖後仍讀不到才查權限。**不要只再跑一次 `add-generic-password`**（項目已存在會回重複項目），也**不退到 safari-browser**——金鑰明明在，退過去等於繞過全機節流。解鎖、刪除與重存都是你自己在 Terminal 的動作：登入密碼與金鑰都不進對話，AI agent 不代跑、不代刪、不代存。
+3. **`present` 為 true、`readable` 為 false**（keychain 沒有說找不到，現在讀不到）：**不是沒有金鑰**。skill 停下回報，並請你看一次查詢子命令的錯誤訊息。訊息分得出「內容不是可用的金鑰」與「不明的 keychain 錯誤」，但**分不出「鎖著」與「權限」**（同一個狀態碼，見上〈結束碼 3〉）：先解鎖，解鎖後仍讀不到才查權限。**不要只再跑一次 `add-generic-password`**（項目已存在會回重複項目），也**不退到 safari-browser**——金鑰明明在，退過去等於繞過全機節流。解鎖、刪除與重存都是你自己在 Terminal 的動作：登入密碼與金鑰都不進對話，AI agent 不代跑、不代刪、不代存。
 4. **其他任何結果**（結束碼 1 或 64、MCP 的「未知工具」、MCP `status` 回 `isError`、`BASE_URL` 生效時 `present`／`readable` 是 null）：也不是「沒有金鑰」，見上〈確認〉。skill 停下來回報，不退到 safari-browser。
 5. **查詢本身**（不是 `status`）回結束碼 3、1 或 64：例如 `status` 回 0 之後 keychain 才鎖上。skill 重跑 `status --json`，依上面 1–4 選路，不直接退到 safari-browser。
 

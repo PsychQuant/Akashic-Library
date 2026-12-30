@@ -223,7 +223,7 @@ public struct S2Endpoints: Sendable {
     }
 
     /// 照 `next` 翻頁，直到結果或 `limit` 用盡；`next` 沒有前進時停下，不會無限迴圈。
-    /// `hasMore` 只有兩種來源：停在 `limit` 時 S2 最後一頁帶著前進的 `next`，或 S2 給的筆數比我們要的多；
+    /// `hasMore` 只有兩種來源：停在 `limit` 時 S2 最後一頁帶著前進的 `next`，或 S2 給的筆數超過 `limit` 剩下的額度；
     /// 讀到 S2 不再給 `next`（或給空頁）就是 false。
     private func paginate(_ endpoint: String, path: String, query: [URLQueryItem], limit: Int?, offset: Int,
                           subject: String) async throws -> (records: [S2JSON], first: S2JSON?, hasMore: Bool) {
@@ -250,7 +250,9 @@ public struct S2Endpoints: Sendable {
             if items.count > room { hasMore = true; break }
             guard let next = page["next"]?.intValue, next > cursor, !items.isEmpty else { break }
             // 一頁多給時 `next` 可能只加了要的筆數：從收到的筆數之後接，同一筆不讀兩次。S2 給的 `next` 更遠時照它的。
-            cursor = Swift.max(next, cursor + items.count)
+            // `next` 是 S2 給的整數，沒有上限：加法溢位時照 `next` 接，不讓程式（MCP server 是整個行程）停掉。
+            let (received, overflow) = cursor.addingReportingOverflow(items.count)
+            cursor = overflow ? next : Swift.max(next, received)
         }
         return (records, first, hasMore)
     }
@@ -280,7 +282,8 @@ public struct S2Endpoints: Sendable {
     /// `batch` 的一個 id 是不是 S2 文件列出的格式（#727）。封閉列舉，取自 S2 API 文件的 `paper_id` 說明（2026-12-30 讀）：
     /// sha，與 `CorpusId:`、`DOI:`、`ARXIV:`、`MAG:`、`ACL:`、`PMID:`、`PMCID:`、`URL:` 八個前綴（不分大小寫），加上會補 `DOI:` 的裸 DOI。
     /// `--ids-file` 指錯檔時，`API_KEY=…` 這種沒有空白的行會原樣 POST 給 S2，所以只送認得的。S2 新增前綴時要在這裡加。
-    /// 分不出來的：剛好 40 個十六進位字元的機密，與寫在 `URL:` 網址其他部分裡的機密。
+    /// 分不出來的：剛好 40 個十六進位字元的機密，寫在 `ARXIV:`、`ACL:` 後面的任意文字，寫在 DOI 後半的，與寫在 `URL:` 網址其他部分裡的。
+    /// S2 文件另外限定 `URL:` 只收五個網站；這裡不檢查網站，其他網站由 S2 回查無此筆。
     static func isRecognizedPaperID(_ id: String) -> Bool {
         guard id.count <= maxIdentifierLength, !id.unicodeScalars.contains(where: {
             CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0)
@@ -305,7 +308,7 @@ public struct S2Endpoints: Sendable {
         case "url":
             guard let url = URLComponents(string: String(rest)), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                   url.user == nil, url.password == nil, let host = url.host else { return false }
-            return !host.isEmpty
+            return !host.isEmpty && !host.contains("@")   // `user%3Apass%40host` 解碼之後才看得出帳密
         default: return doi(id[...])   // 裸 DOI 的後半可以含冒號
         }
     }

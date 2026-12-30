@@ -178,6 +178,14 @@ extension S2Output {
         return jsonText(clipped(out)) ?? "{}"
     }
 
+    /// 人可讀的 `status` 裡「存在」那一格（#727）。`present` 為真只表示 keychain **沒有明確回答找不到**：讀得到時才確定項目在，
+    /// 讀不到時（鎖著、權限不允許、內容不可用、不明的錯誤）照實說不確定。JSON 的 `present` 不變，skill 靠它選路。
+    public static func presenceText(_ probe: S2KeyProbe?) -> String {
+        guard let probe else { return "未檢查（AKASHIC_S2_BASE_URL 已設定，不讀 keychain）" }
+        guard probe.present else { return "否" }
+        return probe.readable ? "是" : "不確定（keychain 沒有回答「找不到」，不當成沒有金鑰）"
+    }
+
     /// ISO 8601，帶本機時區 offset（例：`2026-09-29T09:30:00+08:00`）。
     public static func timestamp(_ date: Date) -> String {
         let f = ISO8601DateFormatter()

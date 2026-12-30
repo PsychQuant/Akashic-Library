@@ -37,7 +37,7 @@ public enum S2ArgumentError: Error, Equatable, CustomStringConvertible, Sanitize
     case invalidIdentifier(endpoint: String, identifier: String)
     case unknownEndpoint(String)
     case missingArgument(endpoint: String, name: String)
-    /// 不像識別碼的一行（含空白或控制字元，或太長）：`batch` 的 id 會 POST 給第三方，送出前先擋。
+    /// 不是 S2 認得的識別碼格式的一行（`S2Endpoints.isRecognizedPaperID`）：`batch` 的 id 會 POST 給第三方，送出前先擋。
     /// 只說第幾個，不回顯內容：那一行可能是使用者不該貼進來的東西，訊息會進終端或 agent 的對話。
     case malformedIdentifier(endpoint: String, position: Int)
 
@@ -53,7 +53,7 @@ public enum S2ArgumentError: Error, Equatable, CustomStringConvertible, Sanitize
         case .unknownEndpoint(let e):
             return "endpoint 必須是 \(S2Tool.endpointNames.joined(separator: "、")) 之一；收到「\(e)」"   // display-safe-exempt: S2Tool 的 endpointNames 是常量清單；e 擲出端已 displaySafeInvisible
         case .missingArgument(let e, let n): return "\(e) 需要參數 \(n)"   // display-safe-exempt: e、n 擲出端已 displaySafeInvisible
-        case .malformedIdentifier(let e, let position): return "\(e) 的第 \(position) 個識別碼（空白的不算）不像 S2 的識別碼（含空白或控制字元，或超過 \(S2Endpoints.maxIdentifierLength) 個字元），不送出"   // display-safe-exempt: e 擲出端已 displaySafeInvisible；position 是 Int；S2Endpoints.maxIdentifierLength 是常量
+        case .malformedIdentifier(let e, let position): return "\(e) 的第 \(position) 個識別碼（空白的不算）不是 S2 的識別碼格式，不送出。收的格式：\(S2Endpoints.acceptedForms)；至多 \(S2Endpoints.maxIdentifierLength) 個字元、不含空白"   // display-safe-exempt: e 擲出端已 displaySafeInvisible；position 是 Int；S2Endpoints 的 acceptedForms、maxIdentifierLength 是常量
         }
     }
 }
@@ -146,8 +146,7 @@ public struct S2Endpoints: Sendable {
         // 空白的 id 丟掉——CLI 讀檔時本來就丟，MCP 與 CLI 在同一個地方做，兩面不會分岔。
         let cleaned = ids.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard Self.batchRange.contains(cleaned.count) else { throw S2ArgumentError.batchSize(cleaned.count) }
-        for (index, id) in cleaned.enumerated() where id.count > Self.maxIdentifierLength
-            || id.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0) }) {
+        for (index, id) in cleaned.enumerated() where !Self.isRecognizedPaperID(id) {
             throw S2ArgumentError.malformedIdentifier(endpoint: "batch", position: index + 1)   // display-safe-exempt: index + 1 是 Int（第幾個）
         }
         let normalized = cleaned.map(Self.normalizePaperID)
@@ -224,7 +223,7 @@ public struct S2Endpoints: Sendable {
     }
 
     /// 照 `next` 翻頁，直到結果或 `limit` 用盡；`next` 沒有前進時停下，不會無限迴圈。
-    /// `hasMore` 只有兩種來源：停在 `limit` 時 S2 最後一頁帶著前進的 `next`，或 S2 給的筆數比我們要的多；
+    /// `hasMore` 只有兩種來源：停在 `limit` 時 S2 最後一頁帶著前進的 `next`，或 S2 給的筆數超過 `limit` 剩下的額度；
     /// 讀到 S2 不再給 `next`（或給空頁）就是 false。
     private func paginate(_ endpoint: String, path: String, query: [URLQueryItem], limit: Int?, offset: Int,
                           subject: String) async throws -> (records: [S2JSON], first: S2JSON?, hasMore: Bool) {
@@ -239,16 +238,21 @@ public struct S2Endpoints: Sendable {
         while true {
             let want = limit.map { Swift.min(Self.pageSize, $0 - records.count) } ?? Self.pageSize
             guard want > 0 else { hasMore = true; break }   // 到這裡表示上一頁帶著前進的 next，而 limit 已經用盡
+            let room = limit.map { $0 - records.count } ?? Int.max
             let q = query + [URLQueryItem(name: "offset", value: "\(cursor)"),
                              URLQueryItem(name: "limit", value: "\(want)")]
             let page = try Self.decode(try await client.send(
                 S2Request(endpoint: endpoint, path: path, query: q, subject: subject)), endpoint: endpoint)
             if first == nil { first = page }
             let items = page["data"]?.arrayValue ?? []
-            records.append(contentsOf: items.prefix(want))
-            if items.count > want { hasMore = true; break }   // S2 給的比我們要的多：後面還有
+            // 只有呼叫端的 `limit` 會截斷；S2 一頁給得比要的多時照收（#727）。以前截到這一頁要的筆數就停，沒給 `limit` 也會少資料。
+            records.append(contentsOf: items.prefix(room))
+            if items.count > room { hasMore = true; break }
             guard let next = page["next"]?.intValue, next > cursor, !items.isEmpty else { break }
-            cursor = next
+            // 一頁多給時 `next` 可能只加了要的筆數：從收到的筆數之後接，同一筆不讀兩次。S2 給的 `next` 更遠時照它的。
+            // `next` 是 S2 給的整數，沒有上限：加法溢位時照 `next` 接，不讓程式（MCP server 是整個行程）停掉。
+            let (received, overflow) = cursor.addingReportingOverflow(items.count)
+            cursor = overflow ? next : Swift.max(next, received)
         }
         return (records, first, hasMore)
     }
@@ -271,6 +275,43 @@ public struct S2Endpoints: Sendable {
     }
 
     static func list(_ fields: [String]) -> S2JSON { .array(fields.map(S2JSON.string)) }
+
+    /// `batch` 收的格式，錯誤訊息逐字列出。與 `isRecognizedPaperID` 同改。
+    static let acceptedForms = "40 個十六進位字元的 S2 id、CorpusId:數字、MAG:數字、PMID:數字、PMCID:數字、DOI:10.…/…（可省略 DOI:）、ARXIV:…、ACL:…、URL:http(s) 網址（不帶帳號密碼）"
+
+    /// `batch` 的一個 id 是不是 S2 文件列出的格式（#727）。封閉列舉，取自 S2 API 文件的 `paper_id` 說明（2026-12-30 讀）：
+    /// sha，與 `CorpusId:`、`DOI:`、`ARXIV:`、`MAG:`、`ACL:`、`PMID:`、`PMCID:`、`URL:` 八個前綴（不分大小寫），加上會補 `DOI:` 的裸 DOI。
+    /// `--ids-file` 指錯檔時，`API_KEY=…` 這種沒有空白的行會原樣 POST 給 S2，所以只送認得的。S2 新增前綴時要在這裡加。
+    /// 分不出來的：剛好 40 個十六進位字元的機密，寫在 `ARXIV:`、`ACL:` 後面的任意文字，寫在 DOI 後半的，與寫在 `URL:` 網址其他部分裡的。
+    /// S2 文件另外限定 `URL:` 只收五個網站；這裡不檢查網站，其他網站由 S2 回查無此筆。
+    static func isRecognizedPaperID(_ id: String) -> Bool {
+        guard id.count <= maxIdentifierLength, !id.unicodeScalars.contains(where: {
+            CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0)
+        }) else { return false }
+        func digits(_ s: Substring) -> Bool { !s.isEmpty && s.utf8.allSatisfy { (0x30...0x39).contains($0) } }
+        func doi(_ s: Substring) -> Bool {
+            guard s.hasPrefix("10."), let slash = s.firstIndex(of: "/") else { return false }
+            let registrant = s[..<slash].dropFirst(3)
+            return registrant.split(separator: ".", omittingEmptySubsequences: false).allSatisfy(digits)
+                && s.index(after: slash) < s.endIndex
+        }
+        guard let colon = id.firstIndex(of: ":") else {
+            return doi(id[...]) || (id.utf8.count == 40 && id.utf8.allSatisfy { UInt8(ascii: "0")...UInt8(ascii: "9") ~= $0
+                || UInt8(ascii: "a")...UInt8(ascii: "f") ~= ($0 | 0x20) })
+        }
+        let rest = id[id.index(after: colon)...]
+        switch id[..<colon].lowercased() {
+        case "corpusid", "mag", "pmid": return digits(rest)
+        case "pmcid": return digits(rest.lowercased().hasPrefix("pmc") ? rest.dropFirst(3) : rest)
+        case "doi": return doi(rest)
+        case "arxiv", "acl": return !rest.isEmpty
+        case "url":
+            guard let url = URLComponents(string: String(rest)), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.user == nil, url.password == nil, let host = url.host else { return false }
+            return !host.isEmpty && !host.contains("@")   // `user%3Apass%40host` 解碼之後才看得出帳密
+        default: return doi(id[...])   // 裸 DOI 的後半可以含冒號
+        }
+    }
 
     /// 以 `10.` 開頭的裸 DOI 補上 `DOI:`。
     public static func normalizePaperID(_ raw: String) -> String {

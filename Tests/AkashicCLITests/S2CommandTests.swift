@@ -228,6 +228,23 @@ final class S2CommandTests: XCTestCase {
         XCTAssertTrue(r.output.contains("AKASHIC_S2_BASE_URL"), r.output)
     }
 
+    /// 只設狀態檔目錄會離開全機共用的節流，回 1（#727）。service 給空字串＝未設定，讓 harness 不補測試用的值；拒絕早於任何 keychain 讀取。
+    func testStateDirectoryAloneExitsOne() throws {
+        let r = try CLITestHarness.run(["s2", "status"], env: ["AKASHIC_S2_STATE_DIR": stateDir, "AKASHIC_S2_KEYCHAIN_SERVICE": ""])
+        XCTAssertEqual(r.status, 1, r.output)
+        XCTAssertTrue(r.output.contains("AKASHIC_S2_STATE_DIR"), r.output)
+    }
+
+    /// 人可讀的 `status` 用 `S2Output.presenceText`（#727）：找不到寫「否」，不讀 keychain 時寫「未檢查」。
+    func testStatusTextFollowsTheKeychainAnswer() throws {
+        let missing = try CLITestHarness.run(["s2", "status"], env: env())
+        XCTAssertEqual(missing.status, 3, missing.output)
+        XCTAssertTrue(missing.output.contains("存在：否 可讀：否"), missing.output)
+        let skipped = try CLITestHarness.run(["s2", "status"], env: env(["AKASHIC_S2_BASE_URL": "http://127.0.0.1:9"]))
+        XCTAssertEqual(skipped.status, 0, skipped.output)
+        XCTAssertTrue(skipped.output.contains("存在：未檢查"), skipped.output)
+    }
+
     /// 只看 argv 判得出的錯誤在 validate() 回 64（#549）：--limit 0、識別碼含 .. 路徑片段。
     func testArgvErrorsExit64() throws {
         let limit = try CLITestHarness.run(["s2", "references", "DOI:10.1/x", "--limit", "0"], env: env())
@@ -272,10 +289,15 @@ final class S2CommandTests: XCTestCase {
         let server = try LoopbackS2Server { _, _ in (200, [:], Data("[]".utf8)) }
         defer { server.stop() }
         let file = NSTemporaryDirectory() + "ids-\(UUID().uuidString).txt"
-        try "DOI:10.1/ok\nthis is not an identifier, it is a sentence\n".write(toFile: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(atPath: file) }
-        let r = try CLITestHarness.run(["s2", "batch", "--ids-file", file], env: env(["AKASHIC_S2_BASE_URL": server.baseURL]))
-        XCTAssertEqual(r.status, 1, r.output)
+        // 第二行沒有空白，以前會原樣送給 S2（#727）。
+        for bad in ["this is not an identifier, it is a sentence", "API_KEY=SECRET-VALUE"] {
+            try "DOI:10.1/ok\n\(bad)\n".write(toFile: file, atomically: true, encoding: .utf8)
+            let r = try CLITestHarness.run(["s2", "batch", "--ids-file", file], env: env(["AKASHIC_S2_BASE_URL": server.baseURL]))
+            XCTAssertEqual(r.status, 1, r.output)
+            XCTAssertTrue(r.output.contains("第 2 個"), r.output)
+            XCTAssertFalse(r.output.contains("SECRET-VALUE"), r.output)
+        }
         XCTAssertTrue(server.seen.isEmpty, "不得送出任何請求")
     }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## #727 — Semantic Scholar 介面的五個邊界，設定文件跟著改（2026-12-30）：plugin 殼 0.13.29 → 0.13.30，契約版本不變（14）
+
+細節在 `changelog/2026-12-30-s2-interface-bounds-727.md`。**行為在 `akashic` CLI 與 akashic-mcp 裡**：CLI 要重建，akashic-mcp 要等下一次發布（0.14.0 沒有）。
+
+- `references/semantic-scholar.md`：列出 `batch` 收哪些識別碼格式；`status` 在讀不到、又沒有回答「找不到」時寫「不確定」，`--json` 的 `present` 不變；排在 429 封鎖後面的時段從封鎖結束那一刻算過期。
+
 ## #925、#724、#955 — 作者歸屬以作品全文為依據，來源可靠度依問題排序，期刊篇目看期刊網站（2026-12-28）：plugin 殼 0.13.28 → 0.13.29，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
 
 使用者 2026-12-28 裁決。沒有改 `akashic` CLI、契約與 store format。

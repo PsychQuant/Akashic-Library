@@ -71,7 +71,9 @@ final class S2SettingsTests: XCTestCase {
     }
 
     func testStateDirectoryOverrideMustBeAbsolute() throws {
-        let ok = try S2Settings.resolve(environment: home.merging(["AKASHIC_S2_STATE_DIR": "/tmp/s2-state"]) { $1 })
+        // 單獨設這一個會被拒（#727，`S2InterfaceBoundsTests`），所以帶著測試用的 service。
+        let ok = try S2Settings.resolve(environment: home.merging(["AKASHIC_S2_STATE_DIR": "/tmp/s2-state",
+                                                                   "AKASHIC_S2_KEYCHAIN_SERVICE": "akashic-test-x"]) { $1 })
         XCTAssertEqual(ok.stateDirectory.path, "/tmp/s2-state")
 
         for raw in ["relative/dir", "~/s2", "./s2"] {

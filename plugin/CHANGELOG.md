@@ -1,5 +1,9 @@
 # Changelog
 
+## #943 — work-references 第 2 步不再指向已移除的腳本（2026-12-29）：`akashic-discovery` 0.2.21 → 0.2.22，plugin 殼與契約版本不變
+
+- `akashic-work-references` 第 2 步說讀法是「`akashic-fetch-fulltext/scripts/fetch-fulltext.sh` 的模式」，那支腳本在 #629 已經刪掉，而且屬於另一個 plugin。改成指向同一步底下已經寫出的區塊；照做的步驟不變。
+
 ## #925、#724、#955 — 作者歸屬以作品全文為依據，來源可靠度依問題排序，期刊篇目看期刊網站（2026-12-28）：plugin 殼 0.13.28 → 0.13.29，契約版本不變（14）；`akashic-discovery` 0.2.20 → 0.2.21
 
 使用者 2026-12-28 裁決。沒有改 `akashic` CLI、契約與 store format。

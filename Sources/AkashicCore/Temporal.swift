@@ -154,6 +154,8 @@ public struct TemporalValue<V: Equatable & Comparable>: Equatable, Comparable {
     }
 }
 
+extension TemporalValue: Sendable where V: Sendable {}
+
 /// 一條時間軸：同一個屬性的多段值。
 ///
 /// **相等性不看儲存順序。** 時間軸是一個「段落的集合」——同樣的段落用不同順序寫進來
@@ -321,6 +323,8 @@ public struct TimelineOf<V: Equatable & Comparable>: Equatable {
     }
 }
 
+extension TimelineOf: Sendable where V: Sendable {}
+
 /// Person 的機構與身分維度（#20）。**每個維度各自一條時間軸。**
 ///
 /// ## `rank` 混三種語意的拆解（#20 的 scope 變更 3）
@@ -334,7 +338,7 @@ public struct TimelineOf<V: Equatable & Comparable>: Equatable {
 /// | `兼任研究員` | `rank: 研究員` + `appointment: 兼任` |
 ///
 /// 不拆的話，「歷任所長」這個查詢得對字串做子字串比對，而「兼任研究員」會被算成一種職級。
-public struct PersonProfile: Equatable {
+public struct PersonProfile: Equatable, Sendable {
     /// 機構隸屬（可多段——實測資料裡有人兩段任期中間隔了 7 年）。
     ///
     /// **值是指涉或字面**，不是純字串：機構是世界裡的東西，它有身分、有歷史、

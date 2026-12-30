@@ -24,7 +24,7 @@ final class DisplayProjectionTests: XCTestCase {
     func testResolutionCandidateProjections() {
         let c = ResolutionCandidate(citekey: "k2020", authorIndex: 0, literal: hostile,
                                     personKey: "che-cheng", reason: hostile, tier: .exact,
-                                    eliminatedPairings: 0)
+                                    eliminatedPairings: 0, initialAsFamilyOnly: false)
         assertSanitised(c.displayLiteral, "displayLiteral")
         assertSanitised(c.displayReason, "displayReason")
         assertSanitised(c.displayCitekey, "displayCitekey")

@@ -213,7 +213,7 @@ public struct AuthorListCompletenessBindingError:
 }
 
 /// Akashic-owned canonical Entry metadata 所保存的作者清單完備性證言。
-public struct AuthorListCompletenessWitness: Equatable {
+public struct AuthorListCompletenessWitness: Equatable, Sendable {
     public let workID: UUID
     public let fingerprint: AuthorListFingerprint
     public let attestedAuthors: [Author]

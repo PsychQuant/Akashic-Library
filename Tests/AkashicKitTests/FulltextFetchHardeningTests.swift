@@ -6,7 +6,8 @@ import XCTest
 ///
 /// - `fetch`（導航）：`--landing` 的形狀、頁面連結的來源限制——導航到頁面選的別的站，同樣是在使用者已登入的 profile 裡開那個站。
 /// - `take`（收檔，原本 `fetch` 的輸出與 git 閘搬過來）：輸出目的地的處置、原子替換、git 閘的 fail-closed、暫存目錄權限、`--from` 的限制。
-final class FulltextFetchHardeningTests: XCTestCase {
+// `@unchecked`：只有一支測試把 `take` 放到背景執行緒，而它等那條跑完才讀結果。
+final class FulltextFetchHardeningTests: XCTestCase, @unchecked Sendable {
     private typealias Scenario = FulltextFetchPathTests.Scenario
     private typealias FakeBrowser = FulltextFetchPathTests.FakeBrowser
 
@@ -196,7 +197,7 @@ final class FulltextFetchHardeningTests: XCTestCase {
     /// 在背景執行緒跑、限時 10 秒——被卡住時失敗，不是整個測試掛住。
     func testAFileSwappedForAFIFOAfterTheLstatCheckDoesNotHang() throws {
         let swapped = expectation(description: "take returned")
-        var code: Int32 = -1
+        nonisolated(unsafe) var code: Int32 = -1   // 背景寫一次；`wait` 之後才讀
         DispatchQueue.global().async {
             code = self.take(afterInspect: { path in
                 try? FileManager.default.removeItem(atPath: path)

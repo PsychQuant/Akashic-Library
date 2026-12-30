@@ -215,7 +215,7 @@ public enum CrossrefMatch {
 
     /// 一個待取的 API 請求。`id` 是 URL 的 SHA-256 前 16 個十六進位字元（skill 用它當回應檔名——序號與檔名不從 DOI、citekey、
     /// 標題導出，見 web-access.md〈開哪個網址〉）；`url` 帶 `mailto`（若有），`id` 不含它，所以換信箱不會讓已取的回應失效。
-    public struct Request: Hashable {
+    public struct Request: Hashable, Sendable {
         public let id: String
         public let url: String
         /// 以 DOI 單筆查詢時，回應必須是這個 DOI（核對身分用）。

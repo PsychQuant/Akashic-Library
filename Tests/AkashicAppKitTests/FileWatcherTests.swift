@@ -19,7 +19,7 @@ final class FileWatcherTests: XCTestCase {
     /// assertForOverFulfill = false 只能證明「至少一次」，證明不了合併。
     func testDebounceCoalescesToExactlyOne() throws {
         let lock = NSLock()
-        var count = 0
+        nonisolated(unsafe) var count = 0   // 持有 `lock` 才讀寫
         let watcher = FileWatcher(directories: [dir], debounce: 0.2) {
             lock.lock(); count += 1; lock.unlock()
         }
@@ -46,7 +46,7 @@ final class FileWatcherTests: XCTestCase {
 
     func testNoCallbackAfterStop() throws {
         let lock = NSLock()
-        var count = 0
+        nonisolated(unsafe) var count = 0   // 持有 `lock` 才讀寫
         let watcher = FileWatcher(directories: [dir], debounce: 0.1) {
             lock.lock(); count += 1; lock.unlock()
         }
@@ -61,7 +61,7 @@ final class FileWatcherTests: XCTestCase {
 
     func testStopIsIdempotentAndRestartable() throws {
         let lock = NSLock()
-        var count = 0
+        nonisolated(unsafe) var count = 0   // 持有 `lock` 才讀寫
         let watcher = FileWatcher(directories: [dir], debounce: 0.1) {
             lock.lock(); count += 1; lock.unlock()
         }
@@ -83,7 +83,8 @@ final class FileWatcherTests: XCTestCase {
 /// 靶心場景：watcher 綁 `start()` 當下的 fd，而 `migrate` 之後 canonical 搬進
 /// **start() 時不存在**的 `entities/`——沒有 rebind 的話，對它的外部變更永遠不會
 /// 自動刷新（App 顯示過期畫面且無訊號）。
-final class FileWatcherRebindTests: XCTestCase {
+// `@unchecked`：provider 在 watcher queue 上只讀 `dir`，它在 setUp 設好之後不變。
+final class FileWatcherRebindTests: XCTestCase, @unchecked Sendable {
     private var dir: URL!
 
     override func setUpWithError() throws {
@@ -131,7 +132,7 @@ final class FileWatcherRebindTests: XCTestCase {
         try FileManager.default.createDirectory(at: entries, withIntermediateDirectories: true)
         let entities = dir.appendingPathComponent("entities")
         let lock = NSLock()
-        var count = 0
+        nonisolated(unsafe) var count = 0   // 持有 `lock` 才讀寫
         let watcher = FileWatcher(
             directoryProvider: { self.existing([self.dir!, entries, entities]) },
             debounce: 0.1) {
@@ -182,7 +183,7 @@ final class FileWatcherRebindTests: XCTestCase {
         let entries = dir.appendingPathComponent("entries")
         try FileManager.default.createDirectory(at: entries, withIntermediateDirectories: true)
         let lock = NSLock()
-        var count = 0
+        nonisolated(unsafe) var count = 0   // 持有 `lock` 才讀寫
         let watcher = FileWatcher(
             directoryProvider: { self.existing([self.dir!, entries]) },
             debounce: 0.1) {
@@ -212,7 +213,7 @@ final class FileWatcherRebindTests: XCTestCase {
         let entries = dir.appendingPathComponent("entries")
         try FileManager.default.createDirectory(at: entries, withIntermediateDirectories: true)
         let lock = NSLock()
-        var count = 0
+        nonisolated(unsafe) var count = 0   // 持有 `lock` 才讀寫
         let watcher = FileWatcher(
             directoryProvider: { self.existing([self.dir!, entries]) },
             debounce: 0.1) {
@@ -277,12 +278,14 @@ final class FileWatcherRebindTests: XCTestCase {
         // queue.sync 對已持有的 queue 是即刻 crash——重入必須直接執行。
         let read = expectation(description: "watchedPaths read inside onChange")
         read.assertForOverFulfill = false
-        var seen: Set<String> = []
-        var watcher: FileWatcher!
-        watcher = FileWatcher(directoryProvider: { [self.dir!] }, debounce: 0.05) {
-            seen = watcher.watchedPaths   // 重入讀取——修法前這行直接 SIGTRAP
+        nonisolated(unsafe) var seen: Set<String> = []   // 等到 `read` 之後才讀
+        final class Holder: @unchecked Sendable { weak var watcher: FileWatcher? }   // `start()` 之前設好，之後不變
+        let holder = Holder()
+        let watcher = FileWatcher(directoryProvider: { [self.dir!] }, debounce: 0.05) {
+            seen = holder.watcher?.watchedPaths ?? []   // 重入讀取——修法前這行直接 SIGTRAP
             read.fulfill()
         }
+        holder.watcher = watcher
         try watcher.start()
         defer { watcher.stop() }
         try "x".write(to: dir.appendingPathComponent("f.yaml"),
@@ -298,7 +301,7 @@ final class FileWatcherRebindTests: XCTestCase {
         let marker = dir.appendingPathComponent("store.yaml")
         try "format: 1\n".write(to: marker, atomically: true, encoding: .utf8)
         let lock = NSLock()
-        var count = 0
+        nonisolated(unsafe) var count = 0   // 持有 `lock` 才讀寫
         let watcher = FileWatcher(
             directoryProvider: { self.existing([self.dir!, marker]) },
             debounce: 0.1) {

@@ -320,7 +320,7 @@ public enum AbstractProposals {
         guard fd >= 0 else {
             throw SkillToolError.failure("✗ 無法寫入 --out \(shown)：\(displaySafeInvisible(String(cString: strerror(errno)), max: 200))")   // display-safe-exempt: shown 上面已 displaySafeInvisible
         }
-        let tmp = String(cString: template)
+        let tmp = String(decoding: template.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
         var failure: String?
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         do {

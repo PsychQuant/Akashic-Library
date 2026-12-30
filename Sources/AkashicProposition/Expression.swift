@@ -25,7 +25,7 @@ enum PropositionStructuralHashFeedComponent: Hashable {
 ///
 /// Storage 保持不透明；所有值都必須經 throwing factory 建立，因此 metrics、atom table
 /// 與資源上限自建立後便是不可破壞的 invariant。
-public struct PropositionExpression: Hashable {
+public struct PropositionExpression: Hashable, Sendable {
     public enum Kind: Equatable {
         case atom
         case not

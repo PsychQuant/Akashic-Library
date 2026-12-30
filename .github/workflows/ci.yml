@@ -50,7 +50,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       # **submodules 必須一起 checkout。** Package.swift 用 path-based 依賴指向
       # repos/biblatex-apa-swift；沒有它 swift build 直接失敗。本機看不到這個問題
@@ -73,13 +73,14 @@ jobs:
       # 全域快取也要存：`testUnicodeV1TrustChainAndOfficialConformanceArePinned` 以新的 scratch path 離線重建產生器，
       # 依賴從這裡來。只存 .build 時快取命中就不會 fetch，全域快取是空的，那支測試連 swift-crypto 都拿不到（#770）。
       # key 與 census-parity.yml 分開：兩邊的 path 不同，共用 key 會互相擋住。
+      # **沒有 restore-keys**（#948）：還原舊依賴的那一份時，SwiftPM 直接更新 .build 裡的 repository、不經過全域快取，全域快取就停在舊版，
+      # 上面那支離線測試必然失敗；而 job 失敗不存快取，下一次又還原同一份。依賴改變時從頭抓一次，成功後存下新的。
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             .build
             ~/Library/Caches/org.swift.swiftpm
           key: ${{ runner.os }}-spm-global-${{ hashFiles('Package.resolved', 'Package.swift') }}
-          restore-keys: ${{ runner.os }}-spm-global-
 
       # `-warnings-as-errors`（#62）。擋的是「只有 warning、沒有測試失敗」這一類——
       # attribute 靜默轉移的第二次事故（PR #55）正是這個形狀：`writePerson` 失去

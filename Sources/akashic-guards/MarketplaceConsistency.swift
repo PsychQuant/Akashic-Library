@@ -23,12 +23,12 @@ func marketplaceConsistency() -> Int32 {
     let marketRel = ".claude-plugin/marketplace.json"
 
     guard let data = fm.contents(atPath: "\(repoRoot)/\(marketRel)") else {
-        FileHandle.standardError.write(Data("✗ 讀不到 \(marketRel)——不是「沒有 plugin」，是 marketplace 不存在\n".utf8))
+        writeStderrShown("✗ 讀不到 \(marketRel)——不是「沒有 plugin」，是 marketplace 不存在\n")
         return 1
     }
     guard let market = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
           let entries = market["plugins"] as? [[String: Any]] else {
-        FileHandle.standardError.write(Data("✗ \(marketRel) 不是含 `plugins` 陣列的 JSON 物件\n".utf8))
+        writeStderrShown("✗ \(marketRel) 不是含 `plugins` 陣列的 JSON 物件\n")
         return 1
     }
 

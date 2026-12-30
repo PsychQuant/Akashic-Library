@@ -125,6 +125,15 @@ final class RemovalIndexRebuildFailureTests: XCTestCase {
         XCTAssertEqual(v.names.entries.first { $0.value == "Sankhyā" }?.range.start, "1933", "改寫已經落盤")
     }
 
+    /// 沒有變更的呼叫也交回報告（#892）：索引更新不了與這次呼叫無關，不能只回錯誤。
+    func testAVenueCallThatChangesNothingStillReturnsItsReport() throws {
+        _ = try working.addVenue(key: "sankhya", names: ["Sankhyā"], type: "periodical", note: nil)
+        let out = try json(try failing.updateVenue(key: "sankhya", addNames: ["Sankhyā"], note: nil, type: nil))
+        XCTAssertEqual(out["namesAlreadyPresent"] as? [String], ["Sankhyā"], "\(out)")
+        XCTAssertEqual(out["indexRebuilt"] as? Bool, false, "\(out)")
+        XCTAssertTrue((out["indexNote"] as? String)?.contains("沒有變更") == true, "\(out)")
+    }
+
     /// 成功路徑的報告不變：不多出 `indexRebuilt` 之類的鍵。
     func testTheSuccessPathPayloadCarriesNoIndexKeys() throws {
         var e = Entry(id: UUID(), citekey: "x2025", type: .periodicalArticle, title: "T")

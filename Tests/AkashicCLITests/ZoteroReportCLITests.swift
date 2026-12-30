@@ -69,6 +69,21 @@ final class ZoteroReportCLITests: XCTestCase {
 
     // MARK: - import-zotero
 
+    func testUnchangedPullDoesNotAnnounceOrPerformARebuild() throws {
+        let args = ["import-zotero", "--zotero-db", zoteroDB.path]
+        let first = try cli(args)
+        XCTAssertEqual(first.status, 0, first.output)
+        XCTAssertTrue(first.output.contains("index rebuilt:"), first.output)
+        let path = LibraryStore(root: root, environment: env).indexURL.path
+        let before = try FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? NSNumber
+        let repeated = try cli(args)
+        XCTAssertEqual(repeated.status, 0, repeated.output)
+        XCTAssertFalse(repeated.output.contains("index rebuilt:"), repeated.output)
+        let after = try FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? NSNumber
+        XCTAssertNotNil(before)
+        XCTAssertEqual(before, after)
+    }
+
     /// 兩筆 entry 宣稱同一個 `(library_id, zotero_key)`：逐行印出來源鍵與宣稱者，標題行指向 validate 的跨記錄警告。
     func testImportPrintsTheAmbiguousSourceClaims() throws {
         try write("twin2025a", primary: source("KEYART01", lib: 1))

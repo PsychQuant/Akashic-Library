@@ -10,7 +10,7 @@ import XCTest
 /// **走真 binary、經 `CLITestHarness`**——理由同 `PersonCLITests` 檔首（#110/#114
 /// 教訓不再複製一份）。**fixture 用已註冊 store**（`registerStore()`）——未註冊組態
 /// 下 `store.key` 兩邊都是 nil，是唯一看不見 key-drop bug 的組態（#220 教訓）；
-/// 寫入格經過 `writeAndReindex`，key 沒帶就會在 store root 長出第二份 index。
+/// 寫入格會更新索引，key 沒帶就會在 store root 長出第二份 index。
 final class ParityCLITests: XCTestCase {
     var root: URL!
     var fakeHome: URL!
@@ -277,7 +277,7 @@ final class ParityCLITests: XCTestCase {
 
     // MARK: index 不分岔（#220 教訓的機械防線，寫入格版）
 
-    /// 寫入格經 `writeAndReindex`——key 被丟掉時 index 會落到 store root 的
+    /// 寫入格會更新索引——key 被丟掉時 index 會落到 store root 的
     /// `.akashic/`（而非 `$AKASHIC_HOME/index/`），對已註冊 store 長出第二份
     /// 會漂移的 index。
     ///

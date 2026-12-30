@@ -610,4 +610,17 @@ final class FulltextReconcileCLITests: XCTestCase {
         XCTAssertTrue(r.json?["refusal"] is NSNull, "\(String(describing: r.json?["refusal"]))")
         XCTAssertTrue(r.json?["applyRefusal"] is NSNull, "一致的提議不報寫入被擋：\(String(describing: r.json?["applyRefusal"]))")
     }
+
+    /// 有讀不進來的檔時，查無 citekey 是「無法判定」，與 `get-entry` 相同（規格 `library-index`）。
+    func testAMissingCitekeyIsUndeterminableWhileAFileIsQuarantined() throws {
+        let args = ["--citekey", "nobody2020x", "--out", scratch.appendingPathComponent("text.json").path]
+        let absent = try text(args)
+        XCTAssertNotEqual(absent.status, 0, absent.output)
+        XCTAssertTrue(absent.output.contains("找不到 citekey"), absent.output)
+        try Data("bad: [".utf8).write(to: root.appendingPathComponent("entities/bad.yaml"))
+        let unknown = try text(args)
+        XCTAssertNotEqual(unknown.status, 0, unknown.output)
+        XCTAssertTrue(unknown.output.contains("無法判定") && unknown.output.contains("1 個檔"), unknown.output)
+        XCTAssertFalse(unknown.output.contains("找不到"), unknown.output)
+    }
 }

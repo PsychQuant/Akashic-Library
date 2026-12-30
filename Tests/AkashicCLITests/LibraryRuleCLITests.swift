@@ -123,4 +123,38 @@ final class LibraryRuleCLITests: XCTestCase {
         r = try cli(["rename", "ex2-2020a", "ex2-2020b"])
         XCTAssertEqual(r.status, 0, r.output)
     }
+
+    /// 書單寫入之後索引更新失敗：照樣列出加入的作品，再回報索引的原因並以非零結束（#893）。
+    func testMembershipIsPrintedWhenTheIndexCannotBeUpdated() throws {
+        try store.writeLibrary(Library(key: "reading", name: "Reading", membership: .topic))
+        try blockIndex(of: store)
+        for (action, member) in [("add", true), ("remove", false)] {
+            let r = try cli(["library", action, "reading", "keep2020a"])
+            XCTAssertNotEqual(r.status, 0, r.output)
+            XCTAssertTrue(r.output.contains("keep2020a") && r.output.contains("索引沒有更新"), r.output)
+            let entry = try XCTUnwrap(store.load().entries.first { $0.citekey == "keep2020a" })
+            XCTAssertEqual(entry.akashic.libraries.contains("reading"), member, action)
+        }
+        // 沒有改動時同樣先交代那筆本來就不是成員
+        let r = try cli(["library", "remove", "reading", "keep2020a"])
+        XCTAssertNotEqual(r.status, 0, r.output)
+        XCTAssertTrue(r.output.contains("原本不在書單，未重寫：keep2020a"), r.output)
+        XCTAssertTrue(r.output.contains("書單沒有改動") && r.output.contains("索引沒有更新"), r.output)
+    }
+
+    /// 有一筆寫不進去：其餘寫入、未改寫與略過的照樣逐筆列出，結尾的數字是實際寫入的筆數（#893）。
+    func testMembershipIsPrintedWhenOneWorkCannotBeWritten() throws {
+        try store.writeLibrary(Library(key: "reading", name: "Reading", membership: .topic))
+        let locked = try XCTUnwrap(store.load().entries.first { $0.citekey == "ex1-2020a" })
+        let url = store.entityURL(id: locked.id)
+        try setImmutable(url, true)
+        defer { try? setImmutable(url, false) }
+        var r = try cli(["library", "add", "reading", "ex1-2020a"])
+        XCTAssertNotEqual(r.status, 0, r.output)
+        XCTAssertTrue(r.output.contains("書單沒有改動") && r.output.contains("1 筆寫入失敗"), r.output)
+        r = try cli(["library", "add", "reading", "ex1-2020a", "keep2020a"])
+        XCTAssertNotEqual(r.status, 0, r.output)
+        XCTAssertTrue(r.output.contains("added: keep2020a → reading"), r.output)
+        XCTAssertTrue(r.output.contains("書單已寫入 1 筆") && r.output.contains("1 筆寫入失敗"), r.output)
+    }
 }

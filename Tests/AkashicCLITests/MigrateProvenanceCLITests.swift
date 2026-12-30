@@ -77,6 +77,9 @@ final class MigrateProvenanceCLITests: XCTestCase {
         XCTAssertTrue(real.out.contains("✓"), real.out)
         XCTAssertFalse(try runCLI(["doctor"]).out.contains("digest 形式的 source"),
                        "遷移之後殘留必須歸零")
+        let repeated = try runCLI(["migrate-provenance"])
+        XCTAssertEqual(repeated.status, 0, repeated.out)
+        XCTAssertTrue(repeated.out.contains("不需要遷移"), repeated.out)
     }
 
     /// **寫入失敗：逐筆列出 + 非零退出**（G1／G2）。
@@ -88,6 +91,7 @@ final class MigrateProvenanceCLITests: XCTestCase {
         let load = try LibraryStore(root: root).load()
         let target = try XCTUnwrap(load.people.first)
         let f = root.appendingPathComponent("entities/\(target.id.uuidString).yaml")
+        let original = try Data(contentsOf: f)
         let lock = Process()
         lock.executableURL = URL(fileURLWithPath: "/usr/bin/chflags")
         lock.arguments = ["uchg", f.path]
@@ -98,15 +102,34 @@ final class MigrateProvenanceCLITests: XCTestCase {
             u.arguments = ["nouchg", f.path]
             try? u.run(); u.waitUntilExit()
         }
+        // #892：先確認測試條件。依受測指令有沒有印出錯誤來跳過，會掩蓋漏報。
+        let locked = try f.resourceValues(forKeys: [.isUserImmutableKey]).isUserImmutable
+        try XCTSkipUnless(lock.terminationStatus == 0 && locked == true, "測試環境無法鎖定檔案")
         let r = try runCLI(["migrate-provenance"])
-        guard r.out.contains("寫入失敗") else {
-            throw XCTSkip("chflags 沒生效（容器／檔案系統不支援）——這條要真的寫失敗才驗得到")
-        }
+        XCTAssertTrue(r.out.contains("寫入失敗"), r.out)
+        XCTAssertFalse(r.out.contains("不需要遷移"), r.out)
+        XCTAssertFalse(r.out.contains("✓"), r.out)
+        XCTAssertEqual(try Data(contentsOf: f), original)
         XCTAssertTrue(r.out.contains("chen-pao-yang"), "要逐筆列出是哪一筆：\(r.out)")
         XCTAssertTrue(r.out.contains("冪等"), "要說可以重跑")
         XCTAssertNotEqual(r.status, 0,
                           "部分失敗必須非零退出——半新半舊的 store 不得被 `&&` 讀成成功")
         XCTAssertFalse(r.out.contains("NSCocoaErrorDomain"),
                        "訊息要是 localizedDescription 不是 NSError dump（G3）：\(r.out)")
+        XCTAssertFalse(r.out.contains("其餘已落地"), "只有一筆而且沒寫成，沒有「其餘」：\(r.out)")
+        XCTAssertFalse(r.out.contains("git diff"), "沒有變更就不必檢查：\(r.out)")
+
+        // #892：解鎖後重跑要完成遷移，再跑一次才回報不需要。
+        let unlock = Process()
+        unlock.executableURL = URL(fileURLWithPath: "/usr/bin/chflags")
+        unlock.arguments = ["nouchg", f.path]
+        try unlock.run(); unlock.waitUntilExit()
+        let retried = try runCLI(["migrate-provenance"])
+        XCTAssertEqual(retried.status, 0, retried.out)
+        XCTAssertTrue(retried.out.contains("✓"), retried.out)
+        XCTAssertNotEqual(try Data(contentsOf: f), original)
+        let repeated = try runCLI(["migrate-provenance"])
+        XCTAssertEqual(repeated.status, 0, repeated.out)
+        XCTAssertTrue(repeated.out.contains("不需要遷移"), repeated.out)
     }
 }

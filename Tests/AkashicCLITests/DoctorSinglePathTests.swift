@@ -38,4 +38,37 @@ final class DoctorSinglePathTests: XCTestCase {
                            "Doctor.run 仍直接呼叫 \(forbidden)——那是 health(from:) 之外的第二條路徑（#504）")
         }
     }
+
+    /// #893：可用、不可用都要印；不重建索引時不印。說法與 MCP 的 `incrementalIndex.reasons` 相同（`IndexPublicationTests` 釘同一組字）。
+    func testDoctorPrintsIncrementalAvailability() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("doctor-\(UUID().uuidString)")
+        let entities = root.appendingPathComponent("lib/entities")
+        try FileManager.default.createDirectory(at: entities, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let lib = root.appendingPathComponent("lib")
+        try Data("format: 23\n".utf8).write(to: lib.appendingPathComponent("store.yaml"))
+        func doctor() throws -> (status: Int32, out: String) {
+            let r = try CLITestHarness.run(["doctor", "--library", lib.path],
+                                           env: ["AKASHIC_HOME": root.appendingPathComponent("home").path])
+            return (r.status, r.output)
+        }
+        func work(_ key: String) throws {
+            let id = UUID().uuidString
+            try Data("work:\nid: \(id)\ncitekey: \(key)\ntype: book\ntitle: \(key)\n".utf8)
+                .write(to: entities.appendingPathComponent("\(id).yaml"))
+        }
+        try work("a2020x")
+        var r = try doctor()
+        XCTAssertTrue(r.out.contains("增量更新索引：可用\n"), r.out)
+        let broken = entities.appendingPathComponent("\(UUID().uuidString).yaml")
+        try Data("bad: [".utf8).write(to: broken)
+        r = try doctor()
+        XCTAssertTrue(r.out.contains("增量更新索引：不可用（隔離檔 1 個）\n"), r.out)
+        try FileManager.default.removeItem(at: broken)
+        try work("a2020x")
+        r = try doctor()
+        XCTAssertNotEqual(r.status, 0)
+        XCTAssertTrue(r.out.contains("未重建 index"), r.out)
+        XCTAssertFalse(r.out.contains("增量更新索引"), r.out)
+    }
 }

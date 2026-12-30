@@ -112,6 +112,14 @@ import AkashicIndex
 /// 已在 Zotero 端刪除的來源（`orphaned`）不說——Zotero 端沒有那個條目，沒有「再匯入」可言。
 /// 沒有具名逆操作：被移除的來源只在 git 的移除前副本與報告裡。
 extension AkashicService {
+    /// 單篇增刪欄位或來源不改變定位鍵。仍依原有流程檢查來源、跨記錄影響與可回復性。
+    private func entryForUpdate(_ citekey: String) throws -> (entry: Entry, update: LibraryIndex.EntryUpdate?) {
+        if let edit = LibraryIndex(store: store).prepareEdit(citekey: citekey) {
+            return (edit.entry, edit.update)
+        }
+        return (try requireEntry(citekey), nil)
+    }
+
 
     /// `--remove-field`（remove_fields）的一筆（只看參數的解析結果，#654 的形）。
     struct RemoveFieldSpec {
@@ -327,7 +335,8 @@ extension AkashicService {
     public static let sourcesAddedCap = 20
 
     func addEntrySources(citekey: String, digests: [String], dryRun: Bool, sourcesLimit: Int?) throws -> String {
-        var entry = try requireEntry(citekey)   // 無法唯一定位（#628／#641）與不存在都在這裡拒絕
+        let edit = try entryForUpdate(citekey)
+        var entry = edit.entry
         let already = digests.filter { entry.akashic.sources.contains($0) }
         let added = digests.filter { !entry.akashic.sources.contains($0) }
         // 閘守的是寫入：已連過的是 no-op，不要求本機有位元組（別台 clone 上 `sources/` 本來就可能不在，§2.4.1）。
@@ -364,7 +373,7 @@ extension AkashicService {
             try store.preflightWrite(entry)
             if !dryRun {
                 try store.writeEntry(entry)
-                try LibraryIndex(store: store).rebuild()
+                try LibraryIndex(store: store).updateAfterWrite(edit.update)
             }
         }
         let shown = sourcesLimit.map { Array(added.prefix($0)) } ?? added
@@ -436,7 +445,8 @@ extension AkashicService {
     ///   沒有主來源、只有附加來源是合法狀態。連結狀態的變化照 `Entry.zoteroLinkState` 的既有定義具名（`zoteroLinkState.before／after`）。
     /// - 判定：理由必填、只進報告；實跑要求 work 檔已 commit 且乾淨（被移除的來源只剩 git 裡那一份）。預設乾跑，乾跑不需要 git。
     func removeEntryZoteroSources(citekey: String, specs: [RemoveZoteroSourceSpec], dryRun: Bool) throws -> String {
-        var entry = try requireEntry(citekey)   // 無法唯一定位（#628／#641）與不存在都在這裡拒絕
+        let edit = try entryForUpdate(citekey)
+        var entry = edit.entry
         let before = entry
         let stateBefore = entry.zoteroLinkState
         let present = ZoteroSourceClaims.sources(of: entry)
@@ -496,7 +506,7 @@ extension AkashicService {
                                          action: "這次會從 \(label)移除 \(removed.count) 個 Zotero 來源",   // display-safe-exempt: removed.count 是 Int
                                          issue: "#680")
             try store.writeEntry(entry)
-            rebuildFailure = rebuildIndexCapturingFailure()
+            rebuildFailure = rebuildIndexCapturingFailure(updating: edit.update)
         }
         for i in removed.indices {
             if let fate = fates[removedKeys[i]] { removed[i]["reimportEffect"] = fate.effect }
@@ -601,7 +611,8 @@ extension AkashicService {
     /// `--remove-source`（#677）：收回 `akashic.sources` 上的宣告。契約見本檔檔頭。
     func removeEntrySources(citekey: String, specs: [RemoveSourceSpec], dryRun: Bool,
                             sourcesLimit: Int? = AkashicService.sourcesAddedCap) throws -> String {
-        var entry = try requireEntry(citekey)   // 無法唯一定位（#628／#641）與不存在都在這裡拒絕
+        let edit = try entryForUpdate(citekey)
+        var entry = edit.entry
         let missing = specs.filter { !entry.akashic.sources.contains($0.digest) }.map(\.digest)
         guard missing.isEmpty else {
             throw ServiceError.invalid(
@@ -620,7 +631,7 @@ extension AkashicService {
                                          action: "這次會從 work「\(displaySafeInvisible(citekey, max: 200))」收回 \(specs.count) 份副本宣告",   // display-safe-exempt: specs.count 是 Int
                                          issue: "#677")
             try store.writeEntry(entry)
-            rebuildFailure = rebuildIndexCapturingFailure()
+            rebuildFailure = rebuildIndexCapturingFailure(updating: edit.update)
         }
         var payload: [String: Any] = [
             "citekey": displaySafe(citekey, max: 200),
@@ -656,7 +667,8 @@ extension AkashicService {
     }
 
     func removeEntryFields(citekey: String, specs: [RemoveFieldSpec], dryRun: Bool) throws -> String {
-        var entry = try requireEntry(citekey)   // 無法唯一定位（#628／#641）與不存在都在這裡拒絕
+        let edit = try entryForUpdate(citekey)
+        var entry = edit.entry
         let before = entry
         for s in specs where entry.fields[s.key] == nil {
             throw ServiceError.invalid(
@@ -696,7 +708,7 @@ extension AkashicService {
                                          action: "這次會從 work「\(displaySafeInvisible(citekey, max: 200))」移除 \(specs.count) 個欄位",   // display-safe-exempt: specs.count 是 Int
                                          issue: "#544")
             try store.writeEntry(entry)
-            rebuildFailure = rebuildIndexCapturingFailure()
+            rebuildFailure = rebuildIndexCapturingFailure(updating: edit.update)
         }
 
         var payload: [String: Any] = [

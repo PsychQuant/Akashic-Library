@@ -55,6 +55,15 @@ path）、何時、以多少筆記錄建的。讀端的 `isCurrent` 比對 schem
 registry 路徑被重新利用（舊 store 刪除、新 store 用同一 key）時，`index/<key>.sqlite`
 是別的 store 建的，只看版本會整份讀到別人的資料。
 
+索引另外記著**建它時的來源檔案清單**與隔離檔數（索引第 6 版，#889、#893）。單筆讀取與寫入會拿這份清單
+和磁碟上的檔案比對，不同就自動重建；清單只用來判斷要不要重建，不是內容的身分（那是 `StoreRevision`）。
+編輯作品之後，能確認只有那幾篇變了就只更新相關的列，其餘情形整份重建，兩者的結果相同。
+什麼情形必須整份重建、怎麼換檔，以規格 `library-index` 為準，這裡不重抄。
+
+`doctor` 重建索引之後會說明下一次編輯能不能只更新相關的列：CLI 印「增量更新索引：可用」或
+「不可用（原因）」，MCP 回 `incrementalIndex`。不可用不影響結果，只是每次編輯都要整份重建；
+處理掉列出的原因（例如修好隔離檔）就會恢復。
+
 **既有 store 的殘留**由 `doctor` 報告（#107，report-only 不代刪）：依當前 format 與 key
 不該存在、且為**空目錄或純衍生物**的路徑（migrate 留下的空 legacy 目錄、keyless 時期的
 孤兒 in-store index、#103 撤下後的空 `notes/`）。含資料的目錄永不報；`sources/`（#66 的
@@ -265,7 +274,7 @@ akashic:
   裁決，使用者 2026-09-27）。digest 要在該 work 的 `akashic.sources` 上；**只移除宣告**——`sources/` 的 blob 與 `index.jsonl` 的取得記錄不動
   （可能被別筆 work 宣告、被欄位層級的 reference 引用），欄位層級的 references 也不動；不要求本機有位元組。
   報告在 MCP 面**每一筆都列**（`digest`＋`reason`——理由只在報告裡有一份，不截），只有前 20 筆多帶 index 的取得記錄（第三方字串），其後的以 `detailsTruncated`／`detailsListed` 揭露；CLI 全列。
-  寫檔之後 `index` 重建失敗時呼叫仍回成功、報告多 `indexRebuilt: false`／`indexNote`（不擲錯：錯誤出口逐行截 400 字元，一段長理由會被截掉；MCP 的讀取面依 mtime 自動重建，CLI 的 `query` 不會，要跑 `akashic doctor`）——三條移除腿與 `update-venue --remove-reference` 同一個處置。
+  寫檔之後 `index` 重建失敗時呼叫仍回成功、報告多 `indexRebuilt: false`／`indexNote`（不擲錯：錯誤出口逐行截 400 字元，一段長理由會被截掉；MCP 的讀取面依來源檔案清單自動重建，CLI 的 `query` 不會，要跑 `akashic doctor`）——三條移除腿與 `update-venue --remove-reference` 同一個處置。
   （這裡說的是 `akashic.sources` 的副本；work 記下的 Zotero 來源的移除面是另一條腿 `--remove-zotero-source`，§2.5.3，#680。五條腿——`--remove-field`、`--add-source`、`--remove-zotero-source`、`--remove-source`、`--replace-authors`（#742）——兩兩不組合。）
 - **第二個寫入者**（#606）：`akashic copy-zotero-attachments [--apply]`（只有 CLI）批次地把 `zotero:` 附件的位元組存進 `sources/`（`storeSource`，取得記錄同落）再連到 `akashic.sources`——
   同一個形狀、add-only、冪等（「已連過」看本機存檔：連結在而本機 `sources/` 沒有的只補存、不改連結；位元組在而 index 沒有條目的只補記取得記錄，#606 R2；寫 work 前重讀記錄檔，計畫之後被改過的不以舊快照覆寫，#606 R1）；與 `--add-source` 的差別只在位元組**從哪裡來**（Zotero 資料目錄的 `storage/`，而不是先用 `store-source` 存好）。乾跑預設；實跑要求被改寫的 work 檔已在 git 裡 commit、乾淨，

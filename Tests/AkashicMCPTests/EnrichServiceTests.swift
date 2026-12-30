@@ -2,6 +2,8 @@ import XCTest
 @testable import AkashicCore
 @testable import AkashicStoreIO
 @testable import AkashicMCPKit
+import AkashicIndex
+import AkashicSQLite
 
 /// #458：generic add-only 補值的 service 面——一次 `load`、委派 `AddOnlyEnrichment.plan`、
 /// 逐筆 `writeEntry`（I/O 失敗逐筆收容）、一次 rebuild；`dryRun` 零寫入。
@@ -170,5 +172,39 @@ final class EnrichServiceTests: XCTestCase {
         XCTAssertEqual(try items(out).count, 1)
         XCTAssertEqual(out["itemsTotal"] as? Int, 3)
         XCTAssertEqual(out["truncated"] as? Bool, true)
+    }
+
+    // MARK: - 索引
+
+    // spectra-scenario: add-only-enrichment / Several proposals are applied in one call / two proposals located by citekey
+    func testProposalsNamedByCitekeyUpdateOnlyTheirRows() throws {
+        let store = LibraryStore(root: root, environment: env)
+        try store.writeEntry(Entry(id: UUID(), citekey: "untouched2000", type: .book, title: "Untouched"))
+        let index = LibraryIndex(store: store)
+        try index.rebuild()
+        // 完整重建會重新編號，增量更新不會。
+        let mark = try SQLiteDB(path: store.indexURL.path, readOnly: false)
+        try mark.execute("UPDATE entries SET rowid = 9000 WHERE citekey = 'untouched2000'")
+        mark.closeForHandoff()
+
+        _ = try service.enrich(proposals: [p(citekey: "olsson1979maximum", fields: ["abstract": "First"]),
+                                           p(citekey: "cheng2025identifiability", fields: ["abstract": "Second"])],
+                               dryRun: false, includeAbsentAuthors: false)
+
+        XCTAssertEqual(try entry("olsson1979maximum").fields["abstract"], "First")
+        XCTAssertEqual(try entry("cheng2025identifiability").fields["abstract"], "Second")
+        let db = try SQLiteDB(path: store.indexURL.path, readOnly: true)
+        XCTAssertEqual(try db.query("SELECT rowid FROM entries WHERE citekey = 'untouched2000'").first?["rowid"] as? Int, 9000)
+        func tables() throws -> [[String]] {
+            let db = try SQLiteDB(path: store.indexURL.path, readOnly: true)
+            return try ["entries", "authors", "venue_refs", "tags", "entry_libraries", "relations", "people", "venues"].map {
+                try db.query("SELECT * FROM \($0)").map { row in
+                    String(decoding: try JSONSerialization.data(withJSONObject: row, options: .sortedKeys), as: UTF8.self)
+                }.sorted()
+            }
+        }
+        let updated = try tables()
+        try index.rebuild()
+        XCTAssertEqual(try tables(), updated)
     }
 }

@@ -93,6 +93,30 @@ final class AddOnlyEnrichmentTests: XCTestCase {
     // MARK: - Requirement: proposals locate a work by citekey or DOI
 
     /// spec Example「twin works sharing a DOI」：兩筆都帶 `10.1037/x` → `ambiguous`、matches 列兩筆、零改動。
+    func testDOILookupTracksEarlierAdditionsAndLaterAmbiguityInOneBatch() throws {
+        let r = try AddOnlyEnrichment.plan(entries: [entry("b"), entry("a")], proposals: [
+            proposal(doi: "10.1000/test", fields: ["title-note": "not yet"]),
+            proposal(citekey: "b", fields: ["doi": "10.1000/TEST"]),
+            proposal(doi: "10.1000/test", fields: ["abstract": "first match"]),
+            proposal(citekey: "a", fields: ["doi": "10.1000/test"]),
+            proposal(doi: "10.1000/test", fields: ["volume": "4"]),
+        ])
+        XCTAssertEqual(r.items.map(\.category), [.notFound, .added, .added, .added, .ambiguous])
+        XCTAssertEqual(r.items[2].citekey, "b")
+        XCTAssertEqual(r.items[4].matches, ["a", "b"])
+    }
+
+    func testDOILookupCountsRecordsNotRepeatedValuesWithinOneRecord() throws {
+        let repeated = entry("a", doi: ["10.1000/abc", "10.1000/abc"])
+        let residue = entry("b", fields: ["doi": "10.1000/legacy"])
+        let r = try AddOnlyEnrichment.plan(entries: [repeated, residue], proposals: [
+            proposal(doi: "10.1000/abc", fields: ["volume": "1"]),
+            proposal(doi: "10.1000/legacy", fields: ["volume": "2"]),
+        ])
+        XCTAssertEqual(r.items.map(\.citekey), ["a", "b"])
+        XCTAssertEqual(r.items.map(\.category), [.added, .added])
+    }
+
     func testDOIMatchingTwoEntriesIsAmbiguousAndWritesNothing() throws {
         let a = entry("smith2020a", doi: ["10.1037/x"]), b = entry("smith2020b", doi: ["10.1037/x"])
         let r = try AddOnlyEnrichment.plan(entries: [a, b],

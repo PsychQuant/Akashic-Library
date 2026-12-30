@@ -179,6 +179,42 @@ final class EntitiesDestinationGuardTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: dest), before)
     }
 
+    func testEditRechecksDestinationBytesAndKindEvenAfterSuccessfulPreflight() throws {
+        let p = Person(key: "pq", names: ["Quinn"], id: q)
+        try store.writePerson(p)
+        let (load, writer) = try store.loadForEditing(.person, key: p.key)
+        XCTAssertEqual(load.people.map(\.key), [p.key])
+        try writer.preflightWrite(p)
+        assertRefused { try writer.assertEntitiesDestination(id: self.q, kind: .work) }
+        let bytes = try Data(contentsOf: dest)
+        let altered = Data(String(decoding: bytes, as: UTF8.self)
+            .replacingOccurrences(of: q.uuidString, with: UUID().uuidString).utf8)
+        XCTAssertNotEqual(bytes, altered)
+        XCTAssertEqual(bytes.count, altered.count)
+        try altered.write(to: dest, options: .atomic)
+        assertRefused { try writer.preflightWrite(p) }
+        assertRefused { _ = try writer.writePerson(p) }
+        XCTAssertEqual(try Data(contentsOf: dest), altered)
+    }
+
+    func testEditRechecksLabelRequirementsAndNeverBypassesLegacyConflicts() throws {
+        try StoreVersion.write(root: root, format: 2)
+        let text = "id: \(q.uuidString)\ncitekey: z2019\ntype: periodical-article\ntitle: Unlabelled\n"
+        try text.write(to: dest, atomically: true, encoding: .utf8)
+        let (load, writer) = try store.loadForEditing(.work, key: "z2019")
+        XCTAssertEqual(load.entries.map(\.citekey), ["z2019"])
+        try writer.assertEntitiesDestination(id: q, kind: .work)
+        try StoreVersion.write(root: root, format: StoreVersion.supported)
+        assertRefused { try writer.assertEntitiesDestination(id: self.q, kind: .work) }
+        let e = Entry(id: q, citekey: "z2019", type: .periodicalArticle, title: "Original")
+        try EntryYAML.encode(e).write(to: dest, atomically: true, encoding: .utf8)
+        let (_, next) = try store.loadForEditing(.work, key: e.citekey)
+        let prior = try Data(contentsOf: dest)
+        _ = try writeLegacyEntry(e)
+        XCTAssertThrowsError(try next.writeEntry(e))
+        XCTAssertEqual(try Data(contentsOf: dest), prior)
+    }
+
     /// 健康路徑：更新同一筆、rename（同 id 同種、citekey 改變）照常。
     func testNormalUpdateAndRenameStillWork() throws {
         var e = Entry(id: q, citekey: "a2020", type: .periodicalArticle, title: "A")

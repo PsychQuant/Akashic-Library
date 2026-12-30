@@ -30,6 +30,34 @@ final class EntityShapeLabelTests: XCTestCase {
 
     // MARK: - E2 的五種情況
 
+    func testSharedParsingStillChecksShapeAndKeepsUnknownBlocks() throws {
+        let id = UUID()
+        let input = "\u{FEFF}" + """
+            work:
+            id: \(id.uuidString)
+            citekey: checked
+            type: book
+            title: Checked
+            extension-field:
+              note: keep this value
+            """ + "\n"
+        _ = try writeEntity(input, id: id)
+        let store = LibraryStore(root: root)
+        let loaded = try store.load()
+        let work = try XCTUnwrap(loaded.entries.first)
+        XCTAssertEqual(work.unknownFields.map(\.key), ["extension-field"])
+        XCTAssertEqual(work, try EntryYAML.decode(input))
+        XCTAssertTrue(try EntryYAML.encode(work).contains("note: keep this value"))
+        try store.assertEntitiesDestination(id: id, kind: .work)
+
+        for invalid in [input.replacingOccurrences(of: "work:", with: "person:"),
+                        input.replacingOccurrences(of: "title: Checked", with: "title: [not, scalar]")] {
+            _ = try writeEntity(invalid, id: id)
+            XCTAssertEqual(try store.load().quarantined.count, 1)
+            XCTAssertThrowsError(try store.assertEntitiesDestination(id: id, kind: .work))
+        }
+    }
+
     /// 恰好一個已知標籤 → 用它決定 decoder。
     func testSingleKnownLabelSelectsShape() throws {
         let id = UUID()

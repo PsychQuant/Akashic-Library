@@ -603,7 +603,7 @@ final class ServiceTests: XCTestCase {
         e3.fields["journaltitle"] = "Psychometrika"
         try LibraryStore(root: root).writeEntry(e3)        // service 之外寫入
         let arr = try json(try service.search(journal: "Psychometrika")) as! [[String: Any]]
-        XCTAssertEqual(arr.count, 3)                        // mtime stale → 自動重建
+        XCTAssertEqual(arr.count, 3)                        // 來源檔案變了 → 自動重建
     }
 
     func testImportZoteroMissingDBFailsLoud() {
@@ -772,7 +772,7 @@ final class ServiceTests: XCTestCase {
                                     literal: "Hsu, Y.", rule: ResolutionLedger.personRule,
                                     statement: "s"), to: &p.references)
         try store.writePerson(p)
-        // 不需顯式 rebuild——service.person 的 ensureFreshIndex 依 mtime 自動重建
+        // 不需顯式 rebuild——service.person 的 ensureFreshIndex 比對來源檔案清單後自動重建
 
         let obj = try json(try service.person(key: "hsu-yung-fong", name: nil, library: nil)) as! [String: Any]
         let person = obj["person"] as! [String: Any]

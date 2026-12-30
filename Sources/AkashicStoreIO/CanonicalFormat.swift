@@ -81,12 +81,11 @@ public enum CanonicalFormat {
 
     /// 正規化 ＝ `encode(decode(x))`。**這裡沒有第二份定義**，只有分派。
     static func normalized(_ yaml: String) throws -> String {
-        switch try EntityKind.peek(yaml, strict: true) {
-        case .work:
-            let e = try EntryYAML.decode(yaml)
+        switch try DecodedEntity(yaml, strict: true) {
+        case .work(let e):
             try LibraryStore.assertNoErrors(e.validate(), what: "work", key: e.citekey)   // D79，理由見 .divergence
             return try EntryYAML.encode(e)
-        case .person:
+        case .person(let person):
             // **語意驗證，不只 canonical encode**（#297 item 2）。
             //
             // `fmt --apply` 走 `store.atomicWrite` 直接落盤，**繞過 `writePerson`**
@@ -100,28 +99,24 @@ public enum CanonicalFormat {
             // 驗在這裡而非呼叫端：`normalized()` 是「解出型別值」與「寫回位元組」
             // 之間**唯一的交會點**，也是 `fmt` 對每個檔必經之處。放呼叫端就會有
             // 第三條繞過路。
-            let person = try PersonYAML.decode(yaml)
             try LibraryStore.assertNoErrors(person.validate(), what: "person", key: person.key)
             return try PersonYAML.encode(person)
-        case .organization:
+        case .organization(let org):
             // 與 `.person`／`.venue` 同一條紀律（#554 R12 verify regression 第 32 列）：`Organization.validate()` 走 `AuthorizedNames.validate`
             // （authorized ⊆ names 等 error 級內容不變式），`assertOrganizationWritable` 用同一句收尾——三個同形的 shape 不能只修兩個。
-            let org = try OrganizationYAML.decode(yaml)
             try LibraryStore.assertNoErrors(org.validate(), what: "organization", key: org.key)
             return try OrganizationYAML.encode(org)
-        case .divergence:
+        case .divergence(let d):
             // 五個 shape 同一條紀律（R27 D79；R26 verify regression 第 39 列：R5／R12 說「三個同形的 shape 不能只修兩個」，那句指的是走 `AuthorizedNames`
             // 的三個，而 work／divergence 的 error 級檢查（citekey／候選 key 的形狀）對 fmt 仍不生效——`fmt --check` 對一筆 error 級不合法的 divergence
             // 印「✓ 全部已是 canonical form」）。判準不是「有沒有 AuthorizedNames」，是「validate() 有沒有 error 級檢查」：五個都有。
-            let d = try DivergenceYAML.decode(yaml)
             try LibraryStore.assertNoErrors(d.validate(), what: "divergence", key: d.id.uuidString)
             return try DivergenceYAML.encode(d)
-        case .venue:
+        case .venue(let venue):
             // 與 `.person` 同一條紀律（#554 R5 verify 第 9 列）：R5 之前這裡是裸 `encode(decode)`，
             // `validate` 報 2 條 error 的 store，`fmt --check` 印「✓ 全部已是 canonical form」、
             // `fmt --apply` 把髒 venue 原樣寫回 rc=0——D8 說「手改的在下一次寫入被擋」，
             // 對 fmt 是反例。上面那段對 person 的理由對 venue 一字不差。
-            let venue = try VenueYAML.decode(yaml)
             try LibraryStore.assertNoErrors(venue.validate(), what: "venue", key: venue.key)
             return try VenueYAML.encode(venue)
         }

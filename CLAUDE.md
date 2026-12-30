@@ -140,6 +140,7 @@ Foresay 管**人機確認的格式與迴圈**，本 repo 的規則管**哪些寫
 > | `.githooks/pre-push`（全部） | ✅ | ❌ `core.hooksPath` 指向**主 repo** 的 `.githooks`，那份對這些守衛 0 命中——worktree 的修改不是實際生效的那份。**merge 到 main 後自癒** |
 > | ~~`plugin-guards.yml`（ubuntu，1×）~~ | **已刪除** | 2026-08-27（#435）——見下 |
 > | `census-parity.yml`（macOS；現在也涵蓋 `plugin/**` 與原 ubuntu 那份的全部 paths；2026-09-30 #690 起也涵蓋 `Sources/**`） | ✅ | ❌ **帳號層付款失效**（見下）——run 全部 `failure` 且 **steps=0**（runner 層拒跑） |
+> | `plugin-startup-tests.yml`（macOS，2026-12-30 #784；不跑守衛，跑 plugin 啟動程式的測試） | ✅ | 待第一次觸發後補記 |
 >
 > **第一格的「實際執行」是 2026-08-21 的狀態。** 2026-09-30 起本機 `core.hooksPath` 是相對路徑 `.githooks`，
 > 每個工作樹推送時跑的是自己那一份 hook（#697，見下方 hooksPath 三值之後的 2026-09-30 補記）。
@@ -488,6 +489,10 @@ Foresay 管**人機確認的格式與迴圈**，本 repo 的規則管**哪些寫
 > 它的觸發是 push-to-main ＋ 該 paths-ignore，所以**只改 census 時它反而被跳過**
 > ——`census-parity.yml` 補的正是那一格（#407 R7 verify：守衛的觸發條件與它保護
 > 的檔案剛好互斥）。
+>
+> **改到 plugin 啟動程式的 PR，除了守衛（`census-parity.yml`）另跑 `plugin-startup-tests.yml`**（#784，使用者 2026-12-25 裁決）：
+> `CheckCLIHookTests`、`StampVersionTests`、`WrapperDownloadTests` 三組，不是全套；觸發的檔案以那一份的 `paths` 為準。
+> `plugin/` 其餘的改動在 CI 上仍只有守衛，讀到它們的測試靠 pre-push。
 >
 > 兩支 negative control 各自證明對應的守衛會紅，並且**mutate 一份 copy 而不是
 > 出貨檔**：前一版就地改寫版控中的檔案，跨模型審查在審查期間實際觀察到 tracked

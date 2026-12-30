@@ -1316,7 +1316,8 @@ ch10 有三節不由 entry type 單獨決定，需要一個欄位配合。判準
 
 `.github/workflows/ci.yml`，macOS runner，觸發限 **push to main**（2026-08-07 改制：
 macOS runner 計費 10×，「每 PR 每 push 都跑」曾把 free plan 月額度燒爆——14016/2000
-折算分鐘，runner 層直接拒跑）。PR 面的把關改由兩層承擔：
+折算分鐘，runner 層直接拒跑）。PR 上另有兩份窄觸發的 workflow：`census-parity.yml` 跑守衛，
+`plugin-startup-tests.yml` 在改到 plugin 啟動程式時跑它的測試（#784）。其餘 PR 面的把關由兩層承擔：
 
 1. **pre-push hook**（本機全套）：`git config core.hooksPath .githooks` 一次安裝——
    push 前跑 `-warnings-as-errors` build + 全套測試（hook 內有 pipefail，管線吞

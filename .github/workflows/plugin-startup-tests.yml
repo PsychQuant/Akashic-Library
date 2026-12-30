@@ -1,0 +1,74 @@
+name: Plugin startup tests
+
+# akashic-mcp plugin 啟動時跑的兩支程式改動時，CI 跑它們的測試（#784，使用者 2026-12-25 裁決）。
+#
+# 為什麼另開一份：`ci.yml` 跑全套 `swift test`，但只在 push 到 main 時觸發、而且 `paths-ignore` 排除 `plugin/**`；
+# `census-parity.yml` 會被 `plugin/**` 觸發，但只跑守衛。只改 `plugin/hooks/` 或 `plugin/bin/` 的 PR 因此沒有測試證據，只靠 pre-push。
+# 不把這一步加進 `census-parity.yml`：那一份的 `paths` 含整個 `Sources/**`，每次都會多建一次測試。
+#
+# 只跑下面三組測試，不是全套；全套仍由 pre-push 與 `ci.yml` 負責。
+
+on:
+  push:
+    branches: [main]
+    paths: &startup_paths
+      # 被測的程式。測試檔新讀了別的檔時，這裡要跟著加（沒有守衛比對）。
+      - "plugin/hooks/**"
+      - "plugin/bin/**"
+      # `CheckCLIHookTests` 從它的第 0 步讀契約數字
+      - "plugin/skills/akashic-fetch-fulltext/SKILL.md"
+      # `StampVersionTests` 測的腳本與它戳記的檔；其中一支比對腳本與 hook 的路徑清單
+      - "scripts/stamp-version.sh"
+      - "Sources/akashic/BuildVersion.swift"
+      # 測試本身
+      - "Tests/AkashicCLITests/CLITestHarness.swift"
+      - "Tests/AkashicCLITests/CheckCLIHookTests.swift"
+      - "Tests/AkashicCLITests/StampVersionTests.swift"
+      - "Tests/AkashicMCPTests/WrapperDownloadTests.swift"
+      # 這份 workflow 自己
+      - ".github/workflows/plugin-startup-tests.yml"
+  pull_request:
+    paths: *startup_paths
+
+# 以 `pull_request` 觸發並執行 PR 端的程式碼：最小權限、不留憑證（理由見 census-parity.yml，#407 R8）。
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-startup-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 60   # 推估值，比照 census-parity.yml；沒有寫時是 GitHub 預設的 360 分鐘
+    steps:
+      # Actions 釘到 commit SHA（#706）；更新的做法見 ci.yml，各份 workflow 一起改。
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      # 與 census-parity.yml 同一個 path 與 key，還原得到它在 main 存的那一份。
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .build
+          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved', 'Package.swift') }}
+          restore-keys: ${{ runner.os }}-spm-
+
+      # 不加 `-warnings-as-errors`：census-parity.yml 存的 .build 沒帶這個旗標，帶了就可能要整份重編（沒有量過）；warning 由 ci.yml 與 pre-push 擋。
+      - name: 啟動程式的測試
+        run: |
+          set -o pipefail
+          swift test \
+            --filter 'AkashicCLITests\.CheckCLIHookTests/' \
+            --filter 'AkashicCLITests\.StampVersionTests/' \
+            --filter 'AkashicMCPTests\.WrapperDownloadTests/' 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      # 篩選式對不到任何測試時 `swift test` 照樣以 0 結束（例如 class 改名）。逐個確認真的跑過而且通過。
+      - name: 三組測試都真的跑過
+        run: |
+          for suite in CheckCLIHookTests StampVersionTests WrapperDownloadTests; do
+            grep -q "Test Suite '${suite}' passed" "$RUNNER_TEMP/test.log" \
+              || { echo "::error::${suite} 沒有執行——是不是改了名字？"; exit 1; }
+          done

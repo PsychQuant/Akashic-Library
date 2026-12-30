@@ -2,7 +2,7 @@
 
 改一篇作品，Akashic 會在寫入前後各讀一次整個文獻庫，再重寫整份索引，所以等待時間跟庫的大小走，跟改了多少無關。在一份 5,948 篇的真實庫副本上，加一個標籤要用掉約 15 秒的 CPU 時間；增量更新降到約 0.5 秒（#893）。
 
-索引什麼時候可以信任、什麼時候可以只改幾列，目前沒有任何規格寫下來，而 CLI、MCP、App 三個面都依賴它（#889、#893）。這個 change 把行為定下來，並補上實作與結論之間的四個差距。
+索引什麼時候可以信任、什麼時候可以只改幾列，目前沒有任何規格寫下來，而 CLI、MCP、App 三個面都依賴它（#889、#893）。這個 change 把行為定下來，並補上實作與結論之間的差距。
 
 ## What Changes
 
@@ -30,6 +30,6 @@
 - Affected specs: `library-index`（新增）、`add-only-enrichment`（修改）
 - Affected code:
   - New: Sources/AkashicIndex/IncrementalIndex.swift, Sources/AkashicIndex/RecordLookup.swift, Sources/AkashicIndex/IndexInputs.swift, Sources/AkashicIndex/IndexLock.swift, Sources/AkashicIndex/IncrementalAvailability.swift, Tests/AkashicKitTests/IndexTables.swift, Tests/AkashicKitTests/IndexPublicationTests.swift
-  - Modified: Sources/AkashicIndex/LibraryIndex.swift, Sources/AkashicMCPKit/AkashicService.swift, Sources/AkashicMCPKit/RemovalReportSupport.swift, Sources/AkashicQuery/QueryEngine.swift, Sources/AkashicStoreIO/LibraryStore.swift, Sources/AkashicAppKit/AppState.swift, Sources/AkashicAppKit/Adjudication.swift, Sources/akashic/Commands.swift, Sources/akashic/CreateEntryCommand.swift, Sources/akashic/LibraryCommands.swift, Sources/akashic/EntryEditCommands.swift, Sources/akashic/FulltextCommands.swift, Sources/akashic-mcp/Server.swift, Tests/AkashicKitTests/IncrementalIndexTests.swift, Tests/AkashicMCPTests/LibraryOperationTests.swift, Tests/AkashicMCPTests/EnrichServiceTests.swift, Tests/AkashicCLITests/DoctorSinglePathTests.swift, Tests/AkashicCLITests/CreateEntryCLITests.swift, Tests/AkashicCLITests/LibraryRuleCLITests.swift, docs/store-format.md, docs/operation-performance.csv, changelog/2026-12-17-incremental-index-893.md, README.md
+  - Modified: Sources/AkashicIndex/LibraryIndex.swift, Sources/AkashicMCPKit/AkashicService.swift, Sources/AkashicMCPKit/EntryUpdate.swift, Sources/AkashicMCPKit/RemovalReportSupport.swift, Sources/AkashicQuery/QueryEngine.swift, Sources/AkashicStoreIO/LibraryStore.swift, Sources/AkashicAppKit/AppState.swift, Sources/AkashicAppKit/Adjudication.swift, Sources/akashic/Commands.swift, Sources/akashic/CreateEntryCommand.swift, Sources/akashic/LibraryCommands.swift, Sources/akashic/EntryEditCommands.swift, Sources/akashic/FulltextCommands.swift, Sources/akashic-mcp/Server.swift, Tests/AkashicKitTests/IncrementalIndexTests.swift, Tests/AkashicKitTests/IndexQueryTests.swift, Tests/AkashicAppKitTests/AppStateTests.swift, Tests/AkashicAppKitTests/AdjudicationTests.swift, Tests/AkashicMCPTests/LibraryOperationTests.swift, Tests/AkashicMCPTests/EnrichServiceTests.swift, Tests/AkashicCLITests/DoctorSinglePathTests.swift, Tests/AkashicCLITests/CreateEntryCLITests.swift, Tests/AkashicCLITests/LibraryRuleCLITests.swift, docs/store-format.md, docs/operation-performance.csv, docs/rulings/mcp-cli-parity.md, docs/rulings/zero-instance-guards.md, changelog/2026-12-17-incremental-index-893.md, README.md
   - Removed: (none)
 - 相關 issue：#889、#893。同一個 PR 另含 #885、#888、#890、#891、#892，它們的規格或宣告各自處理，不在這個 change 裡。

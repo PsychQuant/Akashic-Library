@@ -158,7 +158,7 @@ akashic_resolve_people reject:["<citekey>:<index>:<personKey>", …]     # 只�
 
 ## 邊界
 
-- **歧義列（同 literal 對到 2+ person）不可 apply，但可以 judge**：看過全文、確定是清單中的哪一位，就逐篇 `judge`。是**第三個人**時先 `add-person` 建檔，再 `judge`。同一個寫法由好幾個真人共用時也一樣，一篇一篇判。
+- **歧義列（同 literal 對到 2+ person）不可 apply，但可以 judge**：看過全文、確定是清單中的哪一位，就逐篇 `judge`。是**第三個人**時先 `add-person` 建檔，再 `judge`；建完還要指定對外名字（`authorized`），否則 `akashic doctor` 會報 `no authorized name`：照 [akashic-bootstrap](../akashic-bootstrap/SKILL.md) 第 5 步〈建完 person 之後指定對外名字〉。同一個寫法由好幾個真人共用時也一樣，一篇一篇判。
   **補區辨欄位不會改變提名**（resolver 只比 names——ORCID／隸屬是給你判斷用的）。
 - **不要用補 alias 來歸戶**。alias 是全庫的：它會把**所有**正規化後相同的寫法一起升成 exact，作用面比你查證過的那一批大。
   這個寫法確實是他慣用的，才另外補進 `names`（帶 provenance）；`update_person` 的 `names` 是**整組替換**，先讀出現有的再附加。補完重跑 `resolve_people`，

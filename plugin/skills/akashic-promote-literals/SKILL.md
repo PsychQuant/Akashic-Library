@@ -66,7 +66,7 @@ candidates 依 tier 信心降冪。讀法：
 
 ambiguities 帶 tier：`initials`／`reorder` 碰撞＝縮寫／重排共鍵，**通常是不同的人**；`exact` 同名才是「各自歸屬 vs 該合併」的兩難判斷（person-verify 的兩種相反處置）。
 
-**歧義的出口**：看過全文、確定是哪一位，就逐篇 `--judge`；是第三個人就先 `add-person` 再 `--judge`。只有線索、還沒看全文的，留姓名文字並加線索標籤。每一種情況用哪個指令，照規則的〈每一種情況怎麼寫〉。
+**歧義的出口**：看過全文、確定是哪一位，就逐篇 `--judge`；是第三個人就先 `add-person` 再 `--judge`（建完照下面第 3 節第 3 點指定對外名字）。只有線索、還沒看全文的，留姓名文字並加線索標籤。每一種情況用哪個指令，照規則的〈每一種情況怎麼寫〉。
 resolver 只比 `names`——補 ORCID／隸屬**不會**改變提名（區辨欄位是給你判斷用的，不是給機器的）。
 
 **補 variant alias 是另一件事**：這個寫法確實是他慣用的，才補進 person 的 `names`，不拿它當歸戶的手段，因為它是全庫的，會把其他人的同名列一起升成 exact。查證依據以 `akashic_update_person` 的 `references`（append-only，#308）寫入——retrieval 型 {field,url,retrieved,status,content}（`status` 必填、不預設 200；`url` 只收 http／https 且不含帳密；`retrieved` 是 ISO 8601；不認得的鍵拒收——與 `update_venue` 的 `references` 同一個解析，#674）；verdict 欄位對拒收（只能經 resolve 流程）。⚠ `update_person` 的 `names` 是**整組替換**——先讀出現有 names、附加後整組回寫，只送新 alias 會刪光其他名字。
@@ -171,7 +171,7 @@ resolver 只比 `names`——補 ORCID／隸屬**不會**改變提名（區辨�
 
 1. **在 ambiguities 裡嗎？**（同 literal 對到 2+ person）→ 走歧義出口（見上），**不建檔**；全文證實是列上沒有的人才建
 2. **被截斷了嗎？**（MCP `truncated`／`candidateTotal` 大於列出數）→ 用 CLI 全列表或 `--citekey` 收窄重看，**不建檔**
-3. **真的無任何命中**（CLI 全列表與 ambiguities 都沒有）→ 先 `akashic_people query:` 按名字搜一次確認店裡沒有近似記錄，才走 `bootstrap-people`／`add-person` 建檔，重跑 resolve 讓配對成為候選
+3. **真的無任何命中**（CLI 全列表與 ambiguities 都沒有）→ 先 `akashic_people query:` 按名字搜一次確認店裡沒有近似記錄，才走 `bootstrap-people`／`add-person` 建檔，重跑 resolve 讓配對成為候選。這兩個命令（上面第 2 步 R3+ 與異寫分組用的也是）建完還要指定對外名字（`authorized`），否則 `akashic doctor` 會報 `no authorized name`：照 [akashic-bootstrap](../akashic-bootstrap/SKILL.md) 第 5 步〈建完 person 之後指定對外名字〉
 
 ### 4. 每輪收尾：進度落地
 

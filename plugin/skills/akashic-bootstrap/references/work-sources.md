@@ -2,7 +2,7 @@
 
 補完一筆論文需要的東西通常是：DOI、卷期頁、作者機構。三者的來源不同，覆蓋率差很多。
 
-本檔寫的端點網址都是**要取的位址**，一律經 safari-browser 取——程序、分頁鎖定與中止條款見 [web-access.md](web-access.md)。例外只有文末〈附帶的腳本〉那一支，它自己直連。
+本檔寫的端點網址都是**要取的位址**，一律經 safari-browser 取——程序、分頁鎖定與中止條款見 [web-access.md](web-access.md)。本檔文末的〈附帶的比對工具〉（`akashic crossref-match`）也不例外：它不連網，缺的請求由你照 web-access.md 取回。
 
 ## 決策順序
 
@@ -36,7 +36,7 @@
 | 識別碼 | 反向判定長什麼樣 |
 |---|---|
 | DOI | `api.crossref.org/works/<doi>` — 比對標題／期刊／年份／type |
-| ISBN | OpenLibrary／Google Books 查該號 — 比對書名／作者／出版社／版次 |
+| ISBN | OpenLibrary／Google Books 查該號 — 比對書名／作者／出版社／版次（OpenLibrary 量過的端點與版次從哪裡來，見〈補回缺的 DOI〉底下的〈書：OpenLibrary 的端點與版次〉，2026-12-06） |
 | ISSN | `portal.issn.org` 查該號 — 比對刊名 |
 | PMID | `europepmc.org` 查該號 — 比對標題／期刊／年份 |
 | ORCID | `pub.orcid.org/v3.0/<id>/record` — 比對姓名／隸屬 |
@@ -103,6 +103,22 @@ https://api.crossref.org/works/<doi>
 
 那個 `(月, DOI, 年)` 是 WoS 的 **correction notice** 格式——DOI 反而被來源自己確認了，同時揭露該筆是更正公告而非原始論文（標題該清理）。
 
+**建檔依據存成 source（第 5 項；2026-12-06，#871）**：這一批把建檔依據（Crossref 的書目 JSON、頁面文字）存成 source，只在 source 的 `note` 寫明是哪一筆的依據，沒有用 `update-entry --add-source` 連到條目：`--add-source` 的說明是「宣告已存的內容是這篇的副本」，連了會讓 akashic-fetch-fulltext 以為已有副本（#871 的回報這樣推斷；fetch-fulltext 怎麼判沒有查）。akashic-bootstrap 的 SKILL.md 寫「取得的原始資料存成 source」，沒有寫這種 source 不要用 `--add-source` 連；要不要寫進去、依據的 source 要怎麼連到條目，由維護者決定，SKILL 沒有改。
+
+### `select` 與書的 `edition-number`（2026-12-06，#871 第 1、3 項）
+
+2026-12-06 一批書目建檔（akashic-bootstrap）量到的（#871）：當天、經 safari-browser v2.9.0 的頁內 fetch。**每一列只有寫的次數**。
+
+| 主機 | 請求或讀法 | 幾次 | 結果 |
+|---|---|---|---|
+| `api.crossref.org` | `/works?query.bibliographic=…&rows=5&filter=type:book&select=DOI,title,…,edition-number` | 2 | HTTP 400，`application/json;charset=utf-8`，本文 `status: failed`、`message-type: validation-failure`、`type: select-not-available`（值是 `edition-number`） |
+| `api.crossref.org` | 同一個查詢不帶 `select` | 2 | HTTP 200，`work-list` |
+| `api.crossref.org` | `/works/<DOI>`（一本書的 DOI） | 1 | HTTP 200；記錄的 `edition-number` 是 null（一本 Springer 的書，出版商頁寫明是第二版） |
+
+**400（第 1 項）**：本文自己說明是哪個參數不被接受，不是站方懷疑自動化；照 web-access.md〈中止條款〉「其他非 200 的狀態碼」，照字面仍是整批暫停、分頁留著。要不要分出「本文是 API 自己的驗證失敗」這一種，由維護者決定（web-access.md 那一條旁記了同一件事）。
+
+書的版次這一批從哪裡讀到，見〈補回缺的 DOI〉底下的〈書：OpenLibrary 的端點與版次〉。
+
 ## 來源檔本身會壞——而校正材料常常也在同一份檔裡
 
 匯出檔不是真理，它是一次匯出。實測 WoS 的 100 筆匯出有兩型系統性損壞：
@@ -142,7 +158,38 @@ https://api.crossref.org/works?query.bibliographic=<標題>+<期刊名>&rows=5
 
 這與判定門檻的邏輯一致——期刊名是提高精確度的合取項，在**查詢**階段就該用上，不是等命中後才驗。
 
-**書沒有 DOI**，識別碼是 ISBN，Crossref 對書的覆蓋差，要換 OpenLibrary／Google Books。`unpublished` / `misc` / `online` 本來就沒有標準識別碼。
+**書不一定有 DOI**（2026-12-06 那一批有一本 Springer 的書有，見下）：先照上面用 Crossref 查，查不到才以 ISBN 查 OpenLibrary／Google Books；Crossref 對書的覆蓋差。`unpublished` / `misc` / `online` 本來就沒有標準識別碼。
+
+### 書：OpenLibrary 的端點與版次（2026-12-06，#871 第 2、3 項）
+
+2026-12-06 一批書目建檔（akashic-bootstrap）量到的（#871）：當天、經 safari-browser v2.9.0 的頁內 fetch。**每一列只有寫的次數**。
+
+| 主機 | 請求或讀法 | 幾次 | 結果 |
+|---|---|---|---|
+| `openlibrary.org` | `/api/books?bibkeys=ISBN:<a>,ISBN:<b>&format=json&jscmd=data` | 1 | HTTP 200，`application/json`；回書名、作者、出版社、出版地、年份、頁數、ISBN-10；兩本都沒有版次欄位 |
+| `openlibrary.org` | `/isbn/<ISBN-13>.json` | 1 | HTTP 200，`application/json`（版本記錄；同樣沒有 `edition_name`） |
+
+**OpenLibrary 的端點（第 2 項）**：決策表的 ISBN 那一列與本節上面那一段只寫「OpenLibrary／Google Books」，沒有網址，所以先前照 web-access.md〈開哪個網址〉沒有可以開的 OpenLibrary 網址。這一批量過、回 JSON 的兩個端點：
+
+```
+https://openlibrary.org/api/books?bibkeys=ISBN:<ISBN>&format=json&jscmd=data
+https://openlibrary.org/isbn/<ISBN-13>.json
+```
+
+第一個可以一次帶多個號（`bibkeys` 以逗號分隔，2026-12-06 帶了 2 個）；第二個那一次帶的是 ISBN-13，帶 ISBN-10 沒有量過。Google Books 的端點這一批沒有量。寫進本檔之後，這兩個是 web-access.md〈開哪個網址〉第 1 種的「本檔與各 skill 寫的端點」：插進去的 ISBN 過了〈插值前先驗形狀〉就可以開。擋住的只剩那張表沒有 ISBN 的一列，照那一節，驗不了形狀的值不插進網址、先停下來問；加上 ISBN 那一列之後就不必再問。ISBN 的形狀要怎麼定，由維護者決定（#871 沒有提）。
+
+**書的版次（第 3 項）**：決策表的 ISBN 那一列寫「比對書名／作者／出版社／版次」，版次從哪裡來沒有寫。這一批 Crossref 的 `/works/<DOI>` 與 OpenLibrary 的兩個端點都沒有給版次（各 1 筆），是讀出版商頁（`doi.org` 轉到出版商主機）才看到「second edition」。Crossref 的 `/works/<DOI>` 那一筆與 `select` 的 400 見〈Crossref — 書目的主力〉底下的〈`select` 與書的 `edition-number`〉。
+
+### Crossref 沒有記錄時讀頁面：JMLR、JSTOR（2026-12-06，#871 第 4 項）
+
+2026-12-06 一批書目建檔（akashic-bootstrap）量到的（#871）：當天、經 safari-browser v2.9.0 的 DOM 讀取。**每一列只有寫的次數**。
+
+| 主機 | 請求或讀法 | 幾次 | 結果 |
+|---|---|---|---|
+| `jmlr.org` | 論文頁 `/papers/v<卷>/<id>.html` 的 `innerText` | 2 頁 | 有標題、作者與「<卷>(<期>):<起>−<訖>, <年>.」；**沒有刊名全稱**，只有「© JMLR <年>」。刊名在 `meta[name="citation_journal_title"]`（讀了 1 頁） |
+| `www.jstor.org` | `/stable/<id>` 的 `innerText` 前 3,000 字 | 1 頁 | 讀得到標題、作者與「<刊名>, Vol. N, No. N (年), pp. a-b」；首屏沒有起疑訊號。有沒有登入 JSTOR 沒有查 |
+
+**JMLR 的刊名（第 4 項）**：Crossref 沒有這兩篇的記錄（`query.bibliographic` 回的 5 筆都是別篇，各 1 次），刊名全稱只在 `citation_*` meta 裡（`citation_journal_title`）。web-access.md〈讀頁面文字用的運算式與檢查〉只給讀 `innerText` 的運算式；這一批另寫了一個只讀 `meta[name^="citation_"]` 的運算式，交給同一個 `web-read check`。要不要把它列成第二個固定運算式，由維護者決定（web-access.md 那一節旁記了同一件事）。
 
 ## 找 store 內部的重複：三個訊號互補
 
@@ -235,7 +282,7 @@ https://api.crossref.org/works?query.bibliographic=<標題>+<期刊名>&rows=5
 
 ### 找到時
 
-1. **條目**：正式版建成一筆 `periodical-article`（`akashic_create_entry`），或對到 store 裡已有的那一筆——照 SKILL.md 第 1 步先用 DOI 查，沒中再用標題與年份比對 `export-tables` 的 `publication` 表（store 裡可能已有一筆沒有 DOI 的正式版）。預印本的 arXiv 編號記在正式版的 `fields.eprint`、`fields.eprinttype` 記 `arxiv`（新建時放進 `fields`；既有條目用 `enrich` 補，它只補不存在的鍵，既有而值不同的不覆寫、列進乾跑給使用者看，見 [writing-to-the-store.md](writing-to-the-store.md)）。這兩個欄位寫進期刊條目之後，`akashic export-bib` 匯出的參考文獻會怎麼排沒有量過（#857）。
+1. **條目**：正式版建成一筆 `periodical-article`（`akashic_create_entry`），或對到 store 裡已有的那一筆——照 SKILL.md 第 1 步，DOI 與標題都查（標題比對不論 DOI 查到什麼都要做：拿標題與年份對 `export-tables` 的 `publication` 表，store 裡可能已有一筆沒有 DOI 的正式版）。預印本的 arXiv 編號記在正式版的 `fields.eprint`、`fields.eprinttype` 記 `arxiv`（新建時放進 `fields`；既有條目用 `enrich` 補，它只補不存在的鍵，既有而值不同的不覆寫、列進乾跑給使用者看，見 [writing-to-the-store.md](writing-to-the-store.md)）。這兩個欄位寫進期刊條目之後，`akashic export-bib` 匯出的參考文獻會怎麼排沒有量過（#857）。
 2. **兩筆都在 store 時**以 `akashic_link` 的 `related` 連起來（上方〈找 store 內部的重複〉：版本沿革不是消歧的對象），**不合併、不刪預印本**，正式版的 DOI、卷期頁與其他欄位一律不寫進預印本條目。
 3. **全文**：正式版的全文照 `akashic-fetch-fulltext` 取。已經在手的 arXiv 檔，照那個 skill 第 6 步確認通過才存成另一份 source，`note` 寫「preprint（arXiv <編號> v<版本>）」，不讓它看起來像正式版；確認不了照「取不到（驗證不過）」處理。
 4. **回報**：有證據的才寫。補充資料的 DOI 在找到時就從 Crossref 記錄的欄位取、列進回報，不等檔；要讀出版商頁面時只經 `https://doi.org/<正式版 DOI>`，不開 Crossref 回應裡的網址（web-access.md〈開哪個網址〉）。兩個版本的頁數要兩份檔都存進 store 才比得了，所以在取正式版全文的那一批比：正式版的全文存好之後，用 `akashic_relations` 看它有沒有以 `related` 連著一筆預印本條目、那一筆有沒有存著 arXiv 的 source；有就以 `akashic fulltext text --citekey <citekey> [--source <digest>] --out <git 工作樹以外、還不存在的檔>` 各讀一次兩份，把兩個 `pageCount` 寫進回報。頁數差很多時，兩份都讀過才寫差在哪裡（例如證明移到補充資料），沒讀就寫「差 N 頁，差在哪裡沒有看」。「找到正式版」與「取到正式版全文」分開寫。

@@ -366,6 +366,22 @@ The skill SHALL NOT show a command that writes a value chosen by a page (a tab U
 | `--rawfile u` | present |
 
 ---
+### Requirement: Variables in rm targets of the skill's bash blocks SHALL stop the shell when empty
+
+Every variable in a target of `rm` in the skill's bash blocks SHALL be written `${NAME:?}`, so that the shell stops before `rm` runs when any of them is empty, and a block pasted as written is not refused for a target that an empty variable would turn into a path under `/`. This SHALL hold for an `rm` whose targets follow a backslash line continuation and for an `rm` inside a quoted string, such as `trap 'rm …' EXIT`.
+
+#### Scenario: An empty variable in an rm target stops the shell
+
+- **WHEN** a bash block of the skill removes a file with `rm`
+- **THEN** every variable in each target SHALL be written `${NAME:?}`
+
+##### Example: rm targets in the bash blocks guard their variables
+
+- **GIVEN** every bash block of the SKILL, with backslash line continuations joined
+- **WHEN** the arguments of each `rm`, including an `rm` inside a quoted string, are read
+- **THEN** every variable in a target SHALL be written `${NAME:?}`, so that an empty `D` or an empty `K` stops the shell before `rm` runs (an empty `D` would expand the target to a path under `/`), and at least one `rm` target SHALL be found
+
+---
 ### Requirement: Deferred hand-overs SHALL be done one at a time
 
 The skill SHALL say that the articles deferred to the end of the batch are handed to the person one at a time, and that before each hand-over of a save panel or download prompt the model touches a fresh marker file and takes only a file newer than that marker. The skill SHALL say that the request to leave fetch's window alone runs until the last handed-over article has been taken back and is repeated when the hand-over phase starts, that the person does his one action only in the tab handed to him, that the state of an (a), (b) or (d) article is taken right before its own hand-over, and that the articles deferred because of their site run only after every hand-over has been taken back.
@@ -414,7 +430,7 @@ The state of a deferred (a), (b) or (d) article SHALL be taken right before its 
 
 - **GIVEN** the section headed `### 3. 在使用者的 Safari 裡走到 PDF`
 - **WHEN** it is searched
-- **THEN** it SHALL contain `own-tab:`, `endswith("#" + $mk)`, `--rawfile u`, `exit 4`, `alarm shift`, `rm -f "$D/$K.raw.json"`, `"${PF[@]}"`, `$K.profile` and `"$D/$K.w"`
+- **THEN** it SHALL contain `own-tab:`, `endswith("#" + $mk)`, `--rawfile u`, `exit 4`, `alarm shift`, `rm -f "${D:?}/${K:?}.raw.json"`, `"${PF[@]}"`, `$K.profile` and `"$D/$K.w"`
 
 ##### Example: The lock follows an adopted tab
 
@@ -650,3 +666,9 @@ The plugin SHALL carry the measurement made on real Safari on 2026-11-20 (PsychQ
 - **GIVEN** `plugin/skills/akashic-fetch-fulltext/references/safari-measurements.md` and the section headed `#### 一層層按` of the skill
 - **WHEN** they are read
 - **THEN** the file SHALL have table rows starting `| M0 |`, `| M1 |`, `| M2 |`, `| M2b |`, `| M2c |`, `| M2d |`, `| M2e |`, `| M3 |`, `| M4a |`, `| M4b |`, `| M5 |`, `| M6 |`, `| M7 |` and `| M8 |`, and SHALL contain `下載權限提示`, `人按的一下`, `confirm()`, `別的 Safari 版本` and `比本機 302 慢的轉址` after its heading `## 沒有量過的`; the section SHALL contain `M2`, `M2e`, `M3`, `M4a`, `M4b`, `M5`, `M6`, `M7`, `M8`, `沒有量過`, `下載權限提示`, `人按的一下`, `confirm()`, `慢的轉址` and `版本與設定`; and the skill SHALL link `references/safari-measurements.md`
+
+##### Example: The related line names the whole P table
+
+- **GIVEN** the P table rows (`| P1 |`, `| P2 |`, …) of `plugin/skills/akashic-fetch-fulltext/references/safari-measurements.md` and the section headed `## 相關` of the skill
+- **WHEN** they are read
+- **THEN** the rows SHALL be numbered from P1 without gaps, and the line of that section linking `references/safari-measurements.md` SHALL name the range up to the last row (`P1–P<n>` when there are three or more rows)

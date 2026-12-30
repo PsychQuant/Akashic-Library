@@ -707,8 +707,8 @@ case: '.some(_)'`）。也就是說 main 在此之前對任何非最新 toolchai
 ### IDD 的本機設定（`.claude/.idd/local.json`，#797／#800）
 
 只有用 issue-driven-dev plugin（IDD）開發的人需要這個檔。它不進版控，每個 clone 自己建一份：IDD 的本機 CI 閘只從它讀要跑的指令
-（`ci.command`），而且拒收受追蹤的設定檔。沒有它時閘門以結束碼 3 停下（沒設定指令）；其他 IDD skill 會往上層目錄找設定，
-都找不到才退回 git remote。
+（`ci.command`），而且拒收受追蹤的設定檔。沒有它時閘門以結束碼 3 停下（沒設定指令）；其他 IDD skill 找不到
+這個 repo 自己的設定時，通常退回 git remote（`origin`）。
 
 **建立**。先到主工作樹的根目錄，讀過範本：
 
@@ -729,21 +729,22 @@ chmod go-w .claude .claude/.idd
 
 - `github_repo`、`github_owner`：IDD 開 issue 與留言的 repo。在 fork 裡工作要改成你要用的那一個。
 - `attachments_release`：issue 附件上傳到哪一個 release。
-- `ci`：閘門怎麼跑。`command` 比 `.githooks/pre-push` 的那一行多了 submodule 初始化與 `PATH` 前綴，兩者都要留：閘門在一個新的
-  detached worktree 裡建置，submodule 是空的。照抄 pre-push 那一行，閘門會回 1。
+- `ci`：閘門怎麼跑。`command` 比 `.githooks/pre-push` 的那一行多了 submodule 初始化與 `PATH` 前綴。閘門在一個新的
+  detached worktree 裡建置；IDD 7.1.0 會自己先初始化 submodule，較舊的版本不會，所以範本保留那一步。
 
 **四件要知道的事**。前兩件是閘門的行為（2026-12-30 以 IDD 7.1.0 的 `idd-ci-gate.sh status` 在暫存 repo 重測，plugin 改版時可能改變），
 後兩件是 git 的行為：
 
 1. **權限**：`local.json`、`.claude`、`.claude/.idd` 都要屬於執行的人，而且群組與其他人不可寫，否則閘門回 4。回 4 還有別的原因，
    例如這個檔仍受追蹤，或 clone 的 `.git/config` 設了 `filter.*`、`include.*`；看它印的那一行。
-2. **linked worktree 讀主工作樹的那一份**，也用主工作樹的 index 判斷它是否受追蹤；在 linked worktree 裡另建一份沒有用。
+2. **linked worktree 讀主工作樹的那一份**，也用主工作樹的 index 判斷它是否受追蹤；在 linked worktree 裡另建一份對閘門沒有用。
    主工作樹停在 #797 之前的 commit 時回 4，更新了還沒重建時回 3。
 3. **從 #797 之前的 commit 更新過來**：沒改過的 `local.json` 會被 git 刪掉，照上面重建。改過的會讓更新被拒：先把它複製到別處，
-   `git checkout -- .claude/.idd/local.json`，更新，再放回，並確認裡面有 `ci` 段。不要用 stash；已經 pop 出衝突時，
+   `git checkout -- .claude/.idd/local.json`，更新，再放回，並確認裡面有 `ci` 段。
+   放回之後執行 `chmod go-w .claude .claude/.idd .claude/.idd/local.json`，否則 umask 002 的機器會遇到第 1 件的結束碼 4。不要用 stash；已經 pop 出衝突時，
    執行 `git rm --cached .claude/.idd/local.json`，工作樹那一份會留著。
 4. **切到 #797 之前的 commit**（舊 branch、bisect）：git 會用那個 commit 裡的版本直接蓋掉你的 `local.json`，沒有警告；切回來時它會被刪掉。
-   切之前先備份，回來再放回或重建。
+   切之前先備份，回來再放回（同樣要 `chmod`）或重建。
 
 ### 測試的佈局假設
 

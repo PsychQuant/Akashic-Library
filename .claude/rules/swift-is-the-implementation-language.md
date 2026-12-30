@@ -20,7 +20,7 @@
 | plugin skill 需要的確定性計算（驗證、比對、轉換、評分） | `akashic` CLI 子命令，skill 以指令呼叫它 | skill 目錄裡的腳本會重寫一份 store 已有的邏輯，兩份會分岔；CLI 隨 release 發布，使用者端不需要另一個 runtime |
 | 測試 | `Tests/` 的 Swift test target；守衛的負對照寫成 `*-mutations` 子命令 | 與被測程式同一個 toolchain，版本不會歪斜 |
 
-## 例外：可以不是 Swift 的檔案（封閉列舉，只有兩類，不得依性質相似類推第三類）
+## 例外：可以不是 Swift 的檔案（封閉列舉，只有三類，不得依性質相似類推第四類）
 
 1. **在 Swift binary 存在之前就得先跑、或本身是外部工具約定入口的殼層**。目前恰為六個檔：
    `.githooks/pre-push`、`.githooks/run-guards.sh`（git hook 與守衛入口）、
@@ -38,6 +38,16 @@
 2. **本規則成文前已存在的檔（grandfathered）**，逐檔列在下方〈既有檔〉。可以修 bug、可以
    小改；**不得在它們旁邊新增同類檔案**，也不得把新功能長在它們裡面。大幅改寫時移植成
    上表的 Swift 形式。
+3. **測試 bundle 的載入掛鉤**（使用者 2026-12-25 裁決，#806）。只有這兩個檔：`Sources/AkashicTestGuardLoader/loader.c` 與
+   `Sources/AkashicTestGuardLoader/include/loader.h`。它只做一件事：以 C 的 `__attribute__((constructor))` 在 test bundle 載入時
+   呼叫 Swift 的進入點 `akashic_test_guard_activate`，啟用 `RealHomeSandboxGuard`（#124）。先前由一支測試負責啟用，`--filter` 沒選中它、
+   或 `--parallel` 把它放進另一個行程時，守衛沒有啟用而且不出聲。
+   **為什麼不是 Swift**：Swift 的全域與 static 變數到第一次存取才初始化，沒有「載入時執行」的語法。以下三個候選都**沒有實測**：
+   Objective-C 的 `+load` 仍然不是 Swift；XCTest 的 `NSPrincipalClass` 要改 test bundle 的 Info.plist，SwiftPM 沒有直接的設定；
+   Swift 6.3 的 `@section`（SE-0492）能把函式指標放進指定的 section，也許可以取代 constructor，但本 repo 要在 6.2.3 上編得過
+   （README〈工具鏈可移植性〉）。最低 toolchain 升到 6.3 以上時，實測最後一個候選，做得到就移植並拿掉這一類。
+   **界線**：只在測試支援 target，不進出貨的 binary；裡面不得加判斷或功能，要做的事寫在 Swift 那一側。下一個 C 檔不從這一類推導，
+   要在這裡另外加列。
 
 ## 不適用（同樣是封閉列舉，只有五類）
 
@@ -116,8 +126,12 @@ parity 測試不是「移植」而是**受測物不存在後退場**）。
 | 2026-10-03～04 | #692 R3 把讀頁面的安全檢查寫成 `web-access.md` 裡約 175 行、要模型照抄進暫存目錄再執行的 Python（`check-read.py`：主機形狀驗證、UTF-16 截斷、逐碼位剔除），以「不適用」第 1 類（文件裡的指令列）辯護，規則檔沒改。R4 verify 四席指出那是依性質相似類推：第 1 類是呼叫工具的指令列；留在 Python 的理由（舊 CLI 會停）也不成立——同一個區塊本來就硬依賴 `akashic fulltext bot-signals --kind`。代價是實的：跑的是抄本、測試釘的是文件；它重寫一份 `UnsafeToEmitScalar`，macOS 的 `/usr/bin/python3`（3.9、Unicode 13）留下九個之後才指派的格式字元；`swift test` 因此需要 python3 | 移植成 `akashic web-read origin｜landing｜check`（`Sources/AkashicSkillTools/WebRead.swift`，剔除集合是 `UnsafeToEmitScalar`，b33 起加 noncharacter）；文件裡要照抄進暫存檔的程式只剩讀頁面的 JS 運算式（單行的 `python3 -c` 指令列仍在，見第 1 類）；「不適用」第 1 類補一句「不含要照抄執行的程式」 |
 | 2026-10-05 | #692 b33 verify：上一列補的那一句寫成「不含：…的程式（含解析、驗證、比對邏輯的）」——括號裡是性質判準，而文件仍要模型把 `read-*.js` 寫進暫存檔、當 JS 執行（它含 `t.length > LIMIT` 的比較與截斷），落在邊界上沒有答案 | 拿掉性質限定詞；例外改成封閉列舉的一項（`read-*.js`，理由寫在第 1 類） |
 | 2026-11-09 | #775：比照 safari-browser 給 akashic-mcp plugin 加 CLI 過期提示，需要兩支 shell——建置戳記腳本與 SessionStart hook。戳記腳本是例外 1 的原型（建置前就得跑、只做串接）；hook 卻含判斷，照「含判斷者移進 Swift」本該移植，但它判斷的是 `akashic` binary 本身 | 使用者裁決修改例外 1：四個檔改六個，hook 以具名例外列入並寫明理由（判斷對象是 binary 本身）；它的測試在 Swift test target |
+| 2026-11-12 | #806：查 #794 的設計時發現 `AkashicTestGuardLoader` 的兩個 C 檔不在任何一類例外裡。它們早於本規則（2026-08-06，#124），但成文時的盤點與〈語言組成〉的量法只數 Swift、Python、shell，看不到 C | 使用者 2026-12-25 裁決逐檔列為例外：新增例外 3，不併進例外 2（那一類的處置是「大幅改寫時移植」，而這兩個檔目前沒有已知可行的移植法）；量法加上 C 與標頭 |
 
 ## 語言組成（tracked，排除 `repos/`、`docs/`、`changelog/`、`openspec/`）
+
+**2026-12-30（#806，`main` 的 `825d77f8` 上量）**：Swift 698、Python 0、shell 6（例外 1 的六個檔）、C 與標頭 2（例外 3 的兩個檔）。
+`.m`、`.mm`、`.cpp`、`.js`、`.ts` 都是 0。量法比照下面，從這一筆起也數 `.c`、`.h` 與這五種副檔名；shell 含沒有副檔名的 `.githooks/pre-push`。
 
 **2026-11-09（#775 branch 上量）**：Swift 681、Python 0、shell 6（恰為例外 1 的六個檔）。
 

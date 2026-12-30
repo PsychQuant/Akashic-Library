@@ -2845,6 +2845,8 @@ PY
 
 **第 105 列的量測（2026-12-25，可重跑）**：`.build/debug/akashic-guards shell-name-boundary`（應以 rc=0 結束；清單取自 `swift-is-the-implementation-language` 例外 1 那一句，讀到的檔數與句子寫的數字不同、或列名的檔讀不到時 rc 不是 0；紅的時候每個命中一行，指出檔、行號、名字與那個字元）。負控：`.build/debug/akashic-guards shell-name-boundary-mutations`（在暫存副本裡逐格注入，格數以它印的為準）。2026-12-25 在 #778 的分支上（Linux、Swift 6.2）：守衛 rc=0，列名 6 個檔、非註解行的命中 0 個；負控 30/30。第 105 列寫的 2026-12-24 那次量測用的是 python 逐行讀法，沒有附腳本（#914 verify 第 1 項），重跑以這支守衛為準；整行註解裡的那 1 個（`plugin/hooks/check-cli.sh` 說明這件事的那一行）守衛不看，用 `grep -n '[$][A-Za-z_][A-Za-z0-9_]*，' plugin/hooks/check-cli.sh` 看得到。
 
+**第 106 列的量測（2026-12-24，可重跑）**：`.build/debug/akashic-guards plugin-roots`（應以 rc=0 結束、每行印一個根；有根的名字含空白、控制字元或 `*`、`?`、`[` 時不印清單、rc=1、在 stderr 具名）。負控：`.build/debug/akashic-guards plugin-roots-mutations`（在暫存副本裡逐格種一個這種名字的根，格數以它印的為準）。2026-12-24 在 #767 的分支上：rc=0，根 2 個（`plugin`、`plugins/akashic-discovery`），名字含這幾種字元的 0 個。
+
 ## 附：#711 R1–R4 時寫在第 19 列量測段的量測寫法說明
 
 這一節是歷史：現行的寫法以規則 [`measurement-commands-self-prove`](../.claude/rules/measurement-commands-self-prove.md)與守衛 `zero-instance-rows-audit` 為準，兩者與這裡不同時以它們為準。原文照錄（棘輪標記已移到上方第 19 列的量測段，這裡改寫成文字）。

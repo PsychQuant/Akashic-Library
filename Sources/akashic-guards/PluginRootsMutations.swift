@@ -12,7 +12,7 @@
 //
 // **`plugin-roots` 的負控主要是輸出比對**（#707）：它是列舉命令，平常只回 0。它的格子是「在一棵放了沒有
 // manifest 的雜目錄的副本上，輸出剛好是該有的那份」——預期寫成 `.exactOutput`，由 `runGuardProcess` 比對。b47（#613，b46 LOW 12）起它對名字含
-// 空白或控制字元的根 rc=1，那一格是變紅（下面 `cases` 的第一格）。
+// 空白或控制字元的根 rc=1，#767 起名字含 `*`、`?`、`[` 的根也是，那幾格是變紅（下面的 `unreadable` 與控制序列那一格）。
 //
 // **每一格都有對照組**：同一棵 copy、只做前置（`setup`）不做突變時，守衛必須是綠的——
 // 否則紅的原因分不出是突變還是前置本身（`oracle-precondition-control` 的同一個紀律）。
@@ -36,8 +36,10 @@ private struct PluginRootMutation {
     let mutate: (String) -> Bool
     /// 失敗輸出必須包含的字串（肇事者的名字或路徑）
     let expect: String
-    /// 輸出不得包含的字串（b47：名字裡的終端機控制序列原樣印出）
-    var forbid: String? = nil
+    /// 輸出不得包含的字串（b47：名字裡的控制字元原樣印出）
+    var forbid: [String] = []
+    /// stdout 必須是空的：`plugin-roots` 拒絕時一個根都不印，名字在 stderr（印到 stdout 的話，`run-guards.sh` 的 `$(…)` 會把它收走，看不到）
+    var stdoutEmpty = false
 }
 
 func pluginRootsMutations() -> Int32 {
@@ -53,12 +55,11 @@ func pluginRootsMutations() -> Int32 {
     let discManifest = disc + "/.claude-plugin/plugin" + ".json"
 
     // 執行一律經 `runGuardProcess`（#707）：它留下執行紀錄。
-    func exec(_ argv: [String], cwd: String, _ label: String, _ expect: GuardExpectation) -> (Int32, String) {
-        let r = runGuardProcess(argv, cwd: cwd, label: label, expect: expect)
-        return (r.status, r.combined)
+    func exec(_ argv: [String], cwd: String, _ label: String, _ expect: GuardExpectation) -> GuardSpawn {
+        runGuardProcess(argv, cwd: cwd, label: label, expect: expect)
     }
 
-    func runGuard(_ argv: [String], in root: String, _ label: String, _ expect: GuardExpectation) -> (Int32, String) {
+    func runGuard(_ argv: [String], in root: String, _ label: String, _ expect: GuardExpectation) -> GuardSpawn {
         argv[0] == "bash" ? exec(["/bin/bash"] + argv.dropFirst(), cwd: root, label, expect)
                           : exec([BIN] + argv, cwd: root, label, expect)
     }
@@ -87,12 +88,12 @@ func pluginRootsMutations() -> Int32 {
         return (try? (t + "\nbash \(probe)\n").write(toFile: path, atomically: true, encoding: .utf8)) != nil
     }
     func acceptRatchet(_ root: String) -> Bool {
-        exec([BIN, "protected-ratchet", "--accept"], cwd: root, "前置：接受棘輪", .green).0 == 0
+        exec([BIN, "protected-ratchet", "--accept"], cwd: root, "前置：接受棘輪", .green).status == 0
     }
 
     /// 複製守衛會讀到的子樹。symlink 以 symlink 複製（`copyItem` 不跟隨），所以 discovery
     /// 的 `rules` 在 copy 裡仍指向 copy 自己的 `plugin/rules`。
-    func withCopy(_ body: (String) -> (Int32, String)?) -> (Int32, String)? {
+    func withCopy(_ body: (String) -> GuardSpawn?) -> GuardSpawn? {
         let tmp = NSTemporaryDirectory() + "plugin-roots-mut-" + UUID().uuidString
         try? fm.createDirectory(atPath: tmp, withIntermediateDirectories: true)
         defer { try? fm.removeItem(atPath: tmp) }
@@ -123,17 +124,36 @@ func pluginRootsMutations() -> Int32 {
     // （`run-guards.sh` 以空白分開它的輸出，逸出之後也不是原來的目錄）
     let hostileRoot = "plugins/" + "\u{1B}]0;PWNED\u{07}\u{1B}[31mx"
     let plantHostileRoot: (String) -> Bool = { write($0, hostileRoot + "/.claude-plugin/plugin" + ".json", "{\"name\": \"x\", \"version\": \"0.1.0\"}\n") }
-    let cases: [PluginRootMutation] = [
+    // #767 B：名字含空白、控制字元或 `*`、`?`、`[` 的根，`run-guards.sh` 的 `for root in $plugin_roots` 讀不回來。拒絕條件的每一部分各有一格只靠它自己：
+    // 空白三種（半形空格、TAB、全形空格——TAB 不是 `shownFromTree` 逸出的字元，全形空格不是 ASCII），路徑樣式三種，控制字元三種（換行、ESC、
+    // DEL 與 C1；`hostileRoot` 裡有 `[`，單靠它證明不了控制字元那一半，#930 第 1 輪 verify 第 2 項）。`shown` 逐字寫出，不由 `shownFromTree` 算
+    func plantRoot(_ name: String) -> (String) -> Bool {
+        { write($0, "plugins/" + name + "/.claude-plugin/plugin" + ".json", "{\"name\": \"x\", \"version\": \"0.1.0\"}\n") }
+    }
+    let unreadable: [(what: String, name: String, shown: String)] = [
+        ("半形空格", "a b", "a b"), (" TAB", "a\tb", "a\tb"), ("全形空格（U+3000）", "a\u{3000}b", "a\u{3000}b"),
+        (" `[`", "a[bc]", "a[bc]"), (" `*`", "a*", "a*"), (" `?`", "a?c", "a?c"),
+        ("換行（逸出之後名字不會自己佔一行）", "a\nb", "a\\u{000A}b"), (" ESC（沒有別的特殊字元）", "a\u{1B}b", "a\\u{001B}b"),
+        (" DEL 與 U+009B", "a\u{7F}b\u{9B}c", "a\\u{007F}b\\u{009B}c"),
+    ]
+    let refused: [PluginRootMutation] = unreadable.map { u in
+        .init(desc: "plugin 根的名字含\(u.what)（plugin-roots 不印清單、在 stderr 具名拒絕）",
+              guardArgv: ["plugin-roots"],
+              setup: { _ in true },
+              mutate: plantRoot(u.name),
+              expect: "plugins/" + u.shown, forbid: ["\u{1B}", "\u{7F}", "\u{9B}"], stdoutEmpty: true)
+    }
+    let cases: [PluginRootMutation] = refused + [
         .init(desc: "plugin 根的名字含終端機控制序列（plugin-roots 不印清單、具名拒絕）",
               guardArgv: ["plugin-roots"],
               setup: { _ in true },
               mutate: plantHostileRoot,
-              expect: "\\u{001B}]0;PWNED", forbid: "\u{1B}"),
+              expect: "\\u{001B}]0;PWNED", forbid: ["\u{1B}", "\u{07}"], stdoutEmpty: true),
         .init(desc: "plugin 根的名字含終端機控制序列（marketplace-consistency 逸出之後指名）",
               guardArgv: consistency,
               setup: { _ in true },
               mutate: plantHostileRoot,
-              expect: "\\u{001B}]0;PWNED", forbid: "\u{1B}"),
+              expect: "\\u{001B}]0;PWNED", forbid: ["\u{1B}", "\u{07}"]),
         .init(desc: "plugins 根下新增未接線的測試",
               guardArgv: ["trigger-coverage"],
               setup: { _ in true },
@@ -204,14 +224,14 @@ func pluginRootsMutations() -> Int32 {
     // **plugin-roots 的契約本身**（spec 範例）：沒有 manifest 的子目錄不是根。這是 shell 端
     // 與受保護清單共用的輸出，壞掉時紅在別處——所以在這裡釘住，而不是只在實作時跑一次。
     let rootsWant = "plugin\n\(disc)\n"
-    let rootsOK = withCopy { root -> (Int32, String)? in
+    let rootsOK = withCopy { root -> GuardSpawn? in
         _ = write(root, "plugins/scratch" + "/notes" + ".txt", "scratch\n")
         return exec([BIN, "plugin-roots"], cwd: root, "沒有 manifest 的雜目錄不是根", .exactOutput(rootsWant))
     }
-    if let (rc, out) = rootsOK, rc == 0, out == rootsWant {
+    if let r = rootsOK, r.status == 0, r.combined == rootsWant {
         print("✓ plugin-roots 只列有 manifest 的根（雜目錄 plugins/scratch 不算）")
     } else {
-        print("✗ plugin-roots 的輸出不符 spec 範例：\(pyRepr([rootsOK?.1 ?? "（copy 建不起來）"]))")
+        print("✗ plugin-roots 的輸出不符 spec 範例：\(pyRepr([rootsOK?.combined ?? "（copy 建不起來）"]))")
         return 1
     }
     // **symlink 規則不重複計數**（spec 情境）：discovery 的 `rules` 指向 `plugin/rules`，
@@ -227,33 +247,36 @@ func pluginRootsMutations() -> Int32 {
     for c in cases {
         let label = "\(c.desc)〔\(c.guardArgv.joined(separator: " "))〕"
         // 對照組：只做前置
-        guard let (ctlRC, ctlOut) = withCopy({ root in
+        guard let ctl = withCopy({ root in
             c.setup(root) ? runGuard(c.guardArgv, in: root, "對照組：" + label, .green) : nil
         }) else {
             print("✗ \(label) → 前置做不出來，這一格無效"); continue
         }
-        guard ctlRC == 0 else {
+        guard ctl.status == 0 else {
             // 挑缺口行（`·`／`✗` 開頭）而不是前兩行——守衛常先印 `ℹ` 資訊行，那不是紅的原因
-            let lines = ctlOut.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            let lines = ctl.combined.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             let gapLines = lines.filter { $0.hasPrefix("·") || $0.hasPrefix("✗") }
             let head = (gapLines.isEmpty ? lines : gapLines).prefix(2).joined(separator: " / ")
-            print("✗ \(label) → 對照組不是綠的（rc=\(ctlRC)），這一格證明不了任何事：\(head)")
+            print("✗ \(label) → 對照組不是綠的（rc=\(ctl.status)），這一格證明不了任何事：\(head)")
             continue
         }
         // 突變組：前置＋突變
         var applied = true
-        guard let (rc, out) = withCopy({ root in
+        guard let r = withCopy({ root in
             guard c.setup(root) else { return nil }
             applied = c.mutate(root)
-            return applied ? runGuard(c.guardArgv, in: root, label, .red) : (0, "")
+            return applied ? runGuard(c.guardArgv, in: root, label, .red) : GuardSpawn(status: 0, stdout: "", stderr: "")
         }) else {
             print("✗ \(label) → 前置做不出來，這一格無效"); continue
         }
+        let (rc, out) = (r.status, r.combined)
         if !applied {
             print("✗ \(label) → 突變套不上（目標不存在），未被抓到"); continue
         }
-        if let bad = c.forbid, out.contains(bad) {
+        if let bad = c.forbid.first(where: { out.contains($0) }) {
             print("✗ \(label) → rc=\(rc)，但輸出含不得出現的 \(shownFromTree(bad))")
+        } else if c.stdoutEmpty && !r.stdout.isEmpty {
+            print("✗ \(label) → rc=\(rc)，但 stdout 不是空的：\(pyRepr([r.stdout]))")
         } else if rc != 0 && out.contains(c.expect) {
             print("✓ \(label) → rc=\(rc)，指名了 \(c.expect)"); caught += 1
         } else if rc != 0 {

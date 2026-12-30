@@ -440,7 +440,8 @@ func pluginShellVersionMutations() -> Int32 {
     // 被推送的 commit 有 plugin 殼而沒有版號表（LOW 2：b41 之前分出去的分支）：推的不是 main 時略過；推 main 時 rc=2
     if let d = copy({ pluginShellGit(["rm", "-q", "--", pluginShellVersionsPath], in: $0) != nil && commit($0, "no table") }), let tip = head(d) {
         expect("有 plugin 殼而沒有版號表（推的不是 main）", .green, in: d, env: push(tip, remoteSHA: zero), says: "有 plugin 殼而沒有版號表")
-        expect("同上，推上 main", .red, in: d, env: push(tip, to: "refs/heads/main", remoteSHA: seedSHA), says: "讀不到版號表")
+        // #767 verify 第 3 項：這一格的分支就是自己刪掉了表，推上 main 被擋時的訊息要說放回來，不只叫人 rebase
+        expect("同上，推上 main", .red, in: d, env: push(tip, to: "refs/heads/main", remoteSHA: seedSHA), says: "刪掉了表時，先把它放回來")
     } else { invalid("沒有版號表"); total += 1 }
 
     // ── symlink 解不開：具名拒絕（b42 第 2、14、23 則）──

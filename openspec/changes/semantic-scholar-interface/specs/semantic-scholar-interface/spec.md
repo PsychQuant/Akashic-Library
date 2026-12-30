@@ -75,7 +75,7 @@ When requests are addressed to the Semantic Scholar host and no key item exists,
 
 ### Requirement: Requests are throttled machine-wide
 
-All processes on one machine that use the interface SHALL together send at most one request per second. Each request SHALL reserve a send slot under an exclusive file lock on the throttle state file, SHALL release the lock before waiting, and SHALL be sent no earlier than its slot. The state file SHALL live outside the Akashic home directory, at `~/Library/Caches/akashic/s2-throttle` unless `AKASHIC_S2_STATE_DIR` names an absolute directory.
+All processes on one machine that use the interface SHALL together send at most one request per second. Each request SHALL reserve a send slot under an exclusive file lock on the throttle state file, SHALL release the lock before waiting, and SHALL be sent no earlier than its slot. The state file SHALL live outside the Akashic home directory, at `~/Library/Caches/akashic/s2-throttle` unless a test redirects it with `AKASHIC_S2_STATE_DIR` (see "Test overrides are confined").
 
 #### Scenario: Two sessions request at almost the same time
 
@@ -201,7 +201,7 @@ The interface SHALL accept three environment overrides and SHALL refuse any valu
 
 - `AKASHIC_S2_BASE_URL`: only `http` on `127.0.0.1`, `localhost`, or `[::1]`, with an optional port
 - `AKASHIC_S2_KEYCHAIN_SERVICE`: only names that begin with `akashic-test-`
-- `AKASHIC_S2_STATE_DIR`: only absolute paths
+- `AKASHIC_S2_STATE_DIR`: only absolute paths, and only while one of the other two overrides is in effect
 
 A refused value SHALL stop the command before any request, with exit code 1 on the CLI: environment variables are not command-line arguments, and exit code 64 is reserved for errors decidable from the arguments alone. While `AKASHIC_S2_BASE_URL` is set, the interface SHALL NOT read the keychain and SHALL NOT attach a key, because no request goes to the Semantic Scholar host.
 

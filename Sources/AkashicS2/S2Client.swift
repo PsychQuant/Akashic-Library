@@ -69,6 +69,10 @@ public struct S2Settings: Sendable, Equatable {
         let stateDirectory: URL
         if let raw = value("AKASHIC_S2_STATE_DIR") {
             guard raw.hasPrefix("/") else { throw S2SettingsError.stateDirectoryNotAbsolute(displaySafeInvisible(raw)) }
+            // 另外兩個覆寫至少一個生效才接受（#727）：那時不是不連 S2，就是讀不到真的金鑰，離開共用的節流也不會多打 S2。
+            guard target != .semanticScholar || service != keychainService else {
+                throw S2SettingsError.stateDirectoryOutsideTests(displaySafeInvisible(raw))
+            }
             stateDirectory = URL(fileURLWithPath: raw, isDirectory: true)
         } else if let home = value("HOME") {
             // 依注入的 HOME 展開（#309 的教訓：NSHomeDirectory() 無視 $HOME）。
@@ -106,6 +110,8 @@ public enum S2SettingsError: Error, Equatable, CustomStringConvertible, Sanitize
     case baseURLNotLoopback(String)
     case keychainServiceNotForTests(String)
     case stateDirectoryNotAbsolute(String)
+    /// 只設了狀態檔目錄、沒有另外兩個測試覆寫（#727）：正式使用時改它，等於讓這個程序離開全機共用的節流。
+    case stateDirectoryOutsideTests(String)
 
     public var description: String {
         switch self {
@@ -115,6 +121,8 @@ public enum S2SettingsError: Error, Equatable, CustomStringConvertible, Sanitize
             return "AKASHIC_S2_KEYCHAIN_SERVICE 只接受以「akashic-test-」開頭的測試用名稱；收到「\(raw)」"   // display-safe-exempt: raw 擲出端已 displaySafeInvisible
         case .stateDirectoryNotAbsolute(let raw):
             return "AKASHIC_S2_STATE_DIR 必須是絕對路徑；收到「\(raw)」"   // display-safe-exempt: raw 擲出端已 displaySafeInvisible
+        case .stateDirectoryOutsideTests(let raw):
+            return "AKASHIC_S2_STATE_DIR 只供測試，要同時設 AKASHIC_S2_BASE_URL 或 AKASHIC_S2_KEYCHAIN_SERVICE 才接受（單獨設它會離開全機共用的節流）；收到「\(raw)」"   // display-safe-exempt: raw 擲出端已 displaySafeInvisible
         }
     }
 }

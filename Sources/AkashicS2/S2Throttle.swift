@@ -64,16 +64,20 @@ public final class S2FileThrottle: S2Throttling, @unchecked Sendable {
     }
 
     /// 在排他鎖內預約一個送出時段並回傳它；**解鎖後**呼叫者才等待，
-    /// 所以其他程序可以接著預約下一個時段。存的**送出時段**比現在晚超過 60 秒時視為過期（429 的封鎖不在此列，它有自己的門檻，見 `remainingBlock`）。
+    /// 所以其他程序可以接著預約下一個時段。存的**送出時段**晚超過 60 秒時視為過期、重設——沒有封鎖時從現在量，
+    /// 有 429 封鎖時從封鎖結束那一刻量（#727）：封鎖剩 60 秒時，第一個排隊的人就把時段推到 61.05 秒之後，從現在量會把它當成過期，
+    /// 後面的人於是拿到「現在」的時段，在封鎖結束前每 1.05 秒醒來一次。封鎖本身的過期門檻另計（`remainingBlock`）。
     func reserveSlot() throws -> Date {
         try withLockedState { state in
             let t = now().timeIntervalSince1970
-            if let remaining = Self.remainingBlock(&state, at: t), remaining > Self.maxWait {
+            let remaining = Self.remainingBlock(&state, at: t) ?? 0
+            if remaining > Self.maxWait {
                 throw S2ThrottleError.blocked(seconds: Int(remaining.rounded(.up)))   // display-safe-exempt: Int(remaining.rounded(.up)) 是 Int（剩下的秒數）
             }
+            let earliest = t + remaining
             var next = state.nextAllowedAt
-            if next - t > Self.staleAfter { next = t }
-            let slot = Swift.max(t, next)
+            if next - earliest > Self.staleAfter { next = earliest }
+            let slot = Swift.max(earliest, next)
             state.nextAllowedAt = slot + Self.interval
             return Date(timeIntervalSince1970: slot)
         }

@@ -91,10 +91,14 @@ enum ToolPayloadScenarios {
             return try $0.service.setStatus(citekey: firstEntry, status: nil, clear: true)
         },
         PayloadScenario("akashic_tag", "add", params: ["citekey", "add", "remove"]) { try $0.service.tag(citekey: firstEntry, add: ["new-tag"], remove: ["identifiability"]) },
+        PayloadScenario("akashic_tag", "batch", params: ["citekeys", "add"]) {
+            let report = try $0.service.tag(citekeys: [firstEntry, "olsson1979maximum"], add: ["來源"], remove: [])
+            return try $0.service.tagPayload(report)
+        },
         PayloadScenario("akashic_link", "cites", params: ["citekey", "kind", "add", "remove"]) { try $0.service.link(citekey: firstEntry, kind: "cites", add: ["desc2020"], remove: ["olsson1979maximum"]) },
-        PayloadScenario("akashic_create_entry", "plain", params: ["type", "title", "authors", "date", "fields"]) {
+        PayloadScenario("akashic_create_entry", "plain", params: ["type", "title", "authors", "date", "fields", "tags"]) {
             try $0.service.createEntry(type: "periodical-article", title: "Created by the guard", authors: ["Guard Author"], date: "2026",
-                                       fields: ["journaltitle": "Psychometrika"])
+                                       fields: ["journaltitle": "Psychometrika"], tags: ["來源"])
         },
         PayloadScenario("akashic_create_entry", "identifiers", params: ["type", "title", "date", "doi", "pmid", "isbn"]) {
             try $0.service.createEntry(type: "periodical-article", title: "With identifiers", authors: [], date: "2026", fields: [:],

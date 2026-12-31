@@ -1436,21 +1436,6 @@ public final class AkashicService {
         }
     }
 
-    public func tag(citekey: String, add: [String], remove: [String]) throws -> String {
-        try Self.checkTagArguments(add: add, remove: remove)
-        var entry = try requireEntry(citekey)
-        for t in add where !entry.akashic.tags.contains(t) {
-            entry.akashic.tags.append(t)
-        }
-        entry.akashic.tags.removeAll { remove.contains($0) }
-        try writeAndReindex(entry)
-        // #156 verify R5：同 setStatus——`akashic_tag` 是 MCP 暴露的 tool，`tags`
-        // 寫入路徑零驗證，回應直接吐原文。這是**同一個檔案裡的第三次同形**
-        // （`literal`／`journal`／此處）：相鄰兩行，上面的 citekey 消毒了、下面的沒有。
-        return try jsonString(["citekey": displaySafe(citekey, max: 200),
-                               "tags": entry.akashic.tags.map { displaySafe($0, max: 200) }])
-    }
-
     /// `link` 的 kind 值域——只看參數。先前在讀 entry 之後才判（#654：CLI 的 `validate()` 呼叫同一個函式，用法錯誤早於開 store）。
     public static func checkLinkKind(_ kind: String) throws {
         guard kind == "cites" || kind == "related" else {
@@ -2549,14 +2534,15 @@ public final class AkashicService {
         public var doi: [String]
         public var pmid: [String]
         public var isbn: [String]
+        public var tags: [String]
         /// 呼叫端指定的記錄 id（省略即新 UUID）。目的檔位置由它決定（entities 佈局檔名是 UUID）——
         /// 測試用它把某一筆的目的檔占住以注入 I/O 失敗；匯入類呼叫端要冪等重跑時也用得到。
         public var id: UUID?
         public init(type: String, title: String, authors: [String] = [], date: String? = nil,
                     fields: [String: String] = [:], doi: [String] = [], pmid: [String] = [],
-                    isbn: [String] = [], id: UUID? = nil) {
+                    isbn: [String] = [], tags: [String] = [], id: UUID? = nil) {
             self.type = type; self.title = title; self.authors = authors; self.date = date
-            self.fields = fields; self.doi = doi; self.pmid = pmid; self.isbn = isbn; self.id = id
+            self.fields = fields; self.doi = doi; self.pmid = pmid; self.isbn = isbn; self.tags = tags; self.id = id
         }
     }
 
@@ -2704,6 +2690,7 @@ public final class AkashicService {
         entry.doi = try parse(d.doi, DOI.init, "doi")
         entry.pmid = try parse(d.pmid, PMID.init, "pmid")
         entry.isbn = try parse(d.isbn, ISBN.init, "isbn")
+        Self.editTags(&entry, add: d.tags, remove: [])
         // **鍵在這一層正規化，不在呼叫端**（#206 verify C1）。
         //
         // `Entry.fields` 的鍵**直接**成為匯出的 biblatex 欄位名，所以一個帶空格或
@@ -2745,9 +2732,9 @@ public final class AkashicService {
     public func createEntry(type: String, title: String, authors: [String],
                             date: String?, fields: [String: String],
                             doi: [String]? = nil, pmid: [String]? = nil,
-                            isbn: [String]? = nil) throws -> String {
+                            isbn: [String]? = nil, tags: [String] = []) throws -> String {
         let draft = EntryDraft(type: type, title: title, authors: authors, date: date, fields: fields,
-                               doi: doi ?? [], pmid: pmid ?? [], isbn: isbn ?? [])
+                               doi: doi ?? [], pmid: pmid ?? [], isbn: isbn ?? [], tags: tags)
         let report = try createEntries([draft])
         guard let c = report.created.first else {
             throw ServiceError.invalid("寫入失敗：" + (report.writeFailures.first?.error ?? "未知"))
@@ -3376,7 +3363,7 @@ public final class AkashicService {
 
     func requireEntry(_ citekey: String) throws -> Entry {
         let entries = try store.load().entries
-        // #628（R1 verify）：tag／link／set-status 經這裡定位——`first(where:)` 在 citekey 重複或共用 id 時會猜是哪一筆
+        // #628（R1 verify）：link／set-status 經這裡定位；tag 批次共用同一個 unlocatableCitekeys 判準——`first(where:)` 在 citekey 重複或共用 id 時會猜是哪一筆
         if entries.unlocatableCitekeys.contains(citekey) {
             throw ServiceError.invalid(
                 "work「\(displaySafeInvisible(citekey, max: 200))」無法唯一定位（\(UnlocatableReason.work)）——"

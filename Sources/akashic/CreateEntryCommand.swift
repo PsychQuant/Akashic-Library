@@ -38,7 +38,7 @@ struct CreateEntryCmd: ParsableCommand {
 
     @OptionGroup var options: LibraryOptions
 
-    @Option(name: .long, help: "輸入格式：json（同 MCP fields object）或 bib（biblatex）")
+    @Option(name: .long, help: "輸入格式：json（每筆可帶頂層 tags 字串陣列，依首次出現順序去重）或 bib（biblatex）")
     var format: Format = .json
 
     @Option(name: .long, help: "輸入檔路徑；省略時讀 stdin")
@@ -187,10 +187,10 @@ struct CreateEntryCmd: ParsableCommand {
                         + "無法無損轉成字串——請先在來源攤平成純量")
                 }
             }
-            // **識別碼**（#394）。與 `authors` 同一條紀律：形狀不符**報錯**，不靜默降級。
+            // 識別碼（#394）與標籤（#988）。與 `authors` 同一條紀律：形狀不符**報錯**，不靜默降級。
             // 一個 `"doi": "10.x"`（字串而非陣列）若被靜默接受成零個 DOI，結果是一筆
             // 「呼叫端以為帶 DOI、實際沒有」的 work——那正是本檔上方註解所防的形狀。
-            func idList(_ key: String) throws -> [String] {
+            func stringList(_ key: String) throws -> [String] {
                 guard let raw = o[key] else { return [] }
                 guard let arr = raw as? [Any] else {
                     throw RuntimeFailure.state(
@@ -204,9 +204,10 @@ struct CreateEntryCmd: ParsableCommand {
                     return s
                 }
             }
-            let doi = try idList("doi")
-            let pmid = try idList("pmid")
-            let isbn = try idList("isbn")
+            let doi = try stringList("doi")
+            let pmid = try stringList("pmid")
+            let isbn = try stringList("isbn")
+            let tags = try stringList("tags")
 
             var authors: [String] = []
             if let a = o["authors"] {
@@ -230,7 +231,7 @@ struct CreateEntryCmd: ParsableCommand {
             }
             return EntryDraft(type: type, title: title, authors: authors,
                               date: date, fields: fields,
-                              doi: doi, pmid: pmid, isbn: isbn)
+                              doi: doi, pmid: pmid, isbn: isbn, tags: tags)
         }
     }
 

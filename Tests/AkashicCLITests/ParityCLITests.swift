@@ -149,6 +149,9 @@ final class ParityCLITests: XCTestCase {
     func testTagAddThenRemovePersists() throws {
         let (s1, o1) = try cli(["tag", "cheng2025alpha", "--add", "irt", "--add", "sem"])
         XCTAssertEqual(s1, 0, o1)
+        let single = try json(o1)
+        XCTAssertEqual(single["citekey"] as? String, "cheng2025alpha")
+        XCTAssertEqual(single["tags"] as? [String], ["irt", "sem"])
         var entry = try json(try service().getEntry(citekey: "cheng2025alpha"))
         var akashic = try XCTUnwrap(entry["akashic"] as? [String: Any])
         XCTAssertEqual(akashic["tags"] as? [String], ["irt", "sem"])
@@ -158,6 +161,25 @@ final class ParityCLITests: XCTestCase {
         entry = try json(try service().getEntry(citekey: "cheng2025alpha"))
         akashic = try XCTUnwrap(entry["akashic"] as? [String: Any])
         XCTAssertEqual(akashic["tags"] as? [String], ["sem"])
+    }
+
+    func testTagBatchDeduplicatesInArgumentOrderAndRejectsMissingTarget() throws {
+        let a = "cheng2025alpha", b = "cheng2024beta"
+        let store = LibraryStore(root: root)
+        let rejected = try cli(["tag", a, "missing", "--add", "refused"])
+        XCTAssertNotEqual(rejected.status, 0, rejected.output)
+        XCTAssertTrue(try store.load().entries.allSatisfy { $0.akashic.tags.isEmpty })
+
+        let r = try cli(["tag", a, b, a, "--add", "來源", "drop", "--remove", "drop"])
+        XCTAssertEqual(r.status, 0, r.output)
+        let batch = try json(r.output)
+        XCTAssertEqual(batch["written"] as? [String], [a, b])
+        XCTAssertEqual((batch["writeFailures"] as? [[String: Any]])?.count, 0)
+        let entries = try store.load().entries
+        XCTAssertEqual(entries.count, 3)
+        for e in entries {
+            XCTAssertEqual(e.akashic.tags, [a, b].contains(e.citekey) ? ["來源"] : [], e.citekey)
+        }
     }
 
     func testTagNotFoundExitsNonzero() throws {

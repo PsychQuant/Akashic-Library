@@ -39,7 +39,7 @@ final class StdioE2ETests: XCTestCase {
         process.executableURL = productsDirectory.appendingPathComponent("akashic-mcp")
         process.environment = ProcessInfo.processInfo.environment
             .filter { !$0.key.hasPrefix("AKASHIC_") }   // 反查時代不與開發機 registry 耦合（#105）
-            .merging(["AKASHIC_LIBRARY": root.path]) { _, new in new }
+            .merging(["AKASHIC_LIBRARY": root.path, "AKASHIC_HOME": root.appendingPathComponent("test-home").path]) { _, new in new }
         stdinPipe = Pipe()
         stdoutPipe = Pipe()
         process.standardInput = stdinPipe
@@ -891,6 +891,78 @@ extension StdioE2ETests {
     }
 }
 
+/// #988：同一個 MCP 程序先建檔，再分別用舊的 citekey 與新的 citekeys 呼叫。
+extension StdioE2ETests {
+    func testCreateWithTagsThenTagSingleAndBatch() throws {
+        try initialize()
+        try send(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])
+        let result = try XCTUnwrap(try readResponse()["result"] as? [String: Any])
+        let tools = try XCTUnwrap(result["tools"] as? [[String: Any]])
+        for (name, key) in [("akashic_tag", "citekeys"), ("akashic_create_entry", "tags")] {
+            let tool = try XCTUnwrap(tools.first { $0["name"] as? String == name })
+            let schema = try XCTUnwrap(tool["inputSchema"] as? [String: Any])
+            let properties = try XCTUnwrap(schema["properties"] as? [String: Any])
+            let parameter = try XCTUnwrap(properties[key] as? [String: Any])
+            XCTAssertEqual(parameter["type"] as? String, "array")
+            XCTAssertEqual((parameter["items"] as? [String: Any])?["type"] as? String, "string")
+            let required = schema["required"] as? [String] ?? []
+            XCTAssertFalse(required.contains(key))
+            XCTAssertFalse(required.contains("citekey"))
+        }
+        func object(_ text: String) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], text)
+        }
+        let store = LibraryStore(root: root)
+        let a = "cheng2025identifiability"
+        let made = try object(call(3, "akashic_create_entry", ["type": "report", "title": "Trial",
+                                                             "tags": ["來源", "old", "來源"]]))
+        let b = try XCTUnwrap(made["citekey"] as? String)
+        let created = try XCTUnwrap(store.load().entries.first { $0.citekey == b })
+        XCTAssertEqual(created.akashic.tags, ["來源", "old"])
+        let single = try object(call(4, "akashic_tag", ["citekey": a, "add": ["old"]]))
+        XCTAssertEqual(single["citekey"] as? String, a)
+        XCTAssertEqual(single["tags"] as? [String], ["old"])
+        let batch = try object(call(5, "akashic_tag", ["citekeys": [b, a, b],
+                                                       "add": ["batch"], "remove": ["old"]]))
+        XCTAssertEqual(batch["written"] as? [String], [b, a])
+        XCTAssertEqual((batch["writeFailures"] as? [[String: Any]])?.count, 0)
+        let entries = try store.load().entries
+        XCTAssertEqual(entries.first { $0.citekey == a }?.akashic.tags, ["batch"])
+        XCTAssertEqual(entries.first { $0.citekey == b }?.akashic.tags, ["來源", "batch"])
+        let one = try object(call(6, "akashic_tag", ["citekeys": [a], "remove": ["batch"]]))
+        XCTAssertEqual(one["written"] as? [String], [a], "陣列只有一筆仍回批次報告")
+    }
+
+    func testInvalidTagRequestsReturnToolErrorsWithoutWriting() throws {
+        let store = LibraryStore(root: root)
+        let entry = try XCTUnwrap(store.load().entries.first)
+        let key = entry.citekey
+        let file = store.entityURL(id: entry.id)
+        let before = try Data(contentsOf: file)
+        try initialize()
+        let requests: [(String, [String: Any])] = [
+            ("akashic_tag", ["add": ["x"]]),
+            ("akashic_tag", ["citekey": key, "citekeys": [key], "add": ["x"]]),
+            ("akashic_tag", ["citekeys": [String](), "add": ["x"]]),
+            ("akashic_tag", ["citekeys": key, "add": ["x"]]),
+            ("akashic_tag", ["citekeys": [key, 42], "add": ["x"]]),
+            ("akashic_tag", ["citekeys": [key, "missing"], "add": ["x"]]),
+            ("akashic_tag", ["citekeys": [key]]),
+            ("akashic_tag", ["citekeys": [key], "add": ["x"], "remove": NSNull()]),
+            ("akashic_create_entry", ["type": "report", "title": "Bad", "tags": NSNull()]),
+            ("akashic_create_entry", ["type": "report", "title": "Bad", "tags": ["ok", 42]]),
+        ]
+        for (i, request) in requests.enumerated() {
+            try send(["jsonrpc": "2.0", "id": i + 2, "method": "tools/call",
+                      "params": ["name": request.0, "arguments": request.1]])
+            let result = try XCTUnwrap(try readResponse()["result"] as? [String: Any])
+            XCTAssertEqual(result["isError"] as? Bool, true, "\(request) → \(result)")
+            XCTAssertEqual(try Data(contentsOf: file), before)
+        }
+        XCTAssertEqual(try store.load().entries.count, 1)
+    }
+}
+
 /// #705：寫進 `entities/`、搬移後的 legacy 拷貝沒刪掉的那一筆——工具分派的收集範圍把它附進回應。**必須經真 binary**：
 /// 範圍與附上都在 `Server.swift` 的分派裡，服務層的測試（`WrittenWithLegacyCopyTests`）只能照同一個順序重演，證不到接線。
 extension StdioE2ETests {
@@ -1019,6 +1091,32 @@ extension StdioE2ETests {
         XCTAssertTrue(text.contains("work「\(e.citekey)」"), text)
         XCTAssertTrue(text.contains("Error: "), "原本的錯誤接在後面：\(text)")
         XCTAssertTrue(try String(contentsOf: store.entityURL(id: e.id), encoding: .utf8).contains("- x"), "寫了")
+    }
+
+    /// #988：失敗的批次也要能直接解析 JSON，包括 #705 留下 legacy 拷貝的情況。
+    func testBatchTagReturnsOneJSONReportAfterIndexFailureAndLegacyCopy() throws {
+        let store = LibraryStore(root: root)
+        try breakIndexRebuild(store)
+        try FileManager.default.createDirectory(at: store.entriesDir, withIntermediateDirectories: true)
+        let e = Entry(id: UUID(), citekey: "legacy2020work", type: .periodicalArticle, title: "Legacy", date: "2020")
+        try EntryYAML.encode(e).write(to: store.entryURL(citekey: e.citekey), atomically: true, encoding: .utf8)
+        try lockAfterCommit(store.entriesDir)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: store.entriesDir.path) }
+
+        try initialize()
+        let keys = [e.citekey, "cheng2025identifiability"]
+        try send(["jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                  "params": ["name": "akashic_tag", "arguments": ["citekeys": keys, "add": ["x"]]]])
+        let response = try readResponse()
+        let result = try XCTUnwrap(response["result"] as? [String: Any])
+        XCTAssertEqual(result["isError"] as? Bool, true)
+        let text = try toolResultText(response)
+        let report = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], text)
+        XCTAssertEqual(report["written"] as? [String], keys)
+        XCTAssertEqual((report["writeFailures"] as? [Any])?.count, 0)
+        XCTAssertNotNil(report["indexRebuildError"] as? String)
+        let copies = try XCTUnwrap(report["writtenWithLegacyCopy"] as? [[String: Any]])
+        XCTAssertEqual(copies.first?["key"] as? String, e.citekey)
     }
 
     /// #705 R1 verify 第 1 列：`akashic_import_zotero` 的 rebuild 失敗時，報告整份嵌進錯誤訊息，而錯誤出口有上限（200 行／96 KB）——

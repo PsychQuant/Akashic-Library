@@ -163,11 +163,12 @@ actor AkashicMCPServer {
                                   "description": .string("true＝清除既有狀態（與 status 互斥）")]),
              ], required: ["citekey"])),
         Tool(name: "akashic_tag",
-             description: "增刪 entry 的 akashic.tags（衍生層）；回 citekey、tags（改後清單）。" + legacyCopyNote,
+             description: "增刪 akashic.tags，先加再刪。citekey、citekeys 二選一。單筆回 citekey、tags（改後清單）。批次回 written（去重後已寫入的 citekey）、writeFailures（逐筆錯誤），索引重建失敗另回 indexRebuildError。任一目標不存在、無法唯一定位或預檢失敗則整批不寫。" + legacyCopyNote,
              inputSchema: obj([
-                "citekey": str("citekey"),
+                "citekey": str("單筆"),
+                "citekeys": strArray("批次，至少一筆"),
                 "add": strArray("要加的 tags"), "remove": strArray("要移除的 tags"),
-             ], required: ["citekey"])),
+             ])),
         Tool(name: "akashic_link",
              description: "增刪 entry 的關係（akashic.relations：cites 或 related；目標可為庫外 citekey）。" + legacyCopyNote,
              inputSchema: obj([
@@ -205,6 +206,7 @@ actor AkashicMCPServer {
                 "doi": strArray("DOI（結構化欄位，非 fields；不合法即整個呼叫拒絕、零寫入）"),
                 "pmid": strArray("PMID（同上）"),
                 "isbn": strArray("ISBN（同上；ISBN-13 與 ISBN-10 可並存）"),
+                "tags": strArray("建檔時寫入 akashic.tags，依首次出現順序去重"),
              ], required: ["type", "title"])),
         Tool(name: "akashic_update_entry",
              description: "work 的部分更新（CLI `akashic update-entry --help`）。**dry_run 預設 true**，false 才寫。"
@@ -526,9 +528,10 @@ actor AkashicMCPServer {
             if case .text(let t, _, _) = content { return t }
             return nil
         }.joined(separator: "\n")
-        let isError = outcome.isError
-        return CallTool.Result(
-            content: [.text(AkashicService.reportingWrittenWithLegacyCopy(text, written, isError: isError))], isError: isError)
+        // #988：部分成功仍是 JSON 報告。保留 isError，但把 legacy 記錄併進物件，避免在 JSON 前插入文字。
+        let batchTag = params.name == "akashic_tag" && params.arguments?["citekeys"] != nil
+        let combined = AkashicService.reportingWrittenWithLegacyCopy(text, written, isError: outcome.isError && !batchTag)
+        return CallTool.Result(content: [.text(combined)], isError: outcome.isError)
     }
 
     private func dispatchToolCall(_ params: CallTool.Parameters) -> CallTool.Result {
@@ -675,7 +678,14 @@ actor AkashicMCPServer {
                 output = try service.setStatus(citekey: arg("citekey") ?? "",
                                                status: arg("status"), clear: clearFlag)
             case "akashic_tag":
-                output = try service.tag(citekey: arg("citekey") ?? "",
+                if let keys = try argStrictList("citekeys") {
+                    guard params.arguments?["citekey"] == nil else {
+                        throw ServiceError.invalid("citekey 與 citekeys 互斥，請擇一提供")
+                    }
+                    let report = try service.tag(citekeys: keys, add: argList("add"), remove: argList("remove"))
+                    return CallTool.Result(content: [.text(try service.tagPayload(report))], isError: report.hasFailures)
+                }
+                output = try service.tag(citekey: argRequired("citekey"),
                                          add: argList("add"), remove: argList("remove"))
             case "akashic_link":
                 output = try service.link(citekey: arg("citekey") ?? "", kind: arg("kind") ?? "",
@@ -761,7 +771,8 @@ actor AkashicMCPServer {
                     authors: argList("authors"), date: arg("date"), fields: argDict("fields"),
                     doi: params.arguments?["doi"] != nil ? argList("doi") : nil,
                     pmid: params.arguments?["pmid"] != nil ? argList("pmid") : nil,
-                    isbn: params.arguments?["isbn"] != nil ? argList("isbn") : nil)
+                    isbn: params.arguments?["isbn"] != nil ? argList("isbn") : nil,
+                    tags: argList("tags"))
             case "akashic_update_entry":
                 output = try service.updateEntry(citekey: argRequired("citekey"),
                                                  removeFields: try argStrictList("remove_fields"),

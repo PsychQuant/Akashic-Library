@@ -99,10 +99,12 @@ final class DuplicateCitekeyOtherWritersTests: XCTestCase {
         XCTAssertNil(rows.first { $0["citekey"] as? String == "d2021" }?["unlocatableCitekey"])
     }
 
-    /// tag／link／set-status 經 `requireEntry` 定位——重複 citekey 時拒絕，不猜（R1 verify requirements）。
+    /// tag／link／set-status 都以 `unlocatableCitekeys` 擋下歧義——重複 citekey 時拒絕，不猜（R1 verify requirements）。
     func testTagLinkSetStatusRefuseADuplicatedCitekey() throws {
         let before = try dups()
         assertRefused { try self.service.tag(citekey: "c2020", add: ["x"], remove: []) }
+        assertRefused { try self.service.tag(citekeys: ["d2021", "c2020"], add: ["x"], remove: []) }
+        XCTAssertEqual(try store.load().entries.first { $0.citekey == "d2021" }?.akashic.tags, [])
         XCTAssertEqual(try dups(), before)
     }
 

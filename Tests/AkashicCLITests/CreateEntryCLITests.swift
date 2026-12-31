@@ -24,6 +24,7 @@ final class CreateEntryCLITests: XCTestCase {
         p.arguments = args + ["--library", root.path]
         // AKASHIC_* 無條件剝除——沙箱紀律，不得讀到開發機的真實 store
         p.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("AKASHIC_") }
+            .merging(["AKASHIC_HOME": root.appendingPathComponent("test-home").path]) { _, new in new }
         let o = Pipe(), e = Pipe()
         p.standardOutput = o; p.standardError = e
         if let stdin {
@@ -86,6 +87,36 @@ final class CreateEntryCLITests: XCTestCase {
         let r = try runCLI(["create-entry", "--format", "json"], stdin: json)
         XCTAssertEqual(r.status, 0, r.out)
         XCTAssertEqual(try loadedEntries().count, 2)
+    }
+
+    func testJSONTagsArePerDraftAndDryRunDoesNotWrite() throws {
+        let json = """
+        [{"type":"report","title":"First","tags":["來源","001","來源"]},
+         {"type":"report","title":"Second","tags":[]},
+         {"type":"report","title":"Third"}]
+        """
+        let args = ["create-entry", "--format", "json"]
+        let preview = try runCLI(args + ["--dry-run"], stdin: json)
+        XCTAssertEqual(preview.status, 0, preview.out)
+        XCTAssertTrue(try loadedEntries().isEmpty)
+        let r = try runCLI(args, stdin: json)
+        XCTAssertEqual(r.status, 0, r.out)
+        let entries = try loadedEntries().sorted { $0.title < $1.title }
+        XCTAssertEqual(entries.map { $0.akashic.tags }, [["來源", "001"], [], []])
+        XCTAssertTrue(entries.allSatisfy { $0.fields["tags"] == nil })
+    }
+
+    func testJSONMalformedTagsRejectTheWholeArray() throws {
+        for value in ["null", #""source""#, #"["source",42]"#] {
+            let json = """
+            [{"type":"report","title":"Valid","tags":["source"]},
+             {"type":"report","title":"Invalid","tags":\(value)}]
+            """
+            let r = try runCLI(["create-entry", "--format", "json"], stdin: json)
+            XCTAssertNotEqual(r.status, 0, r.out)
+            XCTAssertTrue(r.out.contains("tags"), r.out)
+            XCTAssertTrue(try loadedEntries().isEmpty, value)
+        }
     }
 
     // MARK: - .bib

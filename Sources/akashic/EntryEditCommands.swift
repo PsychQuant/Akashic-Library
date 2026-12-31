@@ -49,12 +49,17 @@ struct LinkCmd: ParsableCommand {
 struct TagCmd: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "tag",
-        abstract: "為 entry 加／移除標籤")
+        abstract: "一次替一或多筆文獻增刪標籤。所有 citekey 放在 --add／--remove 前面。",
+        discussion: """
+        範例：akashic tag key1 key2 --add 來源 待讀 --remove 舊標籤
+        先加再刪。重複的 citekey 只寫一次，任一筆找不到、無法唯一定位或預檢失敗則整批不寫。
+        多筆回 written 與 writeFailures。部分寫入或索引重建失敗（indexRebuildError）時結束碼非零。
+        """)
 
     @OptionGroup var options: LibraryOptions
 
-    @Argument(help: "citekey")
-    var citekey: String
+    @Argument(help: "一或多個 citekey")
+    var citekeys: [String]
 
     @Option(name: .long, parsing: .upToNextOption, help: "要加入的 tag")
     var add: [String] = []
@@ -69,7 +74,16 @@ struct TagCmd: ParsableCommand {
         let store = try options.openStore()
         let service = AkashicService(root: store.root, key: store.key,
                                      environment: ProcessInfo.processInfo.environment)
-        print(try LegacyCopyReport.payload { try service.tag(citekey: citekey, add: add, remove: remove) })   // #705
+        var failed = false
+        print(try LegacyCopyReport.payload {   // #705：單筆和批次的 stdout 都只印一份 JSON
+            if citekeys.count == 1 {
+                return try service.tag(citekey: citekeys[0], add: add, remove: remove)
+            }
+            let report = try service.tag(citekeys: citekeys, add: add, remove: remove)
+            failed = report.hasFailures
+            return try service.tagPayload(report)
+        })
+        if failed { throw ExitCode(1) }
     }
 }
 

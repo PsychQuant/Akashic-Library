@@ -514,6 +514,16 @@ store 硬化範疇）。`create` 為 exclusive-create（並發同 key 恰一方�
 biblatex 面向唯讀——過渡期歸 Zotero pull 管。並發（MCP 與 CLI 並用）：per-file atomic
 write、last-wins、index 冪等重建（單人場景設計）。
 
+### 批次標籤與建檔（#988）
+
+既有文獻可用 `akashic tag key1 key2 --add 來源 待讀 --remove 舊標籤`。把所有 citekey 放在選項前。
+MCP 的 `akashic_tag` 可送 `{"citekeys":["key1","key2"],"add":["來源","待讀"],"remove":["舊標籤"]}`。
+同一次呼叫中的所有目標使用同一組增刪規則，任一目標找不到或無法唯一定位，整批不寫。
+
+新文獻直接在 `create-entry --format json` 每個物件或 `akashic_create_entry` 參數提供
+`{"type":"report","title":"年度報告","tags":["來源","待讀"]}`。不必再跑一次 tag。
+[完整契約、失敗處理與 6,000 筆合成測試](changelog/2026-12-31-batch-tag.md)。
+
 ### Semantic Scholar（`akashic s2` 與 `akashic_s2`，#664）
 
 `akashic s2 <子命令>`（CLI）與 MCP 工具 `akashic_s2` 查 Semantic Scholar（S2）：單篇（`paper`）、標題比對（`match`）、批次（`batch`）、參考文獻（`references`）、被引（`citations`）、相似論文（`recommend`）、作者搜尋（`author-search`）、作者著作（`author-papers`），另有不連網的 `status`。兩面共用 `Sources/AkashicS2/`，不經 `AkashicService`、不開 store。**只讀，回傳的是線索**：其中的值要進 store，依據仍是作品本身（`plugin/rules/source-of-truth-over-consent.md`）。

@@ -127,6 +127,23 @@ final class LegacyCopyCLITests: XCTestCase {
         XCTAssertTrue(onDisk.contains("- x"), "寫了：\(onDisk)")
     }
 
+    /// #988：部分成功時結束碼非零。已經印出的 JSON 仍只有一份，包含索引與 legacy 的兩個結果。
+    func testBatchTagIndexFailureKeepsTheCLIReport() throws {
+        for title in ["A", "B"] {
+            try store.writeEntry(Entry(id: UUID(), citekey: "dup2020x", type: .report, title: title))
+        }
+        try store.writeEntry(Entry(id: UUID(), citekey: "second2026", type: .report, title: "Second"))
+        let e = try legacyWork()
+        let r = try runSplit(["tag", "--library", root.path, e.citekey, "second2026", "--add", "x"])
+        XCTAssertNotEqual(r.status, 0)
+        let report = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any], r.out)
+        XCTAssertEqual(report["written"] as? [String], [e.citekey, "second2026"])
+        XCTAssertEqual((report["writeFailures"] as? [Any])?.count, 0)
+        XCTAssertNotNil(report["indexRebuildError"] as? String)
+        let copies = try XCTUnwrap(report["writtenWithLegacyCopy"] as? [[String: Any]])
+        XCTAssertEqual(copies.first?["key"] as? String, e.citekey)
+    }
+
     /// 印人可讀文字的命令：CLI 進入點的收集範圍收下它、印在輸出末尾；逐筆失敗清單（「寫入失敗」）不含這一筆。
     func testATextCommandPrintsItAtTheEnd() throws {
         let e = try legacyWork()

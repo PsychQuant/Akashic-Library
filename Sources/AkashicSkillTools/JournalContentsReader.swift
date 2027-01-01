@@ -130,18 +130,18 @@ public final class JournalContentsReader {
             let open = list.issues.filter { !done.contains($0.key) }
             let left = open.filter { !tried.contains($0.key) } + open.filter { tried.contains($0.key) }
             let linkless = left.filter(\.url.isEmpty)
-            for issue in linkless { self.err("no address for \(Self.name(issue)): read it by hand, or mark it absent") }
+            for issue in linkless { self.err("no address for \(Self.shown(issue: issue)): read it by hand, or mark it absent") }
             let todo = left.filter { !$0.url.isEmpty }.prefix(max ?? Int.max)
             if !todo.isEmpty { try self.lookAtTheTab() }
             var emptyInARow = 0
             for issue in todo {
-                let url = try self.sameSite(issue.url, Self.name(issue))
+                let url = try self.sameSite(issue.url, Self.shown(issue: issue))
                 let line = try self.patiently { try self.readIssue(issue, url, layout) }
                 try self.folder.record(line)
-                self.out("\(line.status.rawValue) \(Self.name(issue)): \(line.count)")
+                self.out("\(line.status.rawValue) \(Self.shown(issue: issue)): \(line.count)")
                 switch line.status {
                 case .mismatch:
-                    throw Stop(code: ExitCode.look, message: "the page of \(Self.name(issue)) shows \(line.heading.map { "\"\(Self.shown($0))\"" } ?? "no heading that the layout finds")"
+                    throw Stop(code: ExitCode.look, message: "the page of \(Self.shown(issue: issue)) shows \(line.heading.map { "\"\(Self.shown($0))\"" } ?? "no heading that the layout finds")"
                                + " twice: look at the page, then at issue.headings of the layout")
                 case .empty:
                     emptyInARow += 1
@@ -174,7 +174,7 @@ public final class JournalContentsReader {
                 verdict = right(page)
             }
             guard verdict.heading else { return nil }
-            guard verdict.page else { throw Stop(code: ExitCode.look, message: "the link to page \(number) of \(Self.name(issue)) leads to another page") }
+            guard verdict.page else { throw Stop(code: ExitCode.look, message: "the link to page \(number) of \(Self.shown(issue: issue)) leads to another page") }
             for article in page.articles(layout.issue) where known.insert(article.url).inserted { articles.append(article) }
             return page
         }
@@ -184,18 +184,18 @@ public final class JournalContentsReader {
         var total = 1
         if layout.issue.more != nil {
             if let position = page.position(layout.issue) {
-                guard position.page == 1 else { throw Stop(code: ExitCode.look, message: "the address of \(Self.name(issue)) shows page \(position.page) of its contents") }
+                guard position.page == 1 else { throw Stop(code: ExitCode.look, message: "the address of \(Self.shown(issue: issue)) shows page \(position.page) of its contents") }
                 total = position.of
             } else if !page.more.isEmpty {
-                throw Stop(code: ExitCode.look, message: "the page of \(Self.name(issue)) links to further pages and does not say which page it is: look at issue.position of the layout")
+                throw Stop(code: ExitCode.look, message: "the page of \(Self.shown(issue: issue)) links to further pages and does not say which page it is: look at issue.position of the layout")
             }
         }
-        guard total <= Self.maxContentPages else { throw Stop(code: ExitCode.look, message: "\(Self.name(issue)) says it has \(total) pages of contents") }
+        guard total <= Self.maxContentPages else { throw Stop(code: ExitCode.look, message: "\(Self.shown(issue: issue)) says it has \(total) pages of contents") }
         var visited: Set<String> = [url]
         for number in stride(from: 2, through: total, by: 1) {
-            let links = try page.more.map { (url: try sameSite($0.url, "page \(number) of \(Self.name(issue))"), text: $0.text) }.filter { !visited.contains($0.url) }
+            let links = try page.more.map { (url: try sameSite($0.url, "page \(number) of \(Self.shown(issue: issue))"), text: $0.text) }.filter { !visited.contains($0.url) }
             guard let next = links.first(where: { $0.text == String(number) }) ?? links.first else {
-                throw Stop(code: ExitCode.look, message: "no link to page \(number) of \(total) of \(Self.name(issue))")
+                throw Stop(code: ExitCode.look, message: "no link to page \(number) of \(total) of \(Self.shown(issue: issue))")
             }
             visited.insert(next.url)
             guard let following = try take(next.url, number: number) else { return mismatch() }
@@ -379,7 +379,7 @@ public final class JournalContentsReader {
             }
         }
         do { return try work() } catch let c as Computer {
-            throw Stop(code: ExitCode.computer, message: "\(c.message), \(Self.retryWaits.count + 1) times in a row: run the same command again when this computer is less busy")
+            throw Stop(code: ExitCode.computer, message: "\(c.message), \(Self.retryWaits.count + 1) times in a row: run the same command again when this computer is less busy")   // display-safe-exempt: c.message 是本檔組成的句子，外來的字已過 shown
         }
     }
 
@@ -428,7 +428,7 @@ public final class JournalContentsReader {
         return f.string(from: now())
     }
 
-    private static func name(_ issue: JournalIssue) -> String { shown("\(issue.year) v\(issue.volume) \(issue.label)") }
+    private static func shown(issue: JournalIssue) -> String { shown("\(issue.year) v\(issue.volume) \(issue.label)") }
     private static func shown(_ s: String) -> String { displaySafeInvisible(s, max: 300) }
     private static func firstLine(_ s: String) -> String { shown(s.split(separator: "\n").first { !$0.hasPrefix("⚠") }.map(String.init) ?? "no message") }
 }

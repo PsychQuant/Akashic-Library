@@ -40,6 +40,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         var counted = Set<String>()
         for folder in folders {
             guard let list = try folder.list() else { throw SkillToolError.failure("there is no issues.json in \(displaySafeInvisible(folder.path, max: 300))") }
+            // unique-keys: `progress()` 遇到同一期的第二行就丟錯，所以鍵一定不重複
             let lines = Dictionary(uniqueKeysWithValues: try folder.progress().map { ($0.issue.key, $0) })
             let keys = Set(list.issues.map(\.key))
             notOnTheList += lines.values.filter { !keys.contains($0.issue.key) }.map { Self.name($0.issue) }.sorted()
@@ -122,11 +123,11 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         section("the same DOI under two issues", contradictions.map { "\(safe($0.doi)): \($0.issues.map(safe).joined(separator: " | "))" })
         section("in the progress file but not on the list", notOnTheList.map(safe))
         section("on two websites", onTwoWebsites.map(safe))
-        section("without a title", withoutTitle.map { "\(safe($0.issue)): \(safe($0.title))" })
-        section("source of a formula in the title", titleWithMarkup.map { "\(safe($0.issue)): \(safe($0.title))" })
-        section("without a DOI", withoutDOI.map { "\(safe($0.issue)): \(safe($0.title))" })
-        section("without page numbers", withoutPages.map { "\(safe($0.issue)): \(safe($0.title))" })
-        section("without authors", withoutAuthors.map { "\(safe($0.issue)): \(safe($0.title))" })
+        section("without a title", withoutTitle.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
+        section("source of a formula in the title", titleWithMarkup.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
+        section("without a DOI", withoutDOI.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
+        section("without page numbers", withoutPages.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
+        section("without authors", withoutAuthors.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("page numbers do not join", pagesDoNotJoin.map { "\(safe($0.issue)): \(safe($0.after)) → \(safe($0.before))" })
         return out
     }

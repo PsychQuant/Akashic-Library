@@ -88,7 +88,7 @@ struct JournalTocLayoutCmd: ParsableCommand {
                 JournalTocCmd.say("ok: \(displaySafeInvisible(layout.name, max: 80))")
             } else if let name {
                 guard let text = JournalLayout.builtInText(name) else {
-                    throw SkillToolError.failure("no built-in layout \"\(displaySafeInvisible(name, max: 80))\" (built in: \(JournalLayout.builtInNames.joined(separator: ", ")))")
+                    throw SkillToolError.failure("no built-in layout \"\(displaySafeInvisible(name, max: 80))\": journal-toc layout without a name lists them")
                 }
                 JournalTocCmd.say(text)
             } else {

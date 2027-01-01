@@ -230,10 +230,19 @@ enum JournalText {
 
     /// 第一個符合的各個群組（第 0 個是整個符合的部分）；`^`、`$` 也在每一行的開頭與結尾成立。沒有參加比對的群組是空字串。
     static func groups(_ text: String, _ pattern: String) -> [String]? {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines]),
-              let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines]) else { return nil }
+        // 樣式來自版面檔，巢狀的重複（`(\w+\s?)*$`）遇到某些標題會跑不完：過了時限就當成不符合
+        let start = Date()
+        var match: NSTextCheckingResult?
+        re.enumerateMatches(in: text, options: .reportProgress, range: NSRange(text.startIndex..., in: text)) { m, _, stop in
+            if let m { match = m; stop.pointee = true } else if Date().timeIntervalSince(start) > patternSeconds { stop.pointee = true }
+        }
+        guard let m = match else { return nil }
         return (0..<m.numberOfRanges).map { i in Range(m.range(at: i), in: text).map { String(text[$0]) } ?? "" }
     }
+
+    /// 一個樣式在一段文字上最多跑幾秒。
+    static let patternSeconds = 2.0
 
     /// 每一個符合的第一組。
     static func matches(_ text: String, _ pattern: String) -> [String] {

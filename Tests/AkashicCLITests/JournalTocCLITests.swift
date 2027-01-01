@@ -73,6 +73,15 @@ final class JournalTocCLITests: XCTestCase {
         XCTAssertEqual(try cli(["check", "--dir", dir]).status, 0)
     }
 
+    /// 標題印錯的判斷只對 mismatch 的期別；這一期是 empty。
+    func testAWrongHeadingNeedsAMismatch() throws {
+        let r = try cli(["mark", "--dir", folder(), "--as", "wrong-heading", "--volume", "12", "--label", "Issue 4 December 1947", "--note", "x"])
+        XCTAssertEqual(r.status, 64, r.output)
+        XCTAssertTrue(r.output.contains("mismatch"), r.output)
+        XCTAssertEqual(try cli(["mark", "--dir", folder(), "--as", "read", "--volume", "12", "--label", "Issue 4 December 1947", "--note", "x"]).status, 64)
+    }
+
+    // spectra-scenario: journal-catalog / A program reads the check / The check in JSON
     func testCheckPrintsJSON() throws {
         let r = try cli(["check", "--dir", folder(), "--json"])
         XCTAssertEqual(r.status, 1, r.output)
@@ -92,7 +101,10 @@ final class JournalTocCLITests: XCTestCase {
                      ["list", "--url-file", good, "--layout", "no-such-layout"] + common,
                      ["list", "--url-file", try write("bad.txt", "http://journal.example.org/all\n"), "--layout", "cambridge-core"] + common,
                      ["list", "--url-file", try write("local.txt", "https://printer.local/all\n"), "--layout", "cambridge-core"] + common,
-                     ["read", "--max", "0"] + common] {
+                     ["read", "--max", "0"] + common,
+                     ["read", "--volume", "12"] + common,                                                                // 卷與期別要一起給
+                     ["read", "--year", "1947"] + common,
+                     ["read", "--max", "1", "--volume", "12", "--label", "Issue 4"] + common] {
             let r = try cli(args)
             XCTAssertEqual(r.status, 64, "\(args)\n\(r.output)")
             XCTAssertFalse(FileManager.default.fileExists(atPath: trace.path), "\(args)")

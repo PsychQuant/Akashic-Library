@@ -21,13 +21,23 @@ final class FakeSafari: SafariBrowser {
     var lands: [String: String] = [:]
     /// 這個網址前幾次換頁都沒有到
     var late: [String: Int] = [:]
+    /// 要了這個網址，頁面的腳本把分頁帶到另一個網址：`#` 之後的記號也沒有了（伺服器的轉址會沿用，見 `lands`）
+    var taken: [String: String] = [:]
     /// 網站把網址的 `#` 之後去掉
     var removesFragment = false
+    /// 新開的分頁要再看這麼多次才出現
+    var opensAfter = 0
+    /// 停頓的工具跑不起來
+    var pauseFails = false
+    /// 讀這一頁的時候，分頁換到了另一個網址（記號還在）
+    var leavesWhileRead: [String: String] = [:]
     var tabs = ["https://user.example/mine"]
     private(set) var calls: [[String]] = []
     /// 對網站發出的請求，依序，不含記號
     private(set) var requests: [String] = []
-    private(set) var pauses = 0
+    private(set) var pauses: Int = 0
+    private(set) var pauseCalls: [[String]] = []
+    private var coming: [(looks: Int, url: String)] = []
     private var reads: [String: Int] = [:]
     private var own: Int?
 
@@ -48,6 +58,7 @@ final class FakeSafari: SafariBrowser {
         let url = plain(address)
         requests.append(url)
         if let n = late[url], n > 0 { late[url] = n - 1; return nil }
+        if let elsewhere = taken[url] { return elsewhere }
         return (lands[url] ?? url) + (removesFragment ? "" : address.dropFirst(url.count))
     }
 
@@ -56,19 +67,27 @@ final class FakeSafari: SafariBrowser {
         switch args.first {
         case "documents":
             guard opt(args, "--profile") == Self.profile else { return SafariRun(status: 1, stderr: "Error: no such profile") }
-            let rows = try! JSONSerialization.data(withJSONObject: tabs.map { ["url": $0] })
+            tabs += coming.filter { $0.looks <= 0 }.map(\.url)
+            coming = coming.filter { $0.looks > 0 }.map { ($0.looks - 1, $0.url) }
+            let rows = try! JSONSerialization.data(withJSONObject: tabs.enumerated().map { ["url": $1, "window_id": 7, "window": 1, "tab_in_window": $0 + 1] as [String: Any] })
             return SafariRun(status: 0, stdout: String(decoding: rows, as: UTF8.self) + "\n")
         case "open":
             guard args.contains("--new-tab"), opt(args, "--profile") == Self.profile, let url = args.last else { return SafariRun(status: 1, stderr: "Error: no target") }
-            if let shown = go(url) { tabs.append(shown) }
+            if let shown = go(url) { if opensAfter > 0 { coming.append((opensAfter, shown)) } else { tabs.append(shown) } }
             return SafariRun(status: 0)
         case "close":
             guard let i = target(args) else { return Self.notFound }
             tabs.remove(at: i)
             return SafariRun(status: 0)
         case "wait":
-            if args.contains("--jitter") { pauses += 1; return SafariRun(status: 0) }
-            guard let i = target(args), let condition = opt(args, "--js"), let page = pages[plain(tabs[i])], page.loads, !(page.old && condition.contains("timeOrigin")) else {
+            if args.contains("--jitter") {
+                pauseCalls.append(args)
+                if pauseFails { return SafariRun(status: 64, stderr: "Error: Unknown option '--jitter'\n") }
+                pauses += 1
+                return SafariRun(status: 0)
+            }
+            guard let i = target(args), let condition = opt(args, "--js"), let page = pages[plain(tabs[i])], page.loads, !(page.old && condition.contains("timeOrigin")),
+                  !(condition.contains("responseStatus") && (page.bodies.first?["status"] as? Int ?? 200) >= 400) else {
                 return SafariRun(status: 1, stderr: "Error: timeout")
             }
             // 條件裡要有這個分頁自己的記號與路徑：問的是頁面自己的 location，不是 Safari 回報的網址
@@ -88,6 +107,7 @@ final class FakeSafari: SafariBrowser {
             let n = reads[url, default: 0]
             if script != JournalContentsPage.headExpression { reads[url] = n + 1 }
             let body = page.bodies[min(n, page.bodies.count - 1)]
+            if let elsewhere = leavesWhileRead[url] { tabs[i] = elsewhere + tabs[i].drop { $0 != "#" } }
             return SafariRun(status: 0, stdout: String(decoding: try! JSONSerialization.data(withJSONObject: body), as: UTF8.self) + "\n")
         default: return SafariRun(status: 64, stderr: "Error: unexpected \(args)")
         }

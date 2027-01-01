@@ -7,7 +7,7 @@ import AkashicCore
 /// 頁首的文字與文章在**同一次求值**裡取回，所以停止訊號檢查的與採用的是同一個畫面。
 ///
 /// 信任的界線同 `WebRead`：運算式在頁面自己的 JS 環境裡求值，頁面能偽造每一個回傳值。所以主機從 Safari 那一側取（`JournalContentsReader`），
-/// 這裡的字串一律剔除不可見字元、限長度、限個數，網址限同一個主機。
+/// 這裡的字串一律剔除不可見字元、限長度、限個數。要開的網址另外檢查形狀與主機（`JournalContentsReader.sameSite`）；文章的網址只記下來、不開，所以照原樣存。
 struct JournalContentsPage {
     struct Link: Equatable { var url: String; var text: String }
     struct Entry: Equatable { var url: String; var title: String?; var section: String?; var authors: [String]; var pages: String?; var doi: String?; var published: String? }
@@ -139,7 +139,7 @@ struct JournalContentsPage {
         entries.map { e in
             JournalArticle(section: e.section, title: JournalText.value(e.title, pattern: l.title?.pattern) ?? "", authors: e.authors,
                            pages: JournalText.value(e.pages, pattern: l.pages?.pattern), doi: JournalText.value(e.doi, pattern: l.doi?.pattern),
-                           published: JournalText.value(e.published, pattern: l.published?.pattern), url: JournalText.withoutFragment(e.url))
+                           published: JournalText.value(e.published, pattern: l.published?.pattern), url: e.url)
         }
     }
 

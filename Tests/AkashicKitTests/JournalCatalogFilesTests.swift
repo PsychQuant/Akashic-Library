@@ -48,6 +48,13 @@ final class JournalCatalogFilesTests: XCTestCase {
         }
     }
 
+    /// 版面檔的樣式跑不完時，過了時限就當成不符合，不會一直卡著。
+    func testAPatternThatDoesNotEndIsGivenUp() {
+        let start = Date()
+        XCTAssertNil(JournalText.groups(String(repeating: "a", count: 60) + "!", #"^(\w+\s?)*$"#))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 30)
+    }
+
     /// 卷、期、月、年都要相同；標點、空白、大小寫不算。一般期別的清單帶著專刊名稱時，標題可以在兩個位置。
     func testTheWholeIssueHeadingIsCompared() throws {
         let layout = try JournalLayout.parse(Data(JournalLayout.cambridgeCore.utf8))
@@ -65,6 +72,8 @@ final class JournalCatalogFilesTests: XCTestCase {
         let line = try String(contentsOfFile: f.progressFile, encoding: .utf8)
         try (line + "{\"url\":\n").write(toFile: f.progressFile, atomically: true, encoding: .utf8)
         XCTAssertThrowsError(try f.progress()) { XCTAssertTrue("\($0)".contains("line 2"), "\($0)") }
+        try line.replacingOccurrences(of: #""count":0"#, with: #""count":20"#).write(toFile: f.progressFile, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try f.progress()) { XCTAssertTrue("\($0)".contains("says 20 articles"), "\($0)") }
         try (line + line).write(toFile: f.progressFile, atomically: true, encoding: .utf8)
         XCTAssertThrowsError(try f.progress()) { XCTAssertTrue("\($0)".contains("one line for each issue"), "\($0)") }
     }
@@ -152,6 +161,102 @@ final class JournalCatalogFilesTests: XCTestCase {
         XCTAssertEqual(try gaps("1-12", "9-20"), 1)
     }
 
+    // spectra-scenario: journal-catalog / Two entries have the same number / Two parts of one number
+    func testTwoPartsOfOneNumber() throws {
+        for (a, b) in [("Issue 4 Part 1 December 1968", "Issue 4 Part 2 December 1968"), ("Issue 1A", "Issue 1B"), ("Issue 4 December 1968", "Issue 4 December 1968 Supplement"), ("Issue 4", "Issue 4 December 1968")] {
+            let parts = [a, b].enumerated().map { JournalIssue(year: "1968", volume: "33", label: $1, url: "https://journal.example.org/33/4-\($0)") }
+            let half = try JournalCatalogCheck(folders: [folder("half \(a) \(b)", parts, [read(parts[0], [article("x", doi: "10.9999/1")])])])
+            XCTAssertEqual(half.unfinished.map(\.url), [parts[1].url], b)
+            XCTAssertEqual(half.issues, 2)
+            let both = try JournalCatalogCheck(folders: [folder("both \(a) \(b)", parts, parts.map { read($0, [article("x", doi: "10.9999/1")]) })])
+            XCTAssertEqual(both.contradictions.map(\.issues.count), [2], b)
+            XCTAssertEqual(both.onTwoWebsites, [])
+        }
+    }
+
+    // spectra-scenario: journal-catalog / The journal changed its publisher / Absent on one website and not read on the other
+    func testAbsentOnOneWebsiteAndNotReadOnTheOther() throws {
+        let gone = JournalIssue(year: "1968", volume: "33", label: "Issue 4 December 1968", url: ""), there = JournalIssue(year: "1968", volume: "33", label: "December 1968, issue 4", url: "https://new.example.org/33/4")
+        let a = try folder("old", source: "https://old.example.com/all", [gone], [JournalProgressLine(issue: gone, retrieved: "t", status: .absent, note: "n")])
+        let b = try folder("new", source: "https://new.example.org/all", [there])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url), [there.url])
+        try b.write([read(there, [article("x", doi: "10.9999/1")])])
+        XCTAssertTrue(try JournalCatalogCheck(folders: [a, b]).complete)
+    }
+
+    // spectra-scenario: journal-catalog / Two entries have the same number / The volumes were numbered anew
+    func testTheVolumesWereNumberedAnew() throws {
+        let series = ["1936", "2001"].map { JournalIssue(year: $0, volume: "1", label: "Issue 1 March", url: "https://journal.example.org/\($0)/1/1") }
+        let f = try folder("series", series, [read(series[0], [article("x", doi: "10.9999/1")])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [f]).unfinished.map(\.url), [series[1].url])
+        XCTAssertThrowsError(try f.mark(.noArticles, year: nil, volume: "1", label: "Issue 1 March", note: "n", at: "t"), "兩項都符合時要給年")
+        XCTAssertEqual(try f.mark(.noArticles, year: "2001", volume: "1", label: "Issue 1 March", note: "n", at: "t").url, series[1].url)
+        for year in ["1936", "2001"] { XCTAssertEqual(try f.mark(.absent, year: year, volume: "1", label: "Issue 2 June", note: "n", at: "t").year, year) }
+        XCTAssertEqual(try f.list()?.issues.count, 4)
+        XCTAssertEqual(try f.progress().count, 4)
+    }
+
+    // spectra-scenario: journal-catalog / A page prints what it should not / One DOI twice in one issue
+    func testOneDOITwiceInOneIssue() throws {
+        let check = try JournalCatalogCheck(folders: [folder("twice", [issue90(1)], [read(issue90(1), [article("one", pages: "1-2", doi: "10.9999/1"), article("other", pages: "3-4", doi: "10.9999/1")])])])
+        XCTAssertEqual(check.sameDOITwice.map(\.title), ["other"])
+        XCTAssertEqual(check.articles, 2)
+        XCTAssertEqual(check.contradictions, [])
+    }
+
+    // spectra-scenario: journal-catalog / A page prints what it should not / A page number with nineteen digits
+    func testAPageNumberWithNineteenDigits() throws {
+        let check = try JournalCatalogCheck(folders: [folder("digits", [issue90(1)], [read(issue90(1), [article("one", pages: "9223372036854775807", doi: "10.9999/1"), article("two", pages: "5-6", doi: "10.9999/2")])])])
+        XCTAssertTrue(check.complete)
+        XCTAssertEqual(check.pagesDoNotJoin, [])
+    }
+
+    func testWhichTitlesHoldTheSourceOfAFormula() {
+        for title in [#"The \alpha case"#, #"Estimating \Sigma"#, "The $x_{ij}$ model", "On l_{z}"] { XCTAssertTrue(JournalCatalogCheck.holdsFormulaSource(title), title) }
+        for title in [#"Chapman & Hall\CRC"#, "A book. $39.95. Another. $12.00", "Plain", "snake_case"] { XCTAssertFalse(JournalCatalogCheck.holdsFormulaSource(title), title) }
+    }
+
+    /// 鎖不住和別人正在用是兩回事。
+    func testALockThatCannotBeMadeIsNotAnotherRun() throws {
+        let f = try folder("lock", [issue90(1)])
+        XCTAssertEqual(mkfifo(f.path + "/.lock", 0o600), 0)
+        XCTAssertThrowsError(try f.lock()) { XCTAssertTrue("\($0)".contains("cannot lock the folder"), "\($0)") }
+    }
+
+    // spectra-scenario: journal-catalog / A person judges an issue / Articles that were read are not erased
+    func testArticlesThatWereReadAreNotErased() throws {
+        let f = try folder("mark", [issue90(1), issue90(2)], [read(issue90(1), [article("x", doi: "10.9999/1")])])
+        let before = try f.progress()
+        for judgement in JournalFolder.Judgement.allCases { XCTAssertThrowsError(try f.mark(judgement, year: "2025", volume: "90", label: issue90(1).label, note: "n", at: "t"), judgement.rawValue) }
+        XCTAssertThrowsError(try f.mark(.wrongHeading, year: nil, volume: "90", label: issue90(2).label, note: "n", at: "t"), "沒有讀過的期別沒有標題可以說是錯的")
+        XCTAssertEqual(try f.progress(), before)
+    }
+
+    // spectra-scenario: journal-catalog / A person judges an issue / The label is shorter than on the list
+    func testTheLabelIsShorterThanOnTheList() throws {
+        let f = try folder("short", [issue90(1)])
+        XCTAssertThrowsError(try f.mark(.absent, year: "2025", volume: "90", label: "Issue 1", note: "n", at: "t")) { XCTAssertTrue("\($0)".contains("Issue 1 March 2025"), "\($0)") }
+        XCTAssertEqual(try f.list()?.issues, [issue90(1)])
+    }
+
+    /// 進度檔壞了：什麼都不改。
+    func testABrokenProgressFileStopsAMarkBeforeItWrites() throws {
+        let f = try folder("broken", [issue90(1)])
+        try "{\"url\":".write(toFile: f.progressFile, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try f.mark(.absent, year: "1942", volume: "7", label: "Issue 9", note: "n", at: "t"))
+        XCTAssertEqual(try f.list()?.issues, [issue90(1)])
+    }
+
+    /// 網站那一頁不再列、也確實連不到的期別，可以記成不存在。
+    func testAnIssueThatIsNotShownAnyMoreCanBeMarkedAbsent() throws {
+        var gone = issue90(1)
+        gone.notShown = true
+        let f = try folder("notshown", [gone])
+        XCTAssertEqual(try f.mark(.absent, year: nil, volume: "90", label: gone.label, note: "n", at: "t").status, .absent)
+        XCTAssertTrue(try JournalCatalogCheck(folders: [f]).complete)
+        XCTAssertEqual(JournalFolder.merge(found: [issue90(1)], into: try f.list(), progress: try f.progress()).progress, [], "網站又列出來，就要重讀")
+    }
+
     func testAnIssueThatTheListNoLongerHasIsNamed() throws {
         let f = try folder("gone", [issue90(1)], [read(issue90(1), []), read(issue90(2), [])])
         XCTAssertEqual(try JournalCatalogCheck(folders: [f]).notOnTheList, ["2025 v90 Issue 2 April 2025"])
@@ -165,5 +270,9 @@ final class JournalCatalogFilesTests: XCTestCase {
         XCTAssertNotEqual(id("Issue 1-2"), id("Issue 1"))
         XCTAssertNotEqual(id("Issue S1"), id("Issue 1"))
         XCTAssertNotEqual(id("Spring"), id("Autumn"))
+        XCTAssertNotEqual(id("Issue 4 Part 1 December 1968"), id("December 1968, issue 4 Part 2"))
+        XCTAssertNotEqual(id("Issue 1A"), id("Issue 1B"))
+        XCTAssertNotEqual(id("Issue 4 Supplement"), id("Issue 4"))
+        XCTAssertEqual(id("Issue 2 (Special Issue on Forecasting) June 2022"), id("June 2022, issue 2"))
     }
 }

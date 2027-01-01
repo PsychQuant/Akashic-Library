@@ -9,18 +9,21 @@ public struct JournalIssue: Codable, Equatable {
     public var label: String
     /// 含主機的完整網址，不含 `#`
     public var url: String
+    /// 最近一次取清單時，「所有卷期」頁上沒有它（只在 true 時寫）。期別留著：那一頁可能只畫出一部分
+    public var notShown: Bool?
 
-    public init(year: String, volume: String, label: String, url: String) {
-        self.year = year; self.volume = volume; self.label = label; self.url = url
+    public init(year: String, volume: String, label: String, url: String, notShown: Bool? = nil) {
+        self.year = year; self.volume = volume; self.label = label; self.url = url; self.notShown = notShown
     }
 
-    /// 進度檔以它對到清單：有網址就是網址，沒有就是卷與期別原文。
-    public var key: String { url.isEmpty ? "\(volume)\n\(label)" : url }
+    /// 進度檔以它對到清單：有網址就是網址，沒有就是年、卷與期別原文。
+    public var key: String { url.isEmpty ? "\(year)\n\(volume)\n\(label)" : url }
 
-    /// 同一卷、同一個期別原文（標點與大小寫不算）。
-    func sameName(as other: JournalIssue) -> Bool {
-        JournalText.words(volume) == JournalText.words(other.volume) && JournalText.words(label) == JournalText.words(other.label)
-    }
+    /// 同一年、同一卷、同一個期別原文（標點與大小寫不算）。年要比：有的期刊改版後卷號從 1 重新起算。
+    func sameName(as other: JournalIssue) -> Bool { JournalText.words(year) == JournalText.words(other.year) && isCalled(other.label, volume: other.volume) }
+
+    /// 同一卷、同一個期別原文。
+    func isCalled(_ label: String, volume: String) -> Bool { JournalText.words(self.volume) == JournalText.words(volume) && JournalText.words(self.label) == JournalText.words(label) }
 }
 
 /// `issues.json`：這個資料夾讀的是哪一個「所有卷期」頁、列了哪些期別。
@@ -33,6 +36,11 @@ public struct JournalIssueList: Codable, Equatable {
 
     public init(source: String, retrieved: String, issues: [JournalIssue]) {
         self.source = source; self.retrieved = retrieved; self.issues = issues
+    }
+
+    /// 這一卷、這個期別原文的那幾項；給了年就連年也要相同。
+    func find(year: String?, volume: String, label: String) -> [JournalIssue] {
+        issues.filter { $0.isCalled(label, volume: volume) && (year.map { JournalText.words($0) } ?? JournalText.words($0.year)) == JournalText.words($0.year) }
     }
 }
 
@@ -75,19 +83,22 @@ public struct JournalProgressLine: Codable, Equatable {
     public var contentPages: Int?
     /// 人的判斷（`mark`）：看到什麼、在哪裡
     public var note: String?
+    /// 人看過、說 `heading` 是網站印錯的，這一頁就是這一期（只在 true 時寫）：下一次 `read` 遇到同一個標題就採用
+    public var headingAccepted: Bool?
     public var articles: [JournalArticle]
 
     public init(issue: JournalIssue, retrieved: String, status: JournalIssueState, heading: String? = nil, contentPages: Int? = nil, note: String? = nil,
-                articles: [JournalArticle] = []) {
+                headingAccepted: Bool? = nil, articles: [JournalArticle] = []) {
         url = issue.url; year = issue.year; volume = issue.volume; label = issue.label
         self.retrieved = retrieved; self.status = status; count = articles.count
-        self.heading = heading; self.contentPages = contentPages; self.note = note; self.articles = articles
+        self.heading = heading; self.contentPages = contentPages; self.note = note; self.headingAccepted = headingAccepted; self.articles = articles
     }
 
     public var issue: JournalIssue { JournalIssue(year: year, volume: volume, label: label, url: url) }
 }
 
-/// 一個期刊網站的資料夾：`issues.json`、`progress.ndjson`、`layout.json`，讀取期間另有 `tab.txt`（自己的分頁的記號）與 `.lock`。
+/// 一個期刊網站的資料夾：`issues.json`、`progress.ndjson`、`layout.json`，讀取期間另有 `tab.txt`（自己的分頁的記號）、`.last-request`
+/// （最後一次對網站發請求的時間）與 `.lock`。
 ///
 /// 每一次寫都是同目錄暫存檔加 `rename`（`OutputFile.replace`）：中斷時留下的是上一次完整的檔，不會有半行。
 public struct JournalFolder {
@@ -98,6 +109,7 @@ public struct JournalFolder {
     var progressFile: String { path + "/progress.ndjson" }
     var layoutFile: String { path + "/layout.json" }
     var tabFile: String { path + "/tab.txt" }
+    var requestFile: String { path + "/.last-request" }
 
     public func create() throws {
         do { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) } catch {
@@ -112,8 +124,11 @@ public struct JournalFolder {
             throw SkillToolError.failure(errno == ENOENT ? "there is no folder \(displaySafeInvisible(path, max: 300)): run journal-toc list first"
                                                          : "cannot open the lock file in \(displaySafeInvisible(path, max: 300)): \(displaySafeInvisible(String(cString: strerror(errno)), max: 200))")
         }
-        if flock(fd, LOCK_EX | LOCK_NB) != 0 { close(fd); return nil }
-        return fd
+        guard flock(fd, LOCK_EX | LOCK_NB) != 0 else { return fd }
+        let code = errno
+        close(fd)
+        if code == EWOULDBLOCK { return nil }
+        throw SkillToolError.failure("cannot lock the folder \(displaySafeInvisible(path, max: 300)): \(displaySafeInvisible(String(cString: strerror(code)), max: 200))")
     }
 
     private func data(_ file: String) throws -> Data? {
@@ -150,6 +165,9 @@ public struct JournalFolder {
             let line: JournalProgressLine
             do { line = try decoder.decode(JournalProgressLine.self, from: Data(raw)) } catch {
                 throw SkillToolError.failure("line \(i + 1) of \(displaySafeInvisible(progressFile, max: 300)) is not a line this command wrote: \(displaySafeError(error, max: 200))")
+            }
+            guard line.count == line.articles.count else {
+                throw SkillToolError.failure("line \(i + 1) of \(displaySafeInvisible(progressFile, max: 300)) says \(line.count) articles and holds \(line.articles.count)")
             }
             guard seen.insert(line.issue.key).inserted else {
                 throw SkillToolError.failure("line \(i + 1) of \(displaySafeInvisible(progressFile, max: 300)) is a second line for \(displaySafeInvisible(line.volume + " " + line.label, max: 120)): one line for each issue")
@@ -188,13 +206,31 @@ public struct JournalFolder {
 
     func forgetMarks() { unlink(tabFile) }
 
+    /// 最後一次對網站發請求的時間（1970 年起的秒數）；沒有或讀不懂就 nil。
+    func lastRequest() -> Double? { (try? data(requestFile)).flatMap { $0 }.flatMap { Double(String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) } }
+
+    func write(lastRequest time: Double) throws { try OutputFile.replace(path: requestFile, with: Data("\(time)\n".utf8)) }
+
+    /// 還沒有進度檔就寫一份空的。
+    func startProgress() throws { if !FileManager.default.fileExists(atPath: progressFile) { try write([JournalProgressLine]()) } }
+
     // MARK: 合併
 
-    /// 新取的清單併進舊的：網站這次列的全部收下；人標過 `absent`、仍沒有連結的那幾期留著；這時有了連結的，連同它的 `absent` 那一行拿掉。
+    /// 新取的清單併進舊的：網站這次列的全部收下；這次沒列到的留著——有連結的記成 `notShown`（頁面可能只畫出一部分），人標過 `absent` 的照舊。
+    /// 同一年、卷、期別原文這次有了（換了）連結的，舊的那一筆由新的取代，讀過的那一行跟著換網址、不必重讀；標過 `absent` 而這時網站有連結的，
+    /// 連同它的那一行拿掉。
     static func merge(found: [JournalIssue], into old: JournalIssueList?, progress: [JournalProgressLine]) -> (issues: [JournalIssue], progress: [JournalProgressLine]) {
-        let withoutLink = (old?.issues ?? []).filter(\.url.isEmpty)
-        let linked = Set(withoutLink.filter { gone in found.contains { $0.sameName(as: gone) } }.map(\.key))
-        return (found + withoutLink.filter { !linked.contains($0.key) }, progress.filter { !linked.contains($0.issue.key) })
+        let urls = Set(found.map(\.url))
+        func isFound(_ issue: JournalIssue) -> Bool { urls.contains(issue.url) || found.contains { $0.sameName(as: issue) } }
+        let kept = (old?.issues ?? []).filter { !isFound($0) }.map { $0.url.isEmpty ? $0 : JournalIssue(year: $0.year, volume: $0.volume, label: $0.label, url: $0.url, notShown: true) }
+        let lines = progress.filter { !($0.status == .absent && isFound($0.issue)) }.map { line -> JournalProgressLine in
+            let same = found.filter { $0.sameName(as: line.issue) }
+            guard !urls.contains(line.url), same.count == 1, !progress.contains(where: { $0.url == same[0].url }) else { return line }
+            var moved = line
+            moved.url = same[0].url
+            return moved
+        }
+        return (found + kept, lines)
     }
 
     // MARK: 人的判斷
@@ -204,9 +240,11 @@ public struct JournalFolder {
         case absent
         /// 看過了，這一期確定沒有文章
         case noArticles = "no-articles"
+        /// 看過了，這一頁就是這一期，只是網站把卷期標題印錯
+        case wrongHeading = "wrong-heading"
     }
 
-    /// `mark`：記下人看過的判斷。`absent` 的期別不在清單上就加進去（沒有網址）；`no-articles` 的要在清單上。
+    /// `mark`：記下人看過的判斷。`absent` 的期別不在清單上就加進去（沒有網址）；另外兩種要在清單上。已經讀到文章的那一行不會被蓋掉。
     public func mark(_ judgement: Judgement, year: String?, volume: String, label: String, note: String, at time: String) throws -> JournalProgressLine {
         let note = JournalText.collapsed(WebRead.clean(note, limit: 2000).text)
         guard !note.isEmpty else { throw SkillToolError.failure("a judgement needs a note: what was seen, and where") }
@@ -214,12 +252,24 @@ public struct JournalFolder {
         defer { close(fd) }
         guard var list = try list() else { throw SkillToolError.failure("there is no issues.json in \(displaySafeInvisible(path, max: 300)): run journal-toc list first") }
         let named = JournalIssue(year: year ?? "", volume: volume, label: label, url: "")
-        let hits = list.issues.filter { $0.sameName(as: named) }
-        guard hits.count <= 1 else { throw SkillToolError.failure("\(hits.count) issues on the list have this volume and label") }
+        let hits = list.find(year: year, volume: volume, label: label)
+        guard hits.count <= 1 else { throw SkillToolError.failure("\(hits.count) issues on the list have this volume and label: give --year too") }
+        let lines = try progress()   // 在寫任何檔之前讀：進度檔壞了就什麼都不改
         let issue: JournalIssue
+        var heading: String?
         if let hit = hits.first {
-            guard judgement == .noArticles || hit.url.isEmpty else {
+            guard judgement != .absent || hit.url.isEmpty || hit.notShown == true else {
                 throw SkillToolError.failure("the website links to this issue (\(displaySafeInvisible(hit.url, max: 300))), so it is not absent")
+            }
+            let line = lines.first { $0.issue.key == hit.key }
+            if let line, !line.articles.isEmpty {
+                throw SkillToolError.failure("this issue was read and has \(line.articles.count) articles: nothing was changed. To read it again, give journal-toc read its --volume and --label")
+            }
+            if judgement == .wrongHeading {
+                guard let line, line.status == .mismatch, let shown = line.heading else {
+                    throw SkillToolError.failure("only an issue with the state mismatch and a heading on its page can have a wrong heading: run journal-toc read first")
+                }
+                heading = shown
             }
             issue = hit
         } else {
@@ -227,11 +277,16 @@ public struct JournalFolder {
             guard let year, !JournalText.words(year).isEmpty, !JournalText.words(volume).isEmpty, !JournalText.words(label).isEmpty else {
                 throw SkillToolError.failure("an issue that is not on the list needs a year, a volume and a label")
             }
+            // 期號相同而原文不同，多半是少打了月份：加進去會讓真的那一期看起來有兩筆
+            if let close = list.issues.first(where: { JournalCatalogCheck.identity($0) == JournalCatalogCheck.identity(named) }) {
+                throw SkillToolError.failure("the list has this volume and number as \"\(displaySafeInvisible(close.label, max: 300))\": give that label")
+            }
             issue = named
             list.issues.append(issue)
             try write(list)
         }
-        let line = JournalProgressLine(issue: issue, retrieved: time, status: judgement == .absent ? .absent : .read, note: note)
+        let state: JournalIssueState = judgement == .absent ? .absent : judgement == .noArticles ? .read : .mismatch
+        let line = JournalProgressLine(issue: issue, retrieved: time, status: state, heading: heading, note: note, headingAccepted: judgement == .wrongHeading ? true : nil)
         try record(line)
         return line
     }

@@ -101,7 +101,7 @@ struct JournalTocLayoutCmd: ParsableCommand {
 struct JournalTocListCmd: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "list",
-        abstract: "從「所有卷期」頁取期別清單，寫 issues.json；重跑會加上新的期別，讀過的不動",
+        abstract: "從「所有卷期」頁取期別清單，寫 issues.json；重跑會加上新的期別，讀過的不動，這次沒列到的留著並列出",
         discussion: "網址放在檔案裡（--url-file），由使用者給或確認過。一個資料夾只對一個「所有卷期」頁；換了網址要用新的資料夾。結束碼見 journal-toc --help。")
 
     @Option(name: .long, help: "放結果的資料夾，一個期刊網站一個：issues.json、progress.ndjson、layout.json")
@@ -153,36 +153,52 @@ struct JournalTocReadCmd: ParsableCommand {
     @Option(name: .long, help: "最多讀幾期；新的網站先給 1，看過結果再讀其餘")
     var max: Int?
 
+    @Option(name: .long, help: "只讀這一卷的某一期（與 --label 一起給），已經讀完的也重讀；沒有讀成就留著原來的結果")
+    var volume: String?
+
+    @Option(name: .long, help: "期別，照清單上的原文")
+    var label: String?
+
+    @Option(name: .long, help: "年；同一卷期在清單上不只一項時才需要")
+    var year: String?
+
     func validate() throws {
         try JournalTocCmd.checkBrowserOptions(dir: dir, profile: profile)
         if let max, max < 1 { throw ValidationError("--max 必須是 1 以上的整數") }
+        guard (volume == nil) == (label == nil), year == nil || volume != nil else { throw ValidationError("--volume 與 --label 要一起給；--year 只和它們一起用") }
+        guard max == nil || volume == nil else { throw ValidationError("--max 與 --volume／--label 不能同時給") }
     }
 
     func run() throws {
         let text = try JournalTocCmd.orUsage { try JournalTocCmd.layoutText(layout) }
-        throw ExitCode(try JournalTocCmd.reader(dir: dir, profile: profile, bin: bin).read(max: max, layoutText: text))
+        let only = volume.flatMap { v in label.map { (year: year, volume: v, label: $0) } }
+        throw ExitCode(try JournalTocCmd.reader(dir: dir, profile: profile, bin: bin).read(max: max, layoutText: text, only: only))
     }
 }
 
 struct JournalTocMarkCmd: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "mark",
-        abstract: "記下人看過的判斷，只有兩種：absent（網站明說沒有這一期）、no-articles（看過了，這一期沒有文章）",
-        discussion: "--note 必填：看到什麼、在哪裡。absent 的期別不在清單上時會加進去，這時 --year 必填。")
+        abstract: "記下人看過的判斷，只有三種：absent、no-articles、wrong-heading",
+        discussion: """
+        absent：網站明說沒有這一期；不在清單上時會加進去，這時 --year 必填。no-articles：看過了，這一期沒有文章。\
+        wrong-heading：看過了，這一頁就是這一期，只是網站把標題印錯；只對 mismatch 的期別，之後再跑一次 read 就會採用。\
+        --note 必填：看到什麼、在哪裡。已經讀到文章的期別不會被改。
+        """)
 
     @Option(name: .long, help: "期刊網站的資料夾")
     var dir: String
 
-    @Option(name: .customLong("as"), help: "absent 或 no-articles")
+    @Option(name: .customLong("as"), help: "absent、no-articles 或 wrong-heading")
     var judgement: String
 
     @Option(name: .long, help: "卷") var volume: String
     @Option(name: .long, help: "期別，照清單上的原文，例如 \"Issue 3 September 1947\"") var label: String
-    @Option(name: .long, help: "年；期別不在清單上時必填") var year: String?
+    @Option(name: .long, help: "年；期別不在清單上，或同一卷期在清單上不只一項時必填") var year: String?
     @Option(name: .long, parsing: .unconditional, help: "看到什麼、在哪裡") var note: String
 
     func validate() throws {
-        guard JournalFolder.Judgement(rawValue: judgement) != nil else { throw ValidationError("--as 只能是 absent 或 no-articles") }
+        guard JournalFolder.Judgement(rawValue: judgement) != nil else { throw ValidationError("--as 只能是 absent、no-articles 或 wrong-heading") }
     }
 
     func run() throws {
@@ -202,7 +218,7 @@ struct JournalTocCheckCmd: ParsableCommand {
         abstract: "只看檔案：列出還沒讀完的期別，與可能讀錯的地方；全部讀完＝0，還有沒讀完的＝1",
         discussion: """
         沒有 DOI、頁碼、作者，或頁碼接不起來的，是線索、不是錯誤；同一個 DOI 出現在兩個不同的期別才是矛盾。\
-        期刊換過出版社時各給一個 --dir：兩個網站都有的期別（卷與期號相同）算同一期，在一邊讀完就算讀完。檔案讀不到是 64。
+        期刊換過出版社時各給一個 --dir：兩個網站都有的期別（卷與期號相同）算同一期，在一邊讀到就不必在另一邊再讀；absent 不算。檔案讀不到是 64。
         """)
 
     @Option(name: .long, parsing: .singleValue, help: "期刊網站的資料夾；可以給不只一個")

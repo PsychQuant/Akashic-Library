@@ -277,6 +277,7 @@ final class JournalCatalogFilesTests: XCTestCase {
         XCTAssertEqual(id("Issue 4 (Measures in the (PROMIS®) Initiative) December 2022"), id("Issue 4 December 2022"))
         XCTAssertNotEqual(id("Issue 4 (Part 1)"), id("Issue 4 (Part 2)"))
         XCTAssertEqual(id("Issue 4 (Part 1)"), id("Issue 4 Part 1 December 2022"))
+        XCTAssertNotEqual(id("Issue 4 (Pt. 1)"), id("Issue 4 (Pt. 2)"))
         for hyphen in ["\u{2010}", "\u{2011}", "\u{2013}", "\u{2014}", "\u{2212}"] { XCTAssertEqual(id("Issues 1\(hyphen)2 March 2022"), id("Issue 1-2")) }
     }
 

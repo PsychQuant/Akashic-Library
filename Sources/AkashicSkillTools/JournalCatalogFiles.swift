@@ -232,7 +232,7 @@ public struct JournalFolder {
     /// 配不上的舊項目留著——有連結的記成 `notShown`（頁面可能只畫出一部分），人標過 `absent` 的照舊。
     ///
     /// 一項只配一項，依序試：四樣都相同；同一個網址而且是同一期（`JournalCatalogCheck.identity`：只有寫法不同）；換了網址——這一期有期號，而且在
-    /// 舊的與新的清單裡都恰好一項。沒有期號的名稱（`Supplement`）同一卷可以有好幾個，各只列出一個時也分不出是不是同一個。
+    /// 舊的與新的清單裡都恰好一項；人標過 `absent`、沒有網址的那一項，這次有了同一期（那一行沒有文章，不會算錯）。沒有期號的名稱（`Supplement`）同一卷可以有好幾個，各只列出一個時也分不出是不是同一個。
     /// 其餘都不配：寧可重讀一期，不把一期的文章算到另一期。
     /// 沒有網址的那一行（人記的 `absent`）這時有了連結，就連同那一行拿掉，要讀。
     static func merge(found: [JournalIssue], into old: JournalIssueList?, progress: [JournalProgressLine]) -> (issues: [JournalIssue], progress: [JournalProgressLine], new: Int) {
@@ -247,6 +247,7 @@ public struct JournalFolder {
         }
         pair { before[$0].key == found[$1].key }
         pair { before[$0].url == found[$1].url }
+        pair { i, _ in before[i].url.isEmpty }
         pair { i, _ in numbered[i] && howMany[names[i]] == 1 && byName[names[i]]?.count == 1 }
         let kept = before.indices.filter { match[$0] == nil }.map { i -> JournalIssue in
             var issue = before[i]

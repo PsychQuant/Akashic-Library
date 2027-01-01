@@ -165,7 +165,10 @@ public final class JournalContentsReader {
                 let earlier = try self.folder.progress().first { $0.issue.key == issue.key }
                 let line: JournalProgressLine
                 do { line = try self.readIssue(issue, url, layout, earlier) } catch let stop as Stop where stop.code != ExitCode.usage {
-                    try self.folder.write(stoppedAt: try self.folder.stoppedAt().merging([issue.key: stop.code]) { $1 })
+                    // 只影響下一次的次序：記不下來時說一聲，停下的原因與結束碼照舊
+                    do { try self.folder.write(stoppedAt: try self.folder.stoppedAt().merging([issue.key: stop.code]) { $1 }) } catch {
+                        self.err("where this run stopped could not be written down: \(displaySafeErrorText(error))")
+                    }
                     throw stop
                 }
                 if let earlier, earlier.status.done, line.articles.count < Swift.max(earlier.articles.count, 1) {

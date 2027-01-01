@@ -119,7 +119,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
             let (plain, name) = JournalText.splitName(label)
             guard plain != label else { break }
             label = plain
-            if JournalText.groups(name, #"(?i)\A(?:part|suppl(?:ement)?)\b[. ]*(?:[0-9]+|[IVX]+|[A-Z])?\z"#) != nil { partNames += " " + name }
+            if JournalText.groups(name, #"(?i)\A(?:part|pt|suppl(?:ement)?)\b[. ]*(?:[0-9]+|[IVX]+|[A-Z])?\z"#) != nil { partNames += " " + name }
         }
         label += partNames
         let pattern = #"(?i)\b(?:issues?|numbers?|nos?|nr)\b[. ]*([A-Z]?[0-9]+[A-Z]?(?: *[-/] *[0-9]+[A-Z]?)?)(?![A-Za-z0-9])"#

@@ -124,6 +124,12 @@ final class JournalCatalogListTests: JournalReaderTestCase {
         XCTAssertEqual(take([four[0], four[2]]), Code.done)
         XCTAssertEqual(try folder.list()?.issues, [four[0], four[2]])
         XCTAssertEqual(try folder.progress(), [])
+        // 沒有期號的也是：那一行沒有文章，配給誰都不會算錯
+        try keep([four[0]])
+        _ = try folder.mark(.absent, year: "1968", volume: "33", label: "Supplement", note: "n", at: "t")
+        XCTAssertEqual(take([four[0], supplement("s1"), supplement("s2")]), Code.done)
+        XCTAssertEqual(try folder.list()?.issues, [four[0], supplement("s1"), supplement("s2")])
+        XCTAssertEqual(try folder.progress(), [])
     }
 
     // spectra-scenario: journal-catalog / The index has several pages / A further page brings no new issue

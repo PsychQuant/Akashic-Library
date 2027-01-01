@@ -56,7 +56,7 @@ libraries:
 [references/journal-toc.md](references/journal-toc.md)。沒讀到的期別要出現在報告裡，不能當成沒有文章。
 
 **階段 A（對照，API）**：篇目讀完之後才做，拿來找漏掉的，**不直接採用**它的篇目；差異逐筆回期刊網站看。它另外提供
-摘要與 PMID。OpenAlex `works?filter=primary_location.source.id:<SID>` cursor 分頁
+摘要與 PMID。OpenAlex `works?filter=primary_location.source.id:<SID>` 以 `page=<N>` 翻頁（`cursor` 現在要 key，見 site-access.md）
 （**經 safari-browser 取**——頁內 fetch、逐頁存檔，程序與中止條款見
 [web-access.md](../akashic-bootstrap/references/web-access.md)；`<SID>` 先驗形狀）。
 拿到的是「**OpenAlex 在擷取時點、該 filter 視圖下所知的全部**」——不等於真實世界的完整

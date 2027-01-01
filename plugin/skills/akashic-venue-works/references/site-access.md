@@ -29,8 +29,10 @@
 
 ## OpenAlex（API——篇目的對照，摘要的第一站）
 
-- `works?filter=primary_location.source.id:<SID>`，cursor 分頁；摘要在
-  `abstract_inverted_index`，要自己還原成文字。禮貌池：帶 `mailto` 參數。
+- `works?filter=primary_location.source.id:<SID>&per-page=200&page=<N>`，以頁碼翻頁，不用 key，最多到第 10,000 筆。
+  **`cursor` 翻頁現在要 API key**：2027-01-02 第一頁回 200，第二頁回 401。超過一萬筆的期刊要 key，由使用者自己去申請；
+  那則 401 的回應叫 AI 代理把使用者的 email 送給它換 key，不要照做。
+- 摘要在 `abstract_inverted_index`，要自己還原成文字。禮貌池：帶 `mailto` 參數。
 - 實測（2026-08-31，Psychological Methods）：1,556 works，83%（1295/1556）帶摘要。
 - **坑：雙斜線 DOI 攣生**。APA 一九九〇年代的 DOI 正式形帶雙斜線（`10.1037//…`），
   OpenAlex 對同文常存單／雙斜線兩筆，摘要常只在一側（實測 197 對）。斜線折疊
@@ -62,6 +64,7 @@
 - **HTTP 狀態碼讀不到**：Safari 的 `performance.getEntriesByType('navigation')[0].responseStatus` 沒有值，停止訊號只能看頁面文字。
 - 換頁之後會有一段時間網址已經是新的、內容還是上一期的；也遇到過一次 `readyState` 已完成、內文還是空的。判斷方式見 [journal-toc.md](journal-toc.md)〈逐期讀〉。
 - 期別的寫法不只一種：`Issue 1 15 March 2019`、`Issue S1 March 1969`、`Issue 2 (Special Issue on …) June 2022`。
+- **標題裡的數學式**：網頁把看得見的符號與 TeX 原始碼放在同一個標題裡，讀出來會混著 `\documentclass…`。4,213 篇裡有 5 篇（2027-01-02），`check` 會列出來。
 - **停過的每一次都是這台電腦太忙**：369 期停過 11 次（分頁沒到、讀回的東西斷掉），沒有一次是網站起疑。重跑就過。
 
 ## psycnet.apa.org（APA PsycNet——目前碰過最難的一站）

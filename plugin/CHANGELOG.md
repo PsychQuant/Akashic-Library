@@ -6,6 +6,7 @@
 
 - `akashic-venue-works`：讀期刊目錄不再要自己寫腳本。`journal-toc list` 取期別清單、`read` 逐期讀、`check` 看有沒有讀完、`mark` 記人的判斷、`layout` 管網站的版面。`references/journal-toc.md` 寫明每個結束碼接下來做什麼，以及沒讀過的網站怎麼寫版面檔。
 - `references/site-access.md`〈Cambridge Core〉：專刊的卷期標題在另一個位置；超過 20 篇的期別會分頁；期別清單五天內多了一期。
+- OpenAlex 的 `cursor` 翻頁現在要 API key（2027-01-02 量到 401）：改成以頁碼翻頁，不用 key，上限一萬筆。
 
 ## #990 — Safari 的 WebKitPDFs 暫存資料夾也算檔案來源（2027-01-01）：plugin 殼 0.13.29 → 0.13.31，契約版本不變（14）
 

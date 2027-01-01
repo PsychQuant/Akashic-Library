@@ -386,7 +386,7 @@ public final class FulltextFetch {
         return rows
     }
 
-    static func int(_ any: Any?) -> Int? {
+    private static func int(_ any: Any?) -> Int? {
         if let n = any as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { return n.intValue }
         return nil
     }

@@ -16,6 +16,9 @@ struct JournalContentsPage {
     /// 頁首文字（標題加內文的前段）
     var text = ""
     var status: Int?
+    /// 頁面說自己載完了，與它的內文有多少個 UTF-16 單位（只有讀頁首時才問）
+    var ready = false
+    var length: Int?
     /// 每一個標題位置找到的文字
     var headings: [[String]] = []
     var entries: [Entry] = []
@@ -54,9 +57,10 @@ struct JournalContentsPage {
     }
 
     /// 只讀頁首：看上一次停下的分頁、或等不到頁面時看它現在顯示什麼。
-    static let headExpression = expression([:], "return JSON.stringify({text: head(), status: nav ? nav.responseStatus : null});")
+    static let headExpression = expression([:], "return JSON.stringify({text: head(), status: nav ? nav.responseStatus : null, ready: document.readyState === 'complete', length: document.body ? document.body.innerText.length : 0});")
 
     /// 一期的目錄頁。一篇文章的區塊是從它的連結往上走、還沒有碰到別篇文章的最大元素；同一篇有兩個連結（圖與標題）時算一篇。
+    /// 只有一篇時沒有別篇擋著，就不越過卷期標題、欄目標題與分頁列：欄位寧可空著，不從頁面別處抓。
     static func issueExpression(_ l: JournalLayout.Issue) -> String {
         var c: [String: Any] = ["headings": l.headings.map { object($0.field) }, "article": l.article]
         for (key, field) in [("title", l.title), ("pages", l.pages), ("doi", l.doi), ("published", l.published), ("position", l.position)] { if let field { c[key] = object(field) } }
@@ -64,8 +68,9 @@ struct JournalContentsPage {
         return expression(c, #"""
           const arts = all(C.article).filter(a => a.href), sections = all(C.section), seen = new Map();
           for (const a of arts) { const o = seen.get(a.href); if (!o || (!one(o.textContent, 9) && one(a.textContent, 9))) seen.set(a.href, a); }
+          const edges = seen.size === 1 ? [...sections, ...C.headings.flatMap(h => all(h.selector)), ...all(C.more), ...(C.position ? all(C.position.selector) : [])] : [];
           const block = a => { let e = a; while (e.parentElement && e.parentElement !== document.body && e.parentElement !== document.documentElement
-            && [...e.parentElement.querySelectorAll(C.article)].every(x => !x.href || x.href === a.href)) e = e.parentElement; return e; };
+            && [...e.parentElement.querySelectorAll(C.article)].every(x => !x.href || x.href === a.href) && !edges.some(x => e.parentElement.contains(x))) e = e.parentElement; return e; };
           const get = (a, b, f, n) => f ? val(f.selector ? b.querySelector(f.selector) : a, f, n) : null;
           const entries = [...seen.values()].map(a => { const b = block(a);
             const s = sections.filter(h => h.compareDocumentPosition(a) & 4).pop();
@@ -109,6 +114,8 @@ struct JournalContentsPage {
         var page = JournalContentsPage()
         page.text = WebRead.clean(text, limit: headLimit).text
         page.status = (o["status"] as? Int).flatMap { $0 > 0 ? $0 : nil }
+        page.ready = o["ready"] as? Bool ?? false
+        page.length = o["length"] as? Int
         page.headings = (o["headings"] as? [Any] ?? []).map { ($0 as? [Any] ?? []).compactMap { string($0, 1000) } }
         page.positions = (o["positions"] as? [Any] ?? []).compactMap { string($0, 300) }
         page.more = rows(o["more"]).compactMap { r in string(r["url"], 4000).map { Link(url: $0, text: string(r["text"], 100) ?? "") } }

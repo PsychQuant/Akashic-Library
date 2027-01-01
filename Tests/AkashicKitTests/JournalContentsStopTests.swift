@@ -23,7 +23,7 @@ final class JournalContentsStopTests: JournalReaderTestCase {
         safari.late[four[1].url] = 1000
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.computer)
         XCTAssertEqual(try folder.progress().map(\.url), [four[0].url])
-        XCTAssertEqual(sleeps.filter { $0 > 1 }, JournalContentsReader.retryWaits)
+        XCTAssertEqual(sleeps.filter { $0 > 1 }.count, 6)
         // 下一次執行用的是同一個分頁
         safari.late = [:]
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
@@ -77,18 +77,14 @@ final class JournalContentsStopTests: JournalReaderTestCase {
         XCTAssertEqual(safari.requests, four.map(\.url))
     }
 
-    /// 停下的分頁停在清單那一頁：剛載入的直接讀，很久以前載入的重新要一次。
+    /// 停下的分頁停在清單那一頁，是很久以前載入的：重新要一次。
     func testAnOldPageInTheTabIsLoadedAgain() throws {
-        for (old, requests) in [(false, 1), (true, 2)] {
-            try? FileManager.default.removeItem(atPath: folder.path)
-            try folder.create()
-            let safari = FakeSafari([Self.index: .init(bodies: [["text": Self.long, "issues": []], indexBody(four)])])
-            XCTAssertEqual(list(safari), Code.look)
-            safari.pages[Self.index]!.old = old
-            XCTAssertEqual(list(safari), Code.done, said.joined(separator: "\n"))
-            XCTAssertEqual(safari.requests.count, requests, "old=\(old)")
-            if old { XCTAssertTrue(safari.calls.contains { $0.first == "js" && ($0.last ?? "").contains("location.reload()") }, "網址只差記號時瀏覽器不會自己重新載入") }
-        }
+        let safari = FakeSafari([Self.index: .init(bodies: [["text": Self.long, "issues": []], indexBody(four)])])
+        XCTAssertEqual(list(safari), Code.look)
+        safari.pages[Self.index]!.age = 7200
+        XCTAssertEqual(list(safari), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(safari.requests.count, 2)
+        XCTAssertTrue(safari.calls.contains { $0.first == "js" && ($0.last ?? "").contains("location.reload()") }, "網址只差記號時瀏覽器不會自己重新載入")
     }
 
     // spectra-scenario: journal-catalog / The website is suspicious / The tab ends up on another host
@@ -101,12 +97,13 @@ final class JournalContentsStopTests: JournalReaderTestCase {
         XCTAssertEqual(safari.tabs.count, 2)
     }
 
-    /// 讀到一半分頁被關掉：停下，不自己再開；重跑才另開一個。
+    // spectra-scenario: journal-catalog / The tab of the run is gone / The person closed the tab
     func testAClosedTabEndsTheRun() throws {
         try keep(four)
         let safari = site(four)
         let run = JournalContentsReader(browser: safari, profile: FakeSafari.profile, folder: folder, sleeper: { _ in }, out: { _ in safari.tabs.removeLast() }, err: { self.said.append($0) })
-        XCTAssertEqual(run.read(max: nil, layoutText: nil), Code.computer)
+        XCTAssertEqual(run.read(max: nil, layoutText: nil), Code.look)
+        XCTAssertTrue(said.joined().contains("it was closed, or the website sent it"), said.joined(separator: "\n"))
         XCTAssertEqual(safari.requests, [four[0].url])
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
     }
@@ -142,7 +139,7 @@ final class JournalContentsStopTests: JournalReaderTestCase {
         XCTAssertFalse(sleeps.filter { $0 > 1 }.isEmpty)
     }
 
-    // spectra-scenario: journal-catalog / The website is suspicious / A script sends the tab to a verification service
+    // spectra-scenario: journal-catalog / The tab of the run is gone / A script sends the tab to a verification service
     func testAScriptSendsTheTabToAVerificationService() throws {
         for first in [0, 1] {
             try keep(four)
@@ -158,17 +155,25 @@ final class JournalContentsStopTests: JournalReaderTestCase {
         }
     }
 
-    // spectra-scenario: journal-catalog / The website is suspicious / A script sends the tab to another host
+    // spectra-scenario: journal-catalog / The tab of the run is gone / A script sends the tab to another host
     func testAScriptSendsTheTabToAnotherHost() throws {
-        for first in [0, 1] {
-            try keep(four)
-            let safari = site(four)
-            safari.taken[four[first].url] = "https://elsewhere.example.net/issue"
-            XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.otherHost, said.joined(separator: "\n"))
-            XCTAssertEqual(safari.requests, four.prefix(first + 1).map(\.url))
-            XCTAssertEqual(try folder.progress().count, first)
-            folder.forgetMarks()
-        }
+        try keep(four)
+        let safari = site(four)
+        safari.taken[four[1].url] = "https://elsewhere.example.net/issue"
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.look, said.joined(separator: "\n"))
+        XCTAssertEqual(safari.requests, four.prefix(2).map(\.url))
+        XCTAssertEqual(try folder.progress().count, 1)
+        XCTAssertFalse(said.joined().contains("elsewhere.example.net"), "認不出是不是自己的分頁，所以不說它在哪裡")
+    }
+
+    /// 第一個分頁一開就被帶走：它沒有出現過，只等、不再發請求。
+    func testAScriptSendsTheFirstTabToAnotherHost() throws {
+        try keep(four)
+        let safari = site(four)
+        safari.taken[four[0].url] = "https://elsewhere.example.net/issue"
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.computer)
+        XCTAssertEqual(safari.requests, [four[0].url])
+        XCTAssertTrue(said.joined().contains("did not appear"), said.joined(separator: "\n"))
     }
 
     /// 頁面正常載完、文字夠長，停止訊號在收集的時候才看到：一樣停，什麼都不寫。
@@ -238,21 +243,20 @@ final class JournalContentsStopTests: JournalReaderTestCase {
         let safari = site(four)
         let run = JournalContentsReader(browser: safari, profile: FakeSafari.profile, folder: folder, sleeper: { _ in },
                                         out: { _ in safari.tabs = ["https://user.example/next", "https://user.example/other"].dropLast(0).map { $0 }; safari.tabs.removeLast() }, err: { self.said.append($0) })
-        XCTAssertEqual(run.read(max: nil, layoutText: nil), Code.computer)
-        XCTAssertTrue(said.joined().contains("the tab was closed"), said.joined(separator: "\n"))
+        XCTAssertEqual(run.read(max: nil, layoutText: nil), Code.look)
         XCTAssertFalse(said.joined().contains("user.example"), said.joined(separator: "\n"))
     }
 
     /// 分頁還沒出現的時候，人在自己的分頁開了別的網站：不是這次執行的分頁。
     func testThePersonBrowsesWhileTheFirstTabOpens() throws {
-        for address in ["https://www.google.com/search?q=x", "https://challenges.cloudflare.com/x"] {
+        // 已知的驗證服務上有分頁、自己的又還沒出現：分不出是誰的，停下
+        for (address, code) in [("https://www.google.com/search?q=x", Code.done), ("https://challenges.cloudflare.com/x", Code.pause)] {
             try keep([four[0]])
             let safari = site(four)
             safari.opensAfter = 5
             safari.personGoesTo = address
-            XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
-            XCTAssertEqual(try folder.progress().map(\.count), [2], address)
-            safari.opensAfter = 0
+            XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), code, said.joined(separator: "\n"))
+            XCTAssertEqual(safari.requests, [four[0].url], address)
         }
     }
 

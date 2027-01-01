@@ -381,6 +381,46 @@ final class JournalContentsReaderTests: JournalReaderTestCase {
         XCTAssertEqual(page.more[1].url, url("91-5") + "?pageNum=2")
     }
 
+    /// 圍出文章範圍的是哪一種元素：卷期標題、欄目標題、第幾頁的字、下一頁的連結
+    private enum Edge: CaseIterable { case heading, section, position, more }
+
+    /// 內建版面的一頁：`count` 篇沒有作者、頁碼、DOI、日期的文章，同一個區塊裡旁邊那一塊有這些欄位；`edge` 是這個區塊裡唯一的界線。
+    private func pageWithASidebar(_ count: Int, wrap: Int, aside before: Bool, edge: Edge) -> String {
+        let side = "<div class=side><h3>Most read</h3><ul><li class=author><a href='/s'>S. Else</a></li><li><span class=pages>, pp. 400-420</span><span class=date>1 March 2025</span><a data-doi='10.1/other' href='#'>Cite</a></li></ul></div>"
+        let items = (1...count).map { "<div><ul class=details><li class=title><h5><a class=part-link href='/core/journals/j/article/\($0)'>Editorial \($0)</a></h5></li></ul></div>" }.joined()
+        let list = String(repeating: "<div>", count: wrap) + items + String(repeating: "</div>", count: wrap)
+        let heading = "<div class='issue overview'><h2>Volume 90 - Issue 1 - March 2025</h2></div>"
+        let inside = switch edge {
+        case .heading: heading
+        case .section: "<h4 class=journal-article-listing-type>Editorial</h4>"
+        case .position: "<div class=pagination-centered><p>Page 1 of 1</p></div>"
+        case .more: "<ul class=pagination><li><a href='?pageNum=1'>1</a></li></ul>"
+        }
+        return "\(edge == .heading ? "" : heading)<div id=page>\(inside)\(before ? side : "")\(list)\(before ? "" : side)</div><p>\(Self.long)</p>"
+    }
+
+    // spectra-scenario: journal-catalog / The layout finds no articles / An issue with one article that lacks its fields
+    func testAnIssueWithOneArticleThatLacksItsFields() throws {
+        try keep([four[0]])
+        XCTAssertEqual(reader(FakeSafari([four[0].url: .init(html: pageWithASidebar(1, wrap: 2, aside: false, edge: .section))])).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(try folder.progress().first?.articles, [JournalArticle(section: "Editorial", title: "Editorial 1", url: "https://journal.example.org/core/journals/j/article/1")])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [folder]).withoutAuthors.count, 1)
+    }
+
+    /// 隨機的頁面：一到三篇、不同的巢狀層數、旁邊那一塊在前或在後、界線是哪一種。文章自己沒有的欄位一律是空的。
+    func testFieldsNeverComeFromBesideTheArticles() throws {
+        let layout = try JournalLayout.parse(Data(JournalLayout.cambridgeCore.utf8))
+        for seed in 1...40 as ClosedRange<UInt64> {
+            var random = SeededNumbers(seed)
+            let count = Int.random(in: 1...3, using: &random), edge = Edge.allCases.randomElement(using: &random)!
+            let html = pageWithASidebar(count, wrap: Int.random(in: 0...4, using: &random), aside: Bool.random(using: &random), edge: edge)
+            let page = try JournalContentsPage.parse(PageScripts.run(JournalContentsPage.issueExpression(layout.issue), html: html, at: url("90-1")))
+            let articles = page.articles(layout.issue)
+            XCTAssertEqual(articles.map(\.title), (1...count).map { "Editorial \($0)" }, "seed \(seed): \(html)")
+            XCTAssertTrue(articles.allSatisfy { $0.authors.isEmpty && $0.pages == nil && $0.doi == nil && $0.published == nil }, "seed \(seed): \(html)")
+        }
+    }
+
     /// 瀏覽器不認得的選擇器：說是版面的錯（64），不當成這台電腦慢而一直重試。
     func testABadSelectorIsTheFaultOfTheLayout() throws {
         try keep([four[0]])

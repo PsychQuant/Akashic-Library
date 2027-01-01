@@ -268,6 +268,16 @@ enum JournalText {
         return (label, "")
     }
 
+    /// 各種連字號與破折號換成 `-`：網站印頁碼與合刊的期號時用的不只一種。
+    static func plainHyphens(_ s: String) -> String { String(s.map { "\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2212}".contains($0) ? "-" : $0 }) }
+
+    /// 網址照瀏覽器回報的寫法：主機小寫，沒有路徑的補上 `/`。比網址之前兩邊都要是這一種。
+    static func address(_ url: String) -> String {
+        guard let start = url.range(of: "://") else { return url }
+        let end = url[start.upperBound...].firstIndex { "/?#".contains($0) } ?? url.endIndex, rest = url[end...]
+        return url[..<end].lowercased() + (rest.hasPrefix("/") ? "" : "/") + rest
+    }
+
     /// 網址去掉 `#` 之後的部分。
     static func withoutFragment(_ url: String) -> String { url.firstIndex(of: "#").map { String(url[..<$0]) } ?? url }
 }

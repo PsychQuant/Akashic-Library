@@ -15,8 +15,9 @@ struct JournalTocCmd: ParsableCommand {
         順序：list 取期別清單 → read --max 1 先讀一期、check 看欄位對不對 → read 讀完其餘 → check。重跑 read 只讀還沒完成的期別。\
         網站沒有內建版面時，先把 layout cambridge-core 印出來當範本，照那個網站的頁面改選擇器，以 layout --check 檢查，再用 --layout <檔> 給 list。\
         list 與 read 在 --profile 指定的 Safari profile 裡用一個分頁，一次一頁，頁與頁之間停 5 到 60 秒。\
-        結束碼：0 做完（或讀到 --max）；1 這台電腦讀不到（已經在同一個分頁隔一段時間試過幾次），或分頁被關掉：晚一點重跑；\
-        2 網站起疑，整批停；3 網站要人驗證：請使用者在那個分頁做完，再重跑；4 分頁到了別的主機；5 要人看頁面（標題第二次仍不同、連續兩期一篇都沒抓到、版面認不出來）；64 呼叫或檔案不對。\
+        結束碼：0 做完（或讀到 --max）；1 這台電腦讀不到（已經在同一個分頁隔一段時間試過幾次）：晚一點重跑；\
+        2 網站起疑，整批停；3 網站要人驗證：請使用者在那個分頁做完，再重跑；4 分頁到了別的主機；5 要人看頁面（標題第二次仍不同、連續兩期一篇都沒抓到、後面的頁沒有新的內容、重讀的篇數比原來少、網站回錯誤、頁面載完了而幾乎沒有文字、\
+自己的分頁不見了）；64 呼叫或檔案不對。\
         2 到 5 都不重試，分頁留著給人看。
         """,
         subcommands: [JournalTocLayoutCmd.self, JournalTocListCmd.self, JournalTocReadCmd.self, JournalTocMarkCmd.self, JournalTocCheckCmd.self])
@@ -153,7 +154,7 @@ struct JournalTocReadCmd: ParsableCommand {
     @Option(name: .long, help: "最多讀幾期；新的網站先給 1，看過結果再讀其餘")
     var max: Int?
 
-    @Option(name: .long, help: "只讀這一卷的某一期（與 --label 一起給），已經讀完的也重讀；沒有讀成就留著原來的結果")
+    @Option(name: .long, help: "只讀這一卷的某一期（與 --label 一起給），已經讀完的也重讀；沒有讀成、或比原來少，就留著原來的結果")
     var volume: String?
 
     @Option(name: .long, help: "期別，照清單上的原文")
@@ -181,7 +182,7 @@ struct JournalTocMarkCmd: ParsableCommand {
         commandName: "mark",
         abstract: "記下人看過的判斷，只有三種：absent、no-articles、wrong-heading",
         discussion: """
-        absent：網站明說沒有這一期；不在清單上時會加進去，這時 --year 必填。no-articles：看過了，這一期沒有文章。\
+        absent：網站明說沒有這一期；不在清單上時會加進去，這時 --year 必填。no-articles：看過了，這一期沒有文章；沒有網址的期別不能記。\
         wrong-heading：看過了，這一頁就是這一期，只是網站把標題印錯；只對 mismatch 的期別，之後再跑一次 read 就會採用。\
         --note 必填：看到什麼、在哪裡。已經讀到文章的期別不會被改。
         """)
@@ -217,8 +218,9 @@ struct JournalTocCheckCmd: ParsableCommand {
         commandName: "check",
         abstract: "只看檔案：列出還沒讀完的期別，與可能讀錯的地方；全部讀完＝0，還有沒讀完的＝1",
         discussion: """
-        沒有 DOI、頁碼、作者，或頁碼接不起來的，是線索、不是錯誤；同一個 DOI 出現在兩個不同的期別才是矛盾。\
-        期刊換過出版社時各給一個 --dir：兩個網站都有的期別（卷與期號相同）算同一期，在一邊讀到就不必在另一邊再讀；absent 不算。檔案讀不到是 64。
+        沒有 DOI、頁碼、作者，頁碼接不起來，或一期只有一篇的，是線索、不是錯誤；同一個 DOI 出現在兩個不同的期別才是矛盾。\
+        期刊換過出版社時各給一個 --dir：年、卷、期號與期別其餘的字（月份與括號裡的名稱不算）都相同，而且每一邊恰好一項的，算同一期，\
+        在一邊讀到就不必在另一邊再讀；absent 不算。檔案讀不到是 64。
         """)
 
     @Option(name: .long, parsing: .singleValue, help: "期刊網站的資料夾；可以給不只一個")

@@ -31,8 +31,12 @@ class JournalReaderTestCase: XCTestCase {
     func keep(_ issues: [JournalIssue], done: [JournalProgressLine] = []) throws {
         try folder.write(JournalIssueList(source: Self.index, retrieved: "2027-01-02T00:00:00+09:00", issues: issues))
         try folder.write(done)
+        unlink(folder.stoppedFile)
         try folder.writeLayout(Data(JournalLayout.cambridgeCore.utf8))
     }
+
+    /// 忘掉上一次執行：分頁的記號、停下的期別、最後一次請求的時間，與說過的話。
+    func startOver() { folder.forgetMarks(); unlink(folder.stoppedFile); unlink(folder.requestFile); said = [] }
 
     func article(_ name: String) -> JournalArticle { JournalArticle(title: name, url: "https://journal.example.org/core/journals/j/article/\(name)") }
 

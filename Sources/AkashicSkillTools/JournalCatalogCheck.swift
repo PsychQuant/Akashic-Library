@@ -31,6 +31,8 @@ public struct JournalCatalogCheck: Encodable, Equatable {
     public var withoutPages: [Hint] = []
     public var withoutAuthors: [Hint] = []
     public var pagesDoNotJoin: [Gap] = []
+    /// 一期只有一篇：沒有別篇文章圍出它的範圍，它缺的欄位可能是從頁面別處抓來的
+    public var onlyArticle: [Hint] = []
 
     public var complete: Bool { unfinished.isEmpty }
 
@@ -83,6 +85,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
     private mutating func look(at line: JournalProgressLine) {
         let name = Self.name(line.issue)
+        if line.articles.count == 1 { onlyArticle.append(Hint(issue: name, title: line.articles[0].title)) }
         var previous: (title: String, last: Int, prefix: String)?
         var printed = Set<String>()
         for article in line.articles {
@@ -106,13 +109,23 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
     /// 期別的身分：年、卷、期號，加上期別原文其餘的字（`Part 2`、`Supplement`）。網站的寫法不同（`Issue 4 December 2024`、`December 2024, issue 4`）
     /// 仍是同一期：月份、季節、四位數的年與括號裡的專刊名稱不算。認不出期號時用整個期別原文。
-    static func identity(_ issue: JournalIssue) -> String {
+    static func identity(_ issue: JournalIssue) -> String { let p = parts(issue); return ([p.volume, p.number ?? ""] + p.rest).joined(separator: "|") }
+
+    /// 身分的各部分：年與卷、期號（認不出來是 nil，這時其餘的字是整個期別原文）、其餘的字。括號裡的名稱可以是巢狀的；括號裡只寫 `Part 1`、`Supplement` 這類的，是期別的一部分，不是名稱。
+    static func parts(_ issue: JournalIssue) -> (volume: String, number: String?, rest: [String]) {
         let volume = JournalText.words(issue.year).joined(separator: " ") + "|" + JournalText.words(issue.volume).joined(separator: " ")
-        let label = issue.label.replacingOccurrences(of: #"\([^()]*\)"#, with: " ", options: .regularExpression)
-        let pattern = #"(?i)\b(?:issue|number|no|nr)\b[. ]*([A-Z]?[0-9]+[A-Z]?(?: *[-–/] *[0-9]+[A-Z]?)?)(?![A-Za-z0-9])"#
-        guard let g = JournalText.groups(label, pattern) else { return volume + "|" + JournalText.words(issue.label).joined(separator: " ") }
-        let rest = JournalText.words(label.replacingOccurrences(of: g[0], with: " ")).filter { !timeWords.contains($0) && $0.range(of: "^(1[89]|20)[0-9]{2}$", options: .regularExpression) == nil }
-        return volume + "|" + JournalText.words(g[1]).joined(separator: "-") + (rest.isEmpty ? "" : "|" + rest.joined(separator: " "))
+        var label = JournalText.plainHyphens(issue.label), partNames = ""
+        while true {
+            let (plain, name) = JournalText.splitName(label)
+            guard plain != label else { break }
+            label = plain
+            if JournalText.groups(name, #"(?i)\A(?:part|suppl(?:ement)?)\b[. ]*(?:[0-9]+|[IVX]+|[A-Z])?\z"#) != nil { partNames += " " + name }
+        }
+        label += partNames
+        let pattern = #"(?i)\b(?:issues?|numbers?|nos?|nr)\b[. ]*([A-Z]?[0-9]+[A-Z]?(?: *[-/] *[0-9]+[A-Z]?)?)(?![A-Za-z0-9])"#
+        guard let g = JournalText.groups(label, pattern), let range = label.range(of: g[0]) else { return (volume, nil, JournalText.words(issue.label)) }
+        let rest = JournalText.words(label.replacingCharacters(in: range, with: " "))
+        return (volume, JournalText.words(g[1]).joined(separator: "-"), rest.filter { !timeWords.contains($0) && $0.range(of: "^(1[89]|20)[0-9]{2}$", options: .regularExpression) == nil })
     }
 
     private static let timeWords: Set<String> = {
@@ -131,7 +144,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
     /// 頁碼範圍的第一頁與最後一頁；`S12–S20` 的字母要相同才比。羅馬數字、超過九位數或認不出來的是 nil。
     static func range(_ pages: String) -> (prefix: String, first: Int, last: Int)? {
-        guard let g = JournalText.groups(pages, #"^([A-Za-z]?)([0-9]{1,9})(?: *[-–—] *([A-Za-z]?)([0-9]{1,9}))?$"#), let first = Int(g[2]) else { return nil }
+        guard let g = JournalText.groups(JournalText.plainHyphens(pages), #"^([A-Za-z]?)([0-9]{1,9})(?: *- *([A-Za-z]?)([0-9]{1,9}))?$"#), let first = Int(g[2]) else { return nil }
         guard !g[4].isEmpty else { return (g[1].uppercased(), first, first) }
         guard let last = Int(g[4]), last >= first, g[3].isEmpty || g[3].uppercased() == g[1].uppercased() else { return nil }
         return (g[1].uppercased(), first, last)
@@ -154,6 +167,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         section("without a DOI", withoutDOI.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("without page numbers", withoutPages.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("without authors", withoutAuthors.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
+        section("the only article of its issue: look whether its authors, pages and DOI are its own", onlyArticle.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("page numbers do not join", pagesDoNotJoin.map { "\(safe($0.issue)): \(safe($0.after)) → \(safe($0.before))" })
         return out
     }

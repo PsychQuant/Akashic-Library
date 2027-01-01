@@ -17,7 +17,7 @@ struct JournalTocCmd: ParsableCommand {
         list 與 read 在 --profile 指定的 Safari profile 裡用一個分頁，一次一頁，頁與頁之間停 5 到 60 秒。\
         結束碼：0 做完（或讀到 --max）；1 這台電腦讀不到（已經在同一個分頁隔一段時間試過幾次）：晚一點重跑；\
         2 網站起疑，整批停；3 網站要人驗證：請使用者在那個分頁做完，再重跑；4 分頁到了別的主機；5 要人看頁面（標題第二次仍不同、連續兩期一篇都沒抓到、後面的頁沒有新的內容、重讀的篇數比原來少、網站回錯誤、頁面載完了而幾乎沒有文字、\
-自己的分頁不見了）；64 呼叫或檔案不對。\
+        自己的分頁不見了）；64 呼叫或檔案不對。\
         2 到 5 都不重試，分頁留著給人看。
         """,
         subcommands: [JournalTocLayoutCmd.self, JournalTocListCmd.self, JournalTocReadCmd.self, JournalTocMarkCmd.self, JournalTocCheckCmd.self])

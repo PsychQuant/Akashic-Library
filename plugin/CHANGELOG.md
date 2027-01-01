@@ -1,13 +1,20 @@
 # Changelog
 
-## #958 — 從期刊網站讀目錄改用 `akashic journal-toc`（2027-01-02）：plugin 殼 0.13.31 → 0.13.33，契約版本不變（14）
+## #958 — 從期刊網站讀目錄改用 `akashic journal-toc`（2027-01-02）：plugin 殼 0.13.32 → 0.13.33，契約版本不變（14）
 
-細節在 `changelog/2027-01-02-journal-toc-command-958.md`。**要新的 `akashic` CLI**：`akashic journal-toc layout` 說沒有這個子命令，就是還沒更新。0.13.32 留給 #992。
+細節在 `changelog/2027-01-02-journal-toc-command-958.md`。**要新的 `akashic` CLI**：`akashic journal-toc layout` 說沒有這個子命令，就是還沒更新。
 
 - `akashic-venue-works`：讀期刊目錄不再要自己寫腳本。`journal-toc list` 取期別清單、`read` 逐期讀、`check` 看有沒有讀完、`mark` 記人的判斷、`layout` 管網站的版面。某一期要重讀就給 `--volume` 與 `--label`。`references/journal-toc.md` 寫明每個結束碼接下來做什麼，以及沒讀過的網站怎麼寫版面檔。
 - `references/site-access.md`〈Cambridge Core〉：專刊的卷期標題在另一個位置；超過 20 篇的期別會分頁；期別清單五天內多了一期。
 - OpenAlex 的 `cursor` 翻頁現在要 API key（2027-01-02 量到 401）：改成以頁碼翻頁，不用 key，上限一萬筆。
 - `akashic-bootstrap` 的 `web-access.md`：逐期讀目錄的落地主機檢查由 `journal-toc` 做，不必手動跑。
+
+## #992 — 讀外部網頁用不到 VPN 時就不連（2027-01-02）：plugin 殼 0.13.31 → 0.13.32，契約版本不變（14）
+
+使用者 2027-01-02 裁決。只改文件，沒有改 `akashic` CLI。
+
+- `web-access.md` 新增〈網路：用不到就不連 VPN〉：什麼用不到、什麼才用得到、開始一批之前看一次、連線與中斷由使用者決定、人在機構的網路裡時可以先經商用 VPN 連到外面、一批之中不切換，以及這不是用來躲開網站的限制。
+- `akashic-fetch-fulltext`〈開始前〉加一項、`akashic-venue-works` 的 `journal-toc.md`〈開始前〉加一段，指到那一節。
 
 ## #990 — Safari 的 WebKitPDFs 暫存資料夾也算檔案來源（2027-01-01）：plugin 殼 0.13.29 → 0.13.31，契約版本不變（14）
 

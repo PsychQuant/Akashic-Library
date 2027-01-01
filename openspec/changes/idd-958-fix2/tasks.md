@@ -9,7 +9,7 @@
 
 ## 2. 文字
 
-- [ ] 2.1 [after: 1.6] 指令說明、journal-toc.md、site-access.md、寫入面的分類、changelog 與版號表
+- [x] 2.1 [after: 1.6] 指令說明、journal-toc.md、site-access.md、寫入面的分類、changelog 與版號表
 
 ## 3. 檢查
 

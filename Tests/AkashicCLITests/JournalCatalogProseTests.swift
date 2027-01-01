@@ -63,6 +63,17 @@ final class JournalCatalogProseTests: XCTestCase {
         for needle in ["~/.cache/akashic-venue-works/<venue-key>/", "讀第一期之前就建好", "含主機", "每次重跑先重新取一次清單", "每一頁都讀"] { XCTAssertTrue(list.contains(needle), "〈期別清單〉缺：\(needle)") }
     }
 
+    /// #958：讀取由子命令做，skill 不再要人自己寫腳本；結束碼的表要與程式的七個相同。
+    func testTheReadingIsDoneByTheSubcommand() throws {
+        let text = try reference()
+        for needle in ["akashic journal-toc list", "akashic journal-toc read", "akashic journal-toc check", "akashic journal-toc mark", "akashic journal-toc layout"] {
+            XCTAssertTrue(text.contains(needle), "journal-toc.md 缺：\(needle)")
+        }
+        XCTAssertFalse(text.contains("寫成腳本跑"), "還在教人自己寫腳本")
+        XCTAssertEqual(SkillText.firstColumn(SkillText.section(text, "## 逐期讀")), ["0", "1", "2", "3", "4", "5", "64"])
+        XCTAssertTrue(try XCTUnwrap(SkillText.paragraph(in: skill(), startingWith: "**篇目（期刊自己的網站）**")).contains("akashic journal-toc"))
+    }
+
     // spectra-scenario: journal-catalog / The terms of the website changed / The present terms are read before the first issue
     func testThePresentTermsAreReadBeforeTheFirstIssue() throws {
         let start = SkillText.section(try reference(), "## 開始前")

@@ -212,6 +212,11 @@ public enum WebRead {
         } catch {
             return Outcome(code: 1, stdout: ["URL-FAIL 讀不到網址檔：" + displaySafeError(error, max: 200)])
         }
+        return judgeURL(url)
+    }
+
+    /// `urlMode` 的判定，網址已經在手上的版本：`journal-toc` 對「所有卷期」頁與頁面上的每一個連結用同一個檢查（#958）。
+    static func judgeURL(_ url: String) -> Outcome {
         // 頂層名稱收字母或 `xn--` 形（與 `hostIsAcceptable` 同；b36 verify：先前只收字母，`.xn--p1ai` 這類 IDN 頂層名稱過得了落地主機的檢查、
         // 過不了這一條）
         let shape = #"\Ahttps://([A-Za-z0-9-]+\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]+)(/[A-Za-z0-9._~%!*+,;=:@/()-]*)?(\?[A-Za-z0-9._~%!*+,;=:@/?()&-]*)?\z"#

@@ -172,6 +172,11 @@ final class JournalContentsReaderTests: JournalReaderTestCase {
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
         let line = try XCTUnwrap(folder.progress().first)
         XCTAssertEqual([line.status.rawValue, line.heading, line.note, String(line.count)], ["read", "Volume 90 - Issue 3 - June 2025", "The PDF of the first article says issue 1.", "2"])
+        // 網站後來改對了：不再說標題是印錯的
+        safari.pages[four[0].url] = page(four[0])
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: (nil, "90", four[0].label)), Code.done)
+        XCTAssertEqual(try folder.progress().first?.headingAccepted, nil)
+        try folder.write([line])
         // 之後又變成別的標題，就不是人看過的那一個了
         safari.pages[four[0].url] = page(four[3])
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: (nil, "90", four[0].label)), Code.look)

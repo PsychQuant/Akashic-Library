@@ -210,7 +210,13 @@ final class JournalContentsStopTests: JournalReaderTestCase {
             XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.look, "\(status)")
             XCTAssertEqual(safari.requests, [four[0].url], "\(status)")
             XCTAssertTrue(said.last { $0.contains("status") }?.contains("\(status)") ?? false, said.joined(separator: "\n"))
+            // 下一次先讀其他的，最後才回到它：一個壞掉的連結不擋住整本
+            safari.tabs.removeLast()
+            XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.look)
+            XCTAssertEqual(safari.requests, [four[0].url, four[1].url, four[2].url, four[3].url, four[0].url], "\(status)")
+            XCTAssertEqual(try folder.progress().map(\.url), four.dropFirst().map(\.url))
             folder.forgetMarks()
+            unlink(folder.stoppedFile)
         }
     }
 
@@ -235,6 +241,19 @@ final class JournalContentsStopTests: JournalReaderTestCase {
         XCTAssertEqual(run.read(max: nil, layoutText: nil), Code.computer)
         XCTAssertTrue(said.joined().contains("the tab was closed"), said.joined(separator: "\n"))
         XCTAssertFalse(said.joined().contains("user.example"), said.joined(separator: "\n"))
+    }
+
+    /// 分頁還沒出現的時候，人在自己的分頁開了別的網站：不是這次執行的分頁。
+    func testThePersonBrowsesWhileTheFirstTabOpens() throws {
+        for address in ["https://www.google.com/search?q=x", "https://challenges.cloudflare.com/x"] {
+            try keep([four[0]])
+            let safari = site(four)
+            safari.opensAfter = 5
+            safari.personGoesTo = address
+            XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
+            XCTAssertEqual(try folder.progress().map(\.count), [2], address)
+            safari.opensAfter = 0
+        }
     }
 
     // spectra-scenario: journal-catalog / Two pages follow each other / The pause does not run

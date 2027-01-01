@@ -139,8 +139,8 @@ public final class JournalContentsReader {
             if let layoutText { try self.folder.writeLayout(layoutText) }
             self.site = WebRead.origin(of: try self.checked(list.source, "the page of all issues"))
             let progress = try self.folder.progress()
-            let done = Set(progress.filter(\.status.done).map(\.issue.key)), tried = Set(progress.map(\.issue.key))
-            // 還沒讀過的先：一期一直對不上標題時，重跑仍會把其他的讀完，最後才回到它
+            let done = Set(progress.filter(\.status.done).map(\.issue.key)), tried = Set(progress.map(\.issue.key)).union(try self.folder.stoppedAt())
+            // 還沒試過的先：一期一直對不上標題、或它的頁面打不開時，重跑仍會把其他的讀完，最後才回到它
             let open = list.issues.filter { !done.contains($0.key) }
             let left = open.filter { !tried.contains($0.key) } + open.filter { tried.contains($0.key) }
             let linkless = left.filter(\.url.isEmpty)
@@ -157,7 +157,11 @@ public final class JournalContentsReader {
             for issue in todo {
                 let url = try self.sameSite(issue.url, Self.shown(issue: issue))
                 let earlier = try self.folder.progress().first { $0.issue.key == issue.key }
-                let line = try self.readIssue(issue, url, layout, earlier)
+                let line: JournalProgressLine
+                do { line = try self.readIssue(issue, url, layout, earlier) } catch let stop as Stop where stop.code == ExitCode.look {
+                    try self.folder.write(stoppedAt: try self.folder.stoppedAt().union([issue.url]))
+                    throw stop
+                }
                 if let earlier, !earlier.articles.isEmpty, line.articles.isEmpty {
                     throw Stop(code: ExitCode.look, message: "\(Self.shown(issue: issue)) is \(line.status.rawValue) this time; the line with \(earlier.articles.count) articles stays as it was")
                 }
@@ -189,12 +193,13 @@ public final class JournalContentsReader {
     private func readIssue(_ issue: JournalIssue, _ url: String, _ layout: JournalLayout, _ earlier: JournalProgressLine?) throws -> JournalProgressLine {
         let accepted = earlier?.headingAccepted == true ? earlier?.heading : nil
         let expression = JournalContentsPage.issueExpression(layout.issue)
-        var articles: [JournalArticle] = [], known = Set<String>(), shown: String?
+        var articles: [JournalArticle] = [], known = Set<String>(), shown: String?, usedAccepted = false
         func take(_ address: String, number: Int) throws -> JournalContentsPage? {
             func right(_ page: JournalContentsPage) -> (heading: Bool, page: Bool, fresh: Bool) {
                 let verdict = layout.judge(headings: page.headings, year: issue.year, volume: issue.volume, label: issue.label)
                 shown = verdict.shown
-                return (verdict.same || (accepted != nil && verdict.shown == accepted), number == 1 || page.position(layout.issue)?.page == number,
+                usedAccepted = !verdict.same && accepted != nil && verdict.shown == accepted
+                return (verdict.same || usedAccepted, number == 1 || page.position(layout.issue)?.page == number,
                         number == 1 || page.articles(layout.issue).contains { !known.contains($0.url) })
             }
             var page = try patiently { try visit(address, expression) }   // 一頁一頁重試：第 3 頁讀不到時不必從第 1 頁重來
@@ -237,7 +242,7 @@ public final class JournalContentsReader {
             page = following
         }
         return JournalProgressLine(issue: issue, retrieved: stamp(), status: articles.isEmpty ? .empty : .read, heading: shown, contentPages: total,
-                                   note: accepted == nil ? nil : earlier?.note, headingAccepted: accepted == nil ? nil : true, articles: articles)
+                                   note: usedAccepted ? earlier?.note : nil, headingAccepted: usedAccepted ? true : nil, articles: articles)
     }
 
     // MARK: - 一頁
@@ -294,12 +299,15 @@ public final class JournalContentsReader {
         let start = now()
         for _ in 0..<checks where now().timeIntervalSince(start) < Self.arrivalSeconds {
             if try tab() != nil, marks.first == mark { return true }
-            if url != nil, let service = strangers(among: lastLook).map(\.url).first(where: { WebRead.isVerificationServiceHost(WebRead.origin(of: $0)) }) { throw taken(to: service) }
+            if url != nil, let service = newTab({ BotSignals.isKnownVerificationService(url: $0) }) { throw taken(to: service) }
             sleeper(1)
         }
-        if url != nil, let stranger = strangers(among: lastLook).first { throw taken(to: stranger.url) }
+        if url != nil, let stranger = newTab({ _ in true }) { throw taken(to: stranger) }
         return false
     }
+
+    /// 開分頁之後多出來、沒有記號的那一個。分頁的個數沒有變多就不是：那是人在自己的分頁裡換了網址。
+    private func newTab(_ fits: (String) -> Bool) -> String? { lastLook.count > others.count ? strangers(among: lastLook).map(\.url).first(where: fits) : nil }
 
     /// 分頁自己說：在這一頁、帶著這一次的記號、載完、伺服器沒有回錯誤、內文不是空的。Safari 先回報新網址，內容可能還是上一頁的，所以問的是頁面自己的 `location`。
     /// `within`：另外要求這一頁是這麼多毫秒之內載入的。
@@ -435,7 +443,7 @@ public final class JournalContentsReader {
     /// 分頁被網站帶到 `url`，記號沒有了。讀不到它的文字，所以驗證服務一律整批暫停。都不重試：再要一次就是在網站起疑時重複開頁。
     private func taken(to url: String) -> Stop {
         let origin = WebRead.origin(of: url), end = "; the end of its address is gone, so this command does not follow it: look at that tab, and close it before the next run"
-        if WebRead.isVerificationServiceHost(origin) { return Stop(code: ExitCode.pause, message: "the website sent the tab to the verification service \(WebRead.shown(origin)): the whole batch stops\(end)") }
+        if BotSignals.isKnownVerificationService(url: url) { return Stop(code: ExitCode.pause, message: "the website sent the tab to the verification service \(WebRead.shown(origin)): the whole batch stops\(end)") }
         if origin != site { return Stop(code: ExitCode.otherHost, message: "the tab is on \(WebRead.shown(origin)), not on \(WebRead.shown(site))\(end)") }
         if let look = BotSignals.urlGateLook(url) { return Stop(code: ExitCode.pause, message: "the website sent the tab to a \(look) page: the whole batch stops\(end)") }
         return Stop(code: ExitCode.look, message: "the website removes the end of the address, by which this command knows its own tab: this website cannot be read with it (\(Self.shown(JournalText.withoutFragment(url))))")

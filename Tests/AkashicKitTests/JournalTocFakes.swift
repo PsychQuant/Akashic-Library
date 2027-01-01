@@ -29,6 +29,8 @@ final class FakeSafari: SafariBrowser {
     var opensAfter = 0
     /// 停頓的工具跑不起來
     var pauseFails = false
+    /// 開新分頁的同時，人在自己的分頁換到這個網址
+    var personGoesTo: String?
     /// 讀這一頁的時候，分頁換到了另一個網址（記號還在）
     var leavesWhileRead: [String: String] = [:]
     var tabs = ["https://user.example/mine"]
@@ -73,6 +75,7 @@ final class FakeSafari: SafariBrowser {
             return SafariRun(status: 0, stdout: String(decoding: rows, as: UTF8.self) + "\n")
         case "open":
             guard args.contains("--new-tab"), opt(args, "--profile") == Self.profile, let url = args.last else { return SafariRun(status: 1, stderr: "Error: no target") }
+            if let personGoesTo { tabs[0] = personGoesTo }
             if let shown = go(url) { if opensAfter > 0 { coming.append((opensAfter, shown)) } else { tabs.append(shown) } }
             return SafariRun(status: 0)
         case "close":

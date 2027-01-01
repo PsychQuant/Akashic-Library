@@ -1,8 +1,51 @@
 ## MODIFIED Requirements
 
+### Requirement: Every issue SHALL have a state
+
+The progress file SHALL hold one line for each issue that was read to its end or judged, with one of four states: `read`, `absent`, `empty` and `mismatch`. An issue without a line SHALL count as not read. `absent` SHALL mean that the website itself shows that the issue does not exist, with a note of what it showed and where; an issue that is only missing from the list SHALL NOT be `absent`. Only `read` and `absent` SHALL count as done, and a new run SHALL take the list again from every page of the index and open only the issues that are not done; an `absent` issue that has a link by then SHALL lose its line, a run that reads another page of all issues SHALL start from the beginning, and an issue may be opened again to look up a difference. The report SHALL list the issues that are not done. A page SHALL count as `read` only when its whole issue heading (volume, issue, month and year) equals the entry in the list, or is the heading that a person recorded as printed wrong by the website; the volume alone SHALL NOT be enough. The name of a special issue SHALL only stand for a number that the page does not print. An issue whose contents span several pages SHALL count as `read` only when every page was read and checked; a run that stops in between SHALL write no line for it and start again at its first page. An issue that was confirmed to have no articles SHALL count as `read` with a count of zero. The list of issues and the progress file SHALL be created in a fixed place before the first issue is read, and the list SHALL hold the full address, host included, of every issue that has one. The address of an article SHALL be kept whole, with its host and query.
+
+#### Scenario: The run stops halfway
+
+- **WHEN** the run stops and is started again
+- **THEN** it SHALL open only the issues that have neither a `read` line nor an `absent` line
+
+##### Example: The reference lists the four states
+
+- **GIVEN** the section 〈每期的狀態〉 of `plugin/skills/akashic-venue-works/references/journal-toc.md`
+- **WHEN** the first column of every data row of its table is read
+- **THEN** it SHALL be `read`, `absent`, `empty`, `mismatch` in that order, and the section SHALL contain `沒有這一行`, `只是清單上沒列的不算` and `只有 `read` 與 `absent` 算完成`
+
+##### Example: The progress file has a fixed place
+
+- **GIVEN** the section 〈期別清單〉 of the reference
+- **WHEN** it is read
+- **THEN** it SHALL contain `~/.cache/akashic-venue-works/<venue-key>/`, `讀第一期之前就建好`, `含主機`, `每次重跑先重新取一次清單` and `每一頁都讀`
+
+#### Scenario: The tab still shows the previous issue
+
+- **WHEN** the browser reports the new address and the page still holds the previous issue of the same volume
+- **THEN** the issue SHALL NOT be recorded as `read`
+
+##### Example: The reference compares the whole issue heading
+
+- **GIVEN** `references/journal-toc.md`
+- **WHEN** the sections 〈逐期讀〉 and 〈每期的狀態〉 are read
+- **THEN** the first SHALL contain `不只比卷號`, and the row `read` of the second SHALL contain `卷期標題與清單完全相同`
+
+#### Scenario: An issue has several pages of contents
+
+- **WHEN** the run stops after the first of two pages of an issue
+- **THEN** the issue SHALL NOT be recorded as `read`
+
+##### Example: The read state needs every page
+
+- **GIVEN** the row `read` of 〈每期的狀態〉
+- **WHEN** it is read
+- **THEN** it SHALL contain `每一頁都讀完` and `篇數 0`
+
 ### Requirement: The contents pages SHALL be read by the journal-toc command
 
-`akashic journal-toc read` SHALL read the contents page of every issue on the list that is not done, in the order of the list and those without a line first, in one tab of the Safari profile that the caller names, one page at a time, with a pause between two pages that `safari-browser wait --jitter cauchy` makes, and with a pause before its first page when the last request for this folder was less than a minute ago. When the pause cannot run, the run SHALL stop. A page that the tab of this command already shows, and that was loaded less than an hour ago, SHALL be read without a new request; this holds for `list` too. What a page returns SHALL be used only when the host that Safari reports before and after the reading is the host of the page of all issues, the text at the start of the page holds no stop signal, and the whole issue heading equals the entry in the list. A page whose heading differs SHALL be read once more, without a new request, after a pause; when it still differs the issue SHALL get the state `mismatch` without the articles of that page and the run SHALL stop. A heading that a person accepted for the issue (`mark --as wrong-heading`) SHALL be used as if it were equal, while the page shows that same heading. An issue with several pages of contents SHALL be read to the last page that its first page states. A later page that states another number of its own, or shows no article that the pages before it did not show, SHALL be read once more after a pause; when it still does, or when it states another number of pages than the first, the run SHALL stop without a line for the issue. Articles SHALL be told apart by their full address, with what follows the `#`. A layout that names the links to further pages SHALL also name where a page states its number and how many there are. The line of an issue SHALL be written after its last page and SHALL replace an earlier line of the same issue, but a line without articles SHALL NOT replace one that has articles. Two issues in a row without a single article, in one run, SHALL stop the run. Given a volume and a label, `read` SHALL read that one issue, also when it is done. A run that ends with exit code 0 SHALL say how many issues of the list are not done, and SHALL name those whose page showed no article. The command SHALL NOT write to the store.
+`akashic journal-toc read` SHALL read the contents page of every issue on the list that is not done, in the order of the list, in one tab of the Safari profile that the caller names, one page at a time, with a pause between two pages that `safari-browser wait --jitter cauchy` makes, and with a pause before its first page when the last request for this folder was less than a minute ago. When the pause cannot run, the run SHALL stop. A page that the tab of this command already shows, and that was loaded less than an hour ago, SHALL be read without a new request; this holds for `list` too. Issues that were never tried SHALL come first; an issue that has a line, or at which an earlier run stopped with exit code 5, SHALL come after them, so that one page that cannot be read does not keep the others from being read. What a page returns SHALL be used only when the host that Safari reports before and after the reading is the host of the page of all issues, the text at the start of the page holds no stop signal, and the whole issue heading equals the entry in the list. A page whose heading differs SHALL be read once more, without a new request, after a pause; when it still differs the issue SHALL get the state `mismatch` without the articles of that page and the run SHALL stop. A heading that a person accepted for the issue (`mark --as wrong-heading`) SHALL be used as if it were equal, while the page shows that same heading. An issue with several pages of contents SHALL be read to the last page that its first page states. A later page that states another number of its own, or shows no article that the pages before it did not show, SHALL be read once more after a pause; when it still does, or when it states another number of pages than the first, the run SHALL stop without a line for the issue. Articles SHALL be told apart by their full address, with what follows the `#`. A layout that names the links to further pages SHALL also name where a page states its number and how many there are. The line of an issue SHALL be written after its last page and SHALL replace an earlier line of the same issue, but a line without articles SHALL NOT replace one that has articles. Two issues in a row without a single article, in one run, SHALL stop the run. Given a volume and a label, `read` SHALL read that one issue, also when it is done. A run that ends with exit code 0 SHALL say how many issues of the list are not done, and SHALL name those whose page showed no article. The command SHALL NOT write to the store.
 
 #### Scenario: A run continues where an earlier one stopped
 
@@ -256,7 +299,7 @@ The exit code of `list` and `read` SHALL be 0 when the work is done or the given
 
 - **GIVEN** issue pages that the website answers with the status 404, 500 and 503
 - **WHEN** `read` runs against each
-- **THEN** the exit code SHALL be 5, the page SHALL have been requested once, and the message SHALL hold the status
+- **THEN** the exit code SHALL be 5, the page SHALL have been requested once, the message SHALL hold the status, and the next run SHALL read the other issues before it comes back to this one
 
 ### Requirement: The check SHALL list what is not done and what may be misread
 

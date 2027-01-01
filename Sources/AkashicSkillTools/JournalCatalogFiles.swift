@@ -98,7 +98,7 @@ public struct JournalProgressLine: Codable, Equatable {
 }
 
 /// 一個期刊網站的資料夾：`issues.json`、`progress.ndjson`、`layout.json`，讀取期間另有 `tab.txt`（自己的分頁的記號）、`.last-request`
-/// （最後一次對網站發請求的時間）與 `.lock`。
+/// （最後一次對網站發請求的時間）、`.stopped-at`（停下來要人看、沒有寫進進度檔的期別）與 `.lock`。
 ///
 /// 每一次寫都是同目錄暫存檔加 `rename`（`OutputFile.replace`）：中斷時留下的是上一次完整的檔，不會有半行。
 public struct JournalFolder {
@@ -110,6 +110,7 @@ public struct JournalFolder {
     var layoutFile: String { path + "/layout.json" }
     var tabFile: String { path + "/tab.txt" }
     var requestFile: String { path + "/.last-request" }
+    var stoppedFile: String { path + "/.stopped-at" }
 
     public func create() throws {
         do { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) } catch {
@@ -210,6 +211,11 @@ public struct JournalFolder {
     func lastRequest() -> Double? { (try? data(requestFile)).flatMap { $0 }.flatMap { Double(String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) } }
 
     func write(lastRequest time: Double) throws { try OutputFile.replace(path: requestFile, with: Data("\(time)\n".utf8)) }
+
+    /// 讀到一半停下來要人看、所以沒有那一行的期別（一行一個網址）。
+    func stoppedAt() throws -> Set<String> { Set(try data(stoppedFile).map { String(decoding: $0, as: UTF8.self).split(separator: "\n").map(String.init) } ?? []) }
+
+    func write(stoppedAt urls: Set<String>) throws { try OutputFile.replace(path: stoppedFile, with: Data(urls.sorted().map { $0 + "\n" }.joined().utf8)) }
 
     /// 還沒有進度檔就寫一份空的。
     func startProgress() throws { if !FileManager.default.fileExists(atPath: progressFile) { try write([JournalProgressLine]()) } }

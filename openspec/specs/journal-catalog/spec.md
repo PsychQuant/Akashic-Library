@@ -41,7 +41,7 @@ How the list of a journal's articles is made: read issue by issue from the journ
 ---
 ### Requirement: Every issue SHALL have a state
 
-The progress file SHALL hold one line for each issue that was read to its end or judged, with one of four states: `read`, `absent`, `empty` and `mismatch`. An issue without a line SHALL count as not read. `absent` SHALL mean that the website itself shows that the issue does not exist, with a note of what it showed and where; an issue that is only missing from the list SHALL NOT be `absent`. Only `read` and `absent` SHALL count as done, and a new run SHALL take the list again from every page of the index and open only the issues that are not done; an `absent` issue that has a link by then SHALL lose its line, a run that reads another page of all issues SHALL start from the beginning, and an issue may be opened again to look up a difference. The report SHALL list the issues that are not done. A page SHALL count as `read` only when its whole issue heading (volume, issue, month and year) equals the entry in the list; the volume alone SHALL NOT be enough. The name of a special issue SHALL only stand for a number that the page does not print. An issue whose contents span several pages SHALL count as `read` only when every page was read and checked; a run that stops in between SHALL write no line for it and start again at its first page. An issue that was confirmed to have no articles SHALL count as `read` with a count of zero. The list of issues and the progress file SHALL be created in a fixed place before the first issue is read, and the list SHALL hold the full address, host included, of every issue that has one. The address of an article SHALL be kept whole, with its host and query.
+The progress file SHALL hold one line for each issue that was read to its end or judged, with one of four states: `read`, `absent`, `empty` and `mismatch`. An issue without a line SHALL count as not read. `absent` SHALL mean that the website itself shows that the issue does not exist, with a note of what it showed and where; an issue that is only missing from the list SHALL NOT be `absent`. Only `read` and `absent` SHALL count as done, and a new run SHALL take the list again from every page of the index and open only the issues that are not done; an `absent` issue that has a link by then SHALL lose its line, a run that reads another page of all issues SHALL start from the beginning, and an issue may be opened again to look up a difference. The report SHALL list the issues that are not done. A page SHALL count as `read` only when its whole issue heading (volume, issue, month and year) equals the entry in the list, or is the heading that a person recorded as printed wrong by the website; the volume alone SHALL NOT be enough. The name of a special issue SHALL only stand for a number that the page does not print. An issue whose contents span several pages SHALL count as `read` only when every page was read and checked; a run that stops in between SHALL write no line for it and start again at its first page. An issue that was confirmed to have no articles SHALL count as `read` with a count of zero. The list of issues and the progress file SHALL be created in a fixed place before the first issue is read, and the list SHALL hold the full address, host included, of every issue that has one. The address of an article SHALL be kept whole, with its host and query.
 
 #### Scenario: The run stops halfway
 
@@ -160,7 +160,7 @@ A catalogue library that the skill creates SHALL have the address of the page of
 ---
 ### Requirement: The contents pages SHALL be read by the journal-toc command
 
-`akashic journal-toc read` SHALL read the contents page of every issue on the list that is not done, in the order of the list and those without a line first, in one tab of the Safari profile that the caller names, one page at a time, with a pause between two pages that `safari-browser wait --jitter cauchy` makes. When the pause cannot run, the run SHALL stop. What a page returns SHALL be used only when the host that Safari reports before and after the reading is the host of the page of all issues, the text at the start of the page holds no stop signal, and the whole issue heading equals the entry in the list. A page whose heading differs SHALL be read once more, without a new request, after a pause; when it still differs the issue SHALL get the state `mismatch` without the articles of that page and the run SHALL stop. An issue with several pages of contents SHALL be read to the last page that the page itself states, each page SHALL state the number that was asked for, and a layout that names the links to further pages SHALL also name where a page states its number and how many there are. The line of an issue SHALL be written after its last page and SHALL replace an earlier line of the same issue. Two issues in a row without a single article SHALL stop the run. The command SHALL NOT write to the store.
+`akashic journal-toc read` SHALL read the contents page of every issue on the list that is not done, in the order of the list, in one tab of the Safari profile that the caller names, one page at a time, with a pause between two pages that `safari-browser wait --jitter cauchy` makes, and with a pause before its first page when the last request for this folder was less than a minute ago. When the pause cannot run, the run SHALL stop. A page that the tab of this command already shows, and that was loaded less than an hour ago, SHALL be read without a new request; this holds for `list` too. Issues that were never tried SHALL come first; an issue that has a line, or at which an earlier run stopped with exit code 5, SHALL come after them, so that one page that cannot be read does not keep the others from being read. What a page returns SHALL be used only when the host that Safari reports before and after the reading is the host of the page of all issues, the text at the start of the page holds no stop signal, and the whole issue heading equals the entry in the list. A page whose heading differs SHALL be read once more, without a new request, after a pause; when it still differs the issue SHALL get the state `mismatch` without the articles of that page and the run SHALL stop. A heading that a person accepted for the issue (`mark --as wrong-heading`) SHALL be used as if it were equal, while the page shows that same heading. An issue with several pages of contents SHALL be read to the last page that its first page states. A later page that states another number of its own, or shows no article that the pages before it did not show, SHALL be read once more after a pause; when it still does, or when it states another number of pages than the first, the run SHALL stop without a line for the issue. Articles SHALL be told apart by their full address, with what follows the `#`. A layout that names the links to further pages SHALL also name where a page states its number and how many there are. The line of an issue SHALL be written after its last page and SHALL replace an earlier line of the same issue, but a line without articles SHALL NOT replace one that has articles. Two issues in a row without a single article, in one run, SHALL stop the run. Given a volume and a label, `read` SHALL read that one issue, also when it is done. A run that ends with exit code 0 SHALL say how many issues of the list are not done, and SHALL name those whose page showed no article. The command SHALL NOT write to the store.
 
 #### Scenario: A run continues where an earlier one stopped
 
@@ -213,6 +213,18 @@ A catalogue library that the skill creates SHALL have the address of the page of
 - **WHEN** `read` runs
 - **THEN** the progress file SHALL hold no line for the issue
 
+##### Example: The second page brings nothing new
+
+- **GIVEN** an issue whose second page states `Page 2 of 2` and still shows the 20 articles of the first, once at the first reading and once at both readings
+- **WHEN** `read` runs against each
+- **THEN** the first SHALL have the state `read` and a count of 26, and the second SHALL have no line and the exit code 5
+
+##### Example: The second page states another number of pages
+
+- **GIVEN** an issue whose first page states `Page 1 of 2` and whose second states `Page 2 of 3`
+- **WHEN** `read` runs
+- **THEN** the progress file SHALL hold no line for the issue and the exit code SHALL be 5
+
 #### Scenario: The layout finds no articles
 
 - **WHEN** the headings are right and no article is found in two issues in a row
@@ -223,6 +235,63 @@ A catalogue library that the skill creates SHALL have the address of the page of
 - **GIVEN** a list of four issues whose pages have the right headings and no article that the layout finds
 - **WHEN** `read` runs
 - **THEN** two lines SHALL have the state `empty`, the third issue SHALL NOT be opened, and the exit code SHALL be 5
+
+##### Example: One issue without an article is left
+
+- **GIVEN** a list of three issues, the second of which has the right heading and no article
+- **WHEN** `read` runs to its end
+- **THEN** the exit code SHALL be 0 and the output SHALL say that one issue is left and name it
+
+##### Example: One file holds the whole issue
+
+- **GIVEN** an issue whose three articles link to `90-1.pdf#page=1`, `90-1.pdf#page=11` and `90-1.pdf#page=21`
+- **WHEN** `read` runs
+- **THEN** the line SHALL hold three articles with these three addresses
+
+#### Scenario: Two pages follow each other
+
+- **WHEN** a page was requested
+- **THEN** there SHALL be a pause before the next request
+
+##### Example: The pause does not run
+
+- **GIVEN** a `safari-browser` that refuses `--jitter`
+- **WHEN** `read` runs on two issues
+- **THEN** the second issue SHALL NOT be requested and the exit code SHALL be 1
+
+##### Example: A run begins right after another one
+
+- **GIVEN** three runs with `--max 1`, the second 20 seconds after the first and the third an hour later
+- **WHEN** they run
+- **THEN** there SHALL be one pause, before the page of the second run
+
+#### Scenario: One issue is read again
+
+- **WHEN** the caller gives a volume and a label
+- **THEN** only that issue SHALL be read
+
+##### Example: A finished issue is read again
+
+- **GIVEN** four issues with the state `read`
+- **WHEN** `read --volume 90 --label "Issue 2 April 2025"` runs
+- **THEN** only the page of 90(2) SHALL be requested and its line SHALL hold what the page shows now
+
+##### Example: The second reading finds nothing
+
+- **GIVEN** an issue with the state `read` and one article, whose page now shows another heading, or no article
+- **WHEN** `read` runs on that issue
+- **THEN** the line SHALL stay as it was and the exit code SHALL be 5
+
+#### Scenario: The website printed a wrong heading
+
+- **WHEN** a person looked at the page and recorded that the heading is wrong
+- **THEN** the articles of that page SHALL be used
+
+##### Example: A person says that the page is right
+
+- **GIVEN** the issue 90(1) with the state `mismatch` and the heading of 90(3), and a person who ran `mark --as wrong-heading` with a note
+- **WHEN** `read` runs again and the page shows the same heading
+- **THEN** the line SHALL have the state `read`, the articles, the heading of 90(3) and the note
 
 ---
 ### Requirement: A layout SHALL hold what differs between websites
@@ -260,7 +329,7 @@ Everything about the pages that differs between websites SHALL be in a layout: t
 ---
 ### Requirement: The list of issues SHALL come from every page of the index
 
-`akashic journal-toc list` SHALL read the page of all issues, and its further pages when it has any, and SHALL write each issue with its year, volume, label and full address. Run again, it SHALL take the list anew: an issue that the website now has SHALL be added, the lines of the progress file SHALL stay, and an `absent` issue that has a link by then SHALL lose its line. It SHALL refuse a page of all issues other than the one the folder began with, and it SHALL refuse a link to an issue on another host; in both cases the files SHALL stay as they were.
+`akashic journal-toc list` SHALL read the page of all issues, and its further pages when it has any, and SHALL write each issue with its year, volume, label and full address. Run again, it SHALL take the list anew: an issue that the website now has SHALL be added, the lines of the progress file SHALL stay, and an `absent` issue that has a link by then SHALL lose its line. An issue that was on the list and is not on the page this time SHALL stay on the list, recorded as not shown, and SHALL be named in the output. An issue with the same year, volume and label and another address SHALL take the new address, and its line with it. After the first list the folder SHALL have a progress file. It SHALL refuse a page of all issues other than the one the folder began with, and it SHALL refuse a link to an issue on another host; in both cases the files SHALL stay as they were.
 
 #### Scenario: The journal published another issue
 
@@ -279,6 +348,12 @@ Everything about the pages that differs between websites SHALL be in a layout: t
 - **WHEN** `list` runs again
 - **THEN** the issue SHALL have the address and the progress file SHALL hold no line for it
 
+##### Example: The address of an issue changed
+
+- **GIVEN** an issue with the state `read` and a page of all issues that shows the same year, volume and label with another address
+- **WHEN** `list` runs again
+- **THEN** the list and the progress file SHALL each hold the issue once, with the new address, and `check` SHALL NOT list it
+
 #### Scenario: The folder belongs to another page of all issues
 
 - **WHEN** the caller gives another page of all issues for the same folder
@@ -290,10 +365,21 @@ Everything about the pages that differs between websites SHALL be in a layout: t
 - **WHEN** `list` runs with another one
 - **THEN** the exit code SHALL be 64, the browser SHALL NOT have been used, and the files SHALL stay as they were
 
+#### Scenario: The page shows fewer issues than before
+
+- **WHEN** an issue of the list is not on the page
+- **THEN** it SHALL NOT be lost
+
+##### Example: Two of four issues are missing
+
+- **GIVEN** a list of four issues and a page of all issues that shows only the first two
+- **WHEN** `list` runs again
+- **THEN** the list SHALL still hold four issues, the output SHALL name the last two, and `check` SHALL list those that are not done
+
 ---
 ### Requirement: A stop SHALL tell what this computer could not do from what the website signalled
 
-The exit code of `list` and `read` SHALL be 0 when the work is done or the given number of issues was read, 1 when this computer could not read a page, 2 when the website shows a sign of suspicion that ends the batch, 3 when it asks for a human check, 4 when the tab is on another host, 5 when a person has to look at a page, and 64 when the call is wrong. Only what this computer could not do SHALL be tried again, in the same tab, after a wait that grows, and only for a limited number of times in a row. A sign of suspicion, a human check and another host SHALL NOT be tried again, and the tab SHALL stay open. The next run SHALL first look at that tab, without a request, and SHALL stop again while the sign is still there. A tab that was closed SHALL end the run.
+The exit code of `list` and `read` SHALL be 0 when the work is done or the given number of issues was read, 1 when this computer could not read a page, 2 when the website shows a sign of suspicion that ends the batch, 3 when the journal's website or a known verification service asks for a human check, 4 when the tab is on another host, 5 when a person has to look at a page, and 64 when the call is wrong. The words of a human check on any other host SHALL be a sign of suspicion, and the message SHALL NOT ask for anything to be done on that page. A page SHALL count as loaded when it says that it is complete, was not answered with an error status and has more than 200 characters of text; an error status SHALL give 5. Only what this computer could not do SHALL be tried again: the one page that failed, in the same tab, after a wait that grows from one to ten minutes, and at most seven times in a row. A tab that was opened and has not appeared SHALL be waited for, and no second one SHALL be opened in the same run. A sign of suspicion, a human check and another host SHALL NOT be tried again, and the tab SHALL stay open. The next run SHALL first look at that tab, without a request, and SHALL stop again while the sign is still there. The command knows its tab by a mark at the end of the address. When no tab carries the mark any more, the run SHALL end without another request: with 1 when the tab was closed, and otherwise by where the tab is now, 2 for a verification service or a login page, 4 for another host and 5 for another page of the journal's own website. A run SHALL also stop with 64 when another run uses the folder or a file in it cannot be read, and with 5 when two tabs carry the mark or when the list or an issue has more than 200 pages.
 
 #### Scenario: This computer is busy
 
@@ -311,6 +397,12 @@ The exit code of `list` and `read` SHALL be 0 when the work is done or the given
 - **GIVEN** a page that never arrives
 - **WHEN** `read` runs
 - **THEN** the exit code SHALL be 1 and the progress file SHALL hold no line for that issue
+
+##### Example: The first tab appears late
+
+- **GIVEN** a first tab that appears only after the run has begun to wait
+- **WHEN** `read` runs
+- **THEN** one tab SHALL have been opened, the page SHALL have been requested once, and the exit code SHALL be 0
 
 #### Scenario: The website is suspicious
 
@@ -335,10 +427,34 @@ The exit code of `list` and `read` SHALL be 0 when the work is done or the given
 - **WHEN** `read` runs
 - **THEN** the exit code SHALL be 4 and nothing of that page SHALL be written
 
+##### Example: A script sends the tab to a verification service
+
+- **GIVEN** an issue page whose script sends the tab to a known verification service, so that the mark is gone, once in the first tab and once at the second issue
+- **WHEN** `read` runs
+- **THEN** the exit code SHALL be 2, that page SHALL have been requested once, no second tab SHALL have been opened, and the message SHALL name the host
+
+##### Example: A script sends the tab to another host
+
+- **GIVEN** an issue page whose script sends the tab to a host that is neither the journal's nor a known verification service
+- **WHEN** `read` runs
+- **THEN** the exit code SHALL be 4 and that page SHALL have been requested once
+
+##### Example: Words of a human check on another host
+
+- **GIVEN** an issue page that redirects to such a host, whose page says `Verify you are human`
+- **WHEN** `read` runs
+- **THEN** the exit code SHALL be 2 and the message SHALL name the host and SHALL NOT ask for the check to be done
+
+##### Example: The website answers with an error
+
+- **GIVEN** issue pages that the website answers with the status 404, 500 and 503
+- **WHEN** `read` runs against each
+- **THEN** the exit code SHALL be 5, the page SHALL have been requested once, the message SHALL hold the status, and the next run SHALL read the other issues before it comes back to this one
+
 ---
 ### Requirement: The check SHALL list what is not done and what may be misread
 
-`akashic journal-toc check` SHALL work on the files alone. It SHALL list every issue of the list that is neither `read` nor `absent`, with the ones that have no line among them, and its exit code SHALL be 1 while there is one. It SHALL list, as hints, the articles without a DOI, without page numbers or without authors, the titles that hold the source of a formula, and the places inside an issue where the page numbers do not join. One blank page before an article that begins on an odd page SHALL NOT be listed: that is how a journal begins an article on a right-hand page. A DOI under two different issues SHALL be listed as a contradiction. Given the folders of two websites of one journal, an issue that both have SHALL be listed as one issue seen twice, and a DOI that both print under that issue SHALL NOT be a contradiction. The month of the issue, the online date and the digits of a DOI SHALL be kept as the page prints them and SHALL NOT be derived from one another or compared.
+`akashic journal-toc check` SHALL work on the files alone. It SHALL list every issue of the list that is neither `read` nor `absent`, with the ones that have no line among them, and its exit code SHALL be 1 while there is one. Every entry of a list SHALL be judged by itself, also when two entries have the same number. It SHALL list, as hints, the articles without a DOI, without page numbers, without authors or without a title, the second article of an issue that prints the same DOI, the titles that hold the source of a formula, and the places inside an issue where the page numbers do not join. One blank page before an article that begins on an odd page SHALL NOT be listed: that is how a journal begins an article on a right-hand page. A DOI under two different issues SHALL be listed as a contradiction. It SHALL also list the lines whose issue is not on the list, and the issues that the website did not show when the list was last taken. Given the folders of two websites of one journal, an issue that each of them has once SHALL be listed as one issue seen twice, and a DOI that both print under that issue SHALL NOT be a contradiction. Two entries are the same issue when the year, the volume, the number and the rest of the label are the same; the month, the season, the year in the label and a name in parentheses SHALL NOT count. Such an issue SHALL be done on both websites when it is `read` on one; `absent` on one SHALL NOT make it done on the other. With `--json` the command SHALL print the same as JSON, with the same exit code. The month of the issue, the online date and the digits of a DOI SHALL be kept as the page prints them and SHALL NOT be derived from one another or compared.
 
 #### Scenario: A year has more issues than usual
 
@@ -374,6 +490,12 @@ The exit code of `list` and `read` SHALL be 0 when the work is done or the given
 - **WHEN** `check` runs
 - **THEN** it SHALL list that DOI with both issues as a contradiction
 
+##### Example: Absent on one website and not read on the other
+
+- **GIVEN** two folders that both have 33(4), `absent` in the first and without a line in the second
+- **WHEN** `check` runs over both
+- **THEN** it SHALL list 33(4) as not read and its exit code SHALL be 1
+
 #### Scenario: The page numbers leave a gap
 
 - **WHEN** an article does not begin on the page after the one before it
@@ -396,10 +518,55 @@ The exit code of `list` and `read` SHALL be 0 when the work is done or the given
 - **WHEN** `check` runs
 - **THEN** both articles SHALL be counted, no hint SHALL name a date, and the progress file SHALL hold both online dates as they were printed
 
+#### Scenario: Two entries have the same number
+
+- **WHEN** a list has two entries with the same volume and number
+- **THEN** each SHALL be an issue of its own
+
+##### Example: Two parts of one number
+
+- **GIVEN** a list with `Issue 4 Part 1 December 1968` and `Issue 4 Part 2 December 1968` of volume 33, of which the first is `read`
+- **WHEN** `check` runs
+- **THEN** it SHALL list the second as not read and its exit code SHALL be 1; when both are `read` and print the same DOI, it SHALL list that DOI as a contradiction
+
+##### Example: The volumes were numbered anew
+
+- **GIVEN** a journal with a volume 1, issue 1 of 1936, which is `read`, and another of 2001, which is not
+- **WHEN** `check` runs
+- **THEN** it SHALL list the issue of 2001 as not read
+
+#### Scenario: A page prints what it should not
+
+- **WHEN** a value on a page is not what such a value looks like
+- **THEN** the check SHALL still run to its end
+
+##### Example: One DOI twice in one issue
+
+- **GIVEN** an issue with two articles that print the same DOI
+- **WHEN** `check` runs
+- **THEN** it SHALL count two articles and SHALL list the second one
+
+##### Example: A page number with nineteen digits
+
+- **GIVEN** an article with the page number `9223372036854775807`, followed by one with `5-6`
+- **WHEN** `check` runs
+- **THEN** its exit code SHALL be 0
+
+#### Scenario: A program reads the check
+
+- **WHEN** the caller gives `--json`
+- **THEN** the output SHALL be JSON
+
+##### Example: The check in JSON
+
+- **GIVEN** a folder with one issue that has the state `empty`
+- **WHEN** `check --json` runs
+- **THEN** the field `unfinished` SHALL hold that issue with the state `empty` and the exit code SHALL be 1
+
 ---
 ### Requirement: What a person judged SHALL be recorded with a note
 
-`akashic journal-toc mark` SHALL record two judgements and no other: that the website says an issue does not exist (`absent`), and that an issue was looked at and has no articles (`read` with a count of zero). Each SHALL need a note that says what was seen and where. An issue that is not on the list SHALL be added to it, without an address, only for `absent`.
+`akashic journal-toc mark` SHALL record three judgements and no other: that the website says an issue does not exist (`absent`), that an issue was looked at and has no articles (`no-articles`, which gives the state `read` with a count of zero), and that the page of an issue with the state `mismatch` is the right one and the website printed its heading wrong (`wrong-heading`, which leaves the state as it is until the page is read again). Each SHALL need a note that says what was seen and where. An issue that is not on the list SHALL be added to it, without an address, only for `absent`. The command SHALL refuse to change a line that has articles, to mark an issue `absent` while the website shows a link to it, and to add an issue whose year, volume and number are on the list with another label. What it refuses SHALL leave the files as they were.
 
 #### Scenario: The website says that an issue does not exist
 
@@ -417,3 +584,20 @@ The exit code of `list` and `read` SHALL be 0 when the work is done or the given
 - **GIVEN** an issue with the state `empty`
 - **WHEN** `mark --as no-articles` runs with an empty note
 - **THEN** the exit code SHALL be 64 and the line SHALL stay `empty`
+
+#### Scenario: A person judges an issue
+
+- **WHEN** the judgement does not fit what the files hold
+- **THEN** the command SHALL refuse
+
+##### Example: Articles that were read are not erased
+
+- **GIVEN** an issue with the state `read` and one article
+- **WHEN** `mark` runs on it with each of the three judgements
+- **THEN** each SHALL be refused and the line SHALL stay as it was
+
+##### Example: The label is shorter than on the list
+
+- **GIVEN** a list with `Issue 1 March 2025` of volume 90
+- **WHEN** `mark --as absent` runs with the year 2025, the volume 90 and the label `Issue 1`
+- **THEN** it SHALL be refused, the message SHALL give the label on the list, and the list SHALL stay as it was

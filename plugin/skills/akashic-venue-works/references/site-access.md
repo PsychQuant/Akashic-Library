@@ -49,17 +49,20 @@
 
 ## www.cambridge.org（Cambridge Core——期刊目錄頁）
 
-2026-12-28 量，*Psychometrika*，經使用者自己的 Safari，網路在中研院：
+2026-12-28 與 2027-01-02 量，*Psychometrika*，經使用者自己的 Safari。這一站的版面已經內建：`akashic journal-toc … --layout cambridge-core`（#958）。同一站的其他期刊還沒有讀過，第一次先 `read --max 1`。
 
 - **使用條款**（`/core/legal-notices/terms`）：「Metadata」一節說 Cambridge 建立的書目資料以 CC0 開放；「Machine Analysis」一節准許非商業的文字與資料探勘，並說會監看下載量、保留限制的權利；「Restrictions」一節不准以每小時 500 份 PDF 以上的速率下載。
-- **所有卷期**：`/core/journals/<期刊>/all-issues`。一頁就有全部 368 期的連結（1936 年第 1 期到 2026 年第 4 期），收合的年代也在頁面裡：`a[href*="/journals/<期刊>/issue/"]`。
-- **一期的目錄頁**：文章是 `a.part-link[href*="/article/"]`；欄目是它前面最近的 `h4`；卷期標題是以 `Volume` 開頭的 `h2`；頁碼 `.pages`；作者 `.author a`；DOI 在 `[data-doi]`。
+- **所有卷期**：`/core/journals/<期刊>/all-issues`。一頁就有全部的連結，收合的年代也在頁面裡：`a[href*="/issue/"]`；卷與年在它前面最近的 `a[href^="#panel"]`，寫成「2026 - Volume 91」。2026-12-28 是 368 期，2027-01-02 是 369 期：五天裡多了一期，所以每次重跑先重取清單。
+- **一期的目錄頁**：文章是 `a.part-link[href*="/article/"]`；欄目是它前面最近的 `h4`；頁碼 `.pages`；作者 `.author a`；DOI 在 `[data-doi]`。
+- **卷期標題在兩個位置**：一般的期別是 `.issue.overview h2`（「Volume 91 - Issue 5 - December 2026」）。專刊的 `h2` 是專刊名稱，卷、期、年月在它旁邊的 `.issue.overview .number`。2026-12-28 只看 `h2`，把四期專刊當成標題不同。
+- **超過 20 篇就分頁**：頁面印「Page 1 of 2」（`.pagination-centered p`），下一頁的連結是同一個網址加 `?pageNum=2`。2026-12-28 沒有發現，這樣的期別只讀到前 20 篇。
 - **權限**：每一格寫「Open access」「You have access」或「Get access」。最後一種是目前的網路沒有權限。
 - **網站自己會印錯**：1936 年第 1 期有一位作者印成「L. L. Thurstonb」（Thurstone）。
 - **線上日期不是出版日期**：1936 與 1975 年的文章都寫「Published online … 01 January 2025」，那是搬到這個網站的日期。年份看卷期標題。
 - **HTTP 狀態碼讀不到**：Safari 的 `performance.getEntriesByType('navigation')[0].responseStatus` 沒有值，停止訊號只能看頁面文字。
 - 換頁之後會有一段時間網址已經是新的、內容還是上一期的；也遇到過一次 `readyState` 已完成、內文還是空的。判斷方式見 [journal-toc.md](journal-toc.md)〈逐期讀〉。
 - 期別的寫法不只一種：`Issue 1 15 March 2019`、`Issue S1 March 1969`、`Issue 2 (Special Issue on …) June 2022`。
+- **停過的每一次都是這台電腦太忙**：369 期停過 11 次（分頁沒到、讀回的東西斷掉），沒有一次是網站起疑。重跑就過。
 
 ## psycnet.apa.org（APA PsycNet——目前碰過最難的一站）
 

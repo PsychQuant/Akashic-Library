@@ -31,8 +31,9 @@ public final class JournalContentsReader {
     static let pauseArguments = ["wait", "--jitter", "cauchy", "--min", "5000", "--max", "60000", "--median", "10000"]
     /// 這台電腦讀不到時，連續第幾次失敗之後等幾秒。用完就停。
     public static let retryWaits: [Double] = [60, 120, 300, 600, 600, 600]
-    /// 換頁之後等分頁出現新網址，最多看幾次（每次隔一秒）。
+    /// 換頁之後等分頁出現新網址，最多看幾次（每次隔一秒），而且最多等這麼多秒：電腦忙的時候，看一次本身就要好幾秒。
     static let arrivalChecks = 180
+    static let arrivalSeconds = 180.0
     static let loadTimeoutMilliseconds = 180_000
     static let maxContentPages = 200
 
@@ -244,7 +245,8 @@ public final class JournalContentsReader {
 
     /// 分頁帶著這個記號了沒有，每隔一秒看一次。
     private func arrived(_ mark: String, checks: Int) throws -> Bool {
-        for _ in 0..<checks {
+        let start = now()
+        for _ in 0..<checks where now().timeIntervalSince(start) < Self.arrivalSeconds {
             if try tab() != nil, marks.first == mark { return true }
             sleeper(1)
         }

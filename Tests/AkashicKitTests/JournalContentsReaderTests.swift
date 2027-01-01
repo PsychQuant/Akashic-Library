@@ -213,6 +213,17 @@ final class JournalContentsReaderTests: XCTestCase {
         XCTAssertEqual(safari.calls.filter { $0.first == "open" }.count, 1)
     }
 
+    /// 看一次分頁要 10 秒時，只看 18 次：等的是三分鐘，不是 180 次。
+    func testWaitingForTheTabIsLimitedByTheClock() throws {
+        try keep([four[0]])
+        let safari = site(four)
+        safari.late[four[0].url] = 1
+        var clock = Date(timeIntervalSince1970: 0)
+        let run = JournalContentsReader(browser: safari, profile: FakeSafari.profile, folder: folder, sleeper: { clock += $0 == 1 ? 10 : $0 }, now: { clock }, out: { _ in }, err: { self.said.append($0) })
+        XCTAssertEqual(run.read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
+        XCTAssertLessThan(safari.calls.filter { $0.first == "documents" }.count, 30)
+    }
+
     // spectra-scenario: journal-catalog / The website is suspicious / A human check and a block have different exit codes
     func testAHumanCheckAndABlockHaveDifferentExitCodes() throws {
         for (text, code) in [("Verify you are human", Code.humanCheck), ("Too many requests", Code.pause)] {

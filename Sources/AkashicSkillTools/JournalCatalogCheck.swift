@@ -21,6 +21,8 @@ public struct JournalCatalogCheck: Encodable, Equatable {
     public var onTwoWebsites: [String] = []
     public var contradictions: [Contradiction] = []
     public var withoutTitle: [Hint] = []
+    /// 標題裡混著數學式的原始碼（`\documentclass…`、`{l}_z^{\ast }`）：網頁把看得見的與看不見的寫法放在一起
+    public var titleWithMarkup: [Hint] = []
     public var withoutDOI: [Hint] = []
     public var withoutPages: [Hint] = []
     public var withoutAuthors: [Hint] = []
@@ -73,6 +75,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
             if counted.insert(id + "\n" + (doi ?? article.url)).inserted { articles += 1 }
             let hint = Hint(issue: name, title: article.title)
             if article.title.isEmpty { withoutTitle.append(Hint(issue: name, title: article.url)) }
+            if JournalText.groups(article.title, #"\\[a-z]+"#) != nil { titleWithMarkup.append(hint) }
             if doi == nil { withoutDOI.append(hint) }
             if article.authors.isEmpty { withoutAuthors.append(hint) }
             guard let pages = article.pages else { withoutPages.append(hint); previous = nil; continue }
@@ -120,6 +123,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         section("in the progress file but not on the list", notOnTheList.map(safe))
         section("on two websites", onTwoWebsites.map(safe))
         section("without a title", withoutTitle.map { "\(safe($0.issue)): \(safe($0.title))" })
+        section("source of a formula in the title", titleWithMarkup.map { "\(safe($0.issue)): \(safe($0.title))" })
         section("without a DOI", withoutDOI.map { "\(safe($0.issue)): \(safe($0.title))" })
         section("without page numbers", withoutPages.map { "\(safe($0.issue)): \(safe($0.title))" })
         section("without authors", withoutAuthors.map { "\(safe($0.issue)): \(safe($0.title))" })

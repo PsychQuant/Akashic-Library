@@ -129,10 +129,13 @@ final class JournalCatalogFilesTests: XCTestCase {
     func testTheHints() throws {
         let f = try folder("hints", [issue90(1)], [read(issue90(1), [
             article("one", pages: "1-12", doi: "10.9999/1"), article("two", pages: "12-20", doi: "10.9999/2"), article("three", pages: "25-30", doi: nil),
-            article("four", pages: nil, doi: "10.9999/4", authors: []), article("five", pages: "iii-v", doi: "10.9999/5"), article("six", pages: "S31–S40", doi: "10.9999/6")])])
+            article(#"The Story of l_z{l}_z^{\ast }"#, pages: nil, doi: "10.9999/4", authors: []), article("five", pages: "iii-v", doi: "10.9999/5"), article("six", pages: "S31–S40", doi: "10.9999/6")])])
         let check = try JournalCatalogCheck(folders: [f])
         XCTAssertEqual(check.pagesDoNotJoin, [.init(issue: "2025 v90 Issue 1 March 2025", after: "two", before: "three")])
-        XCTAssertEqual([check.withoutDOI.map(\.title), check.withoutPages.map(\.title), check.withoutAuthors.map(\.title)], [["three"], ["four"], ["four"]])
+        XCTAssertEqual([check.withoutDOI.map(\.title), check.withoutPages.map(\.title), check.withoutAuthors.map(\.title)], [["three"], [#"The Story of l_z{l}_z^{\ast }"#], [#"The Story of l_z{l}_z^{\ast }"#]])
+        XCTAssertEqual(check.titleWithMarkup.count, 1)
+        let slash = try folder("slash", [issue90(1)], [read(issue90(1), [article(#"A book. New York: Chapman & Hall\CRC."#, doi: "10.9999/1")])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [slash]).titleWithMarkup, [], "出版社名稱裡的反斜線不是數學式")
         XCTAssertTrue(check.complete)
     }
 

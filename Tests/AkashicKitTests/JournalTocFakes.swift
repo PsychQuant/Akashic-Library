@@ -28,6 +28,8 @@ final class FakeSafari: SafariBrowser {
     var removesFragment = false
     /// 同一個網址重新載入時，伺服器要等問過這麼多次「載完了沒有」才回應；之前畫面仍是舊的那一頁
     var reloadsAfter = 0
+    /// 重新載入之後，伺服器一直沒有回應
+    var silent = false
     private var stale = 0
     /// 換頁的運算式在舊的那一頁留了字
     private var leaving = false
@@ -129,7 +131,7 @@ final class FakeSafari: SafariBrowser {
             }
             // 真的 `wait` 會一直問到時間用完；伺服器在這段時間裡回應
             var holds = asked()
-            while !holds, stale > 0, timeout != "1000" { stale -= 1; holds = asked() }
+            while !holds, stale > 0, !silent, timeout != "1000" { stale -= 1; holds = asked() }
             passing = holds
             return holds ? SafariRun(status: 0) : SafariRun(status: 1, stderr: "Error: timeout")
         case "js":
@@ -151,6 +153,7 @@ final class FakeSafari: SafariBrowser {
             if script == JournalContentsPage.headExpression {
                 body["ready"] = page.loads
                 body["length"] = (body["text"] as? String ?? "").utf16.count
+                body["leaving"] = stale > 0 && leaving
             } else if stale == 0 { reads[url, default: 0] += 1 }
             if let elsewhere = leavesWhileRead[url] { tabs[i] = elsewhere + tabs[i].drop { $0 != "#" } }
             return SafariRun(status: 0, stdout: String(decoding: try! JSONSerialization.data(withJSONObject: body), as: UTF8.self) + "\n")

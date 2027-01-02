@@ -190,12 +190,31 @@ final class JournalContentsReaderTests: JournalReaderTestCase {
         let safari = site(four)
         safari.pages[four[0].url] = page(four[3])
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.look)
-        XCTAssertEqual(try folder.progress(), [line])
+        var kept = line
+        kept.headingSeen = "Volume 90 - Issue 4 - September 2025"
+        XCTAssertEqual(try folder.progress(), [kept])
         XCTAssertTrue(said.joined().contains("that judgement stays"), said.joined(separator: "\n"))
+        // 標題對了而一篇都沒有抓到：判斷也留著
+        safari.pages[four[0].url] = .init(bodies: [body("Volume 90 - Issue 1 - March 2025", articles: nil)])
+        startOver()
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.look)
+        XCTAssertEqual(try folder.progress(), [line])
         safari.pages[four[0].url] = page(four[2])
         startOver()
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
         XCTAssertEqual(try folder.progress().map(\.note), ["looked"])
+    }
+
+    // spectra-scenario: journal-catalog / The website printed a wrong heading / The website printed another wrong heading later
+    func testTheWebsitePrintedAnotherWrongHeadingLater() throws {
+        try keep([four[0]], done: [JournalProgressLine(issue: four[0], retrieved: "t", status: .mismatch, heading: "Volume 90 - Issue 3 - June 2025", note: "looked", headingAccepted: true)])
+        let safari = site(four)
+        safari.pages[four[0].url] = .init(bodies: [body("Issue 1 - Marhc 2025", of: "90-1")])
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.look)
+        let again = try folder.mark(.wrongHeading, year: "2025", volume: "90", label: four[0].label, note: "another misprint", at: "t")
+        XCTAssertEqual([again.heading, again.headingSeen], ["Issue 1 - Marhc 2025", nil])
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(try folder.progress().map(\.count), [2])
     }
 
     // spectra-scenario: journal-catalog / The website printed a wrong heading / Only the first of two pages has the wrong heading
@@ -234,8 +253,12 @@ final class JournalContentsReaderTests: JournalReaderTestCase {
         let safari = FakeSafari(Dictionary(uniqueKeysWithValues: twins.map { ($0.url, .init(bodies: [body("Volume 90 - Supplement", of: String($0.url.suffix(4)))])) }))
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: ("2025", "90", "Supplement")), Code.usage)
         XCTAssertTrue(said.joined().contains("--url-file"), said.joined(separator: "\n"))
+        // 兩項的標題也相同：人看過是這一項才採用
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: ("2025", "90", "Supplement"), address: twins[1].url), Code.look)
+        _ = try folder.mark(.wrongHeading, year: "2025", volume: "90", label: "Supplement", url: twins[1].url, note: "looked", at: "t")
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: ("2025", "90", "Supplement"), address: twins[1].url), Code.done, said.joined(separator: "\n"))
-        XCTAssertEqual(safari.requests, [twins[1].url])
+        XCTAssertEqual(Set(safari.requests), [twins[1].url])
+        XCTAssertEqual(try folder.progress().map(\.url), [twins[1].url])
         XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: ("2025", "90", "Supplement"), address: url("90-9")), Code.usage)
     }
 

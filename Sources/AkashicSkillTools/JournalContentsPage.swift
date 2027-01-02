@@ -16,6 +16,8 @@ struct JournalContentsPage {
     /// 頁首文字（標題加內文的前段）
     var text = ""
     var status: Int?
+    /// 已經叫這個分頁換頁，而畫面還是舊的那一頁（`JournalContentsReader.go` 留的字）
+    var leaving: Bool?
     /// 頁面說自己載完了，與它的內文有多少個 UTF-16 單位（只有讀頁首時才問）
     var ready = false
     var length: Int?
@@ -57,7 +59,7 @@ struct JournalContentsPage {
     }
 
     /// 只讀頁首：看上一次停下的分頁、或等不到頁面時看它現在顯示什麼。
-    static let headExpression = expression([:], "return JSON.stringify({text: head(), status: nav ? nav.responseStatus : null, ready: document.readyState === 'complete', length: document.body ? document.body.innerText.length : 0});")
+    static let headExpression = expression([:], "return JSON.stringify({text: head(), status: nav ? nav.responseStatus : null, ready: document.readyState === 'complete', length: document.body ? document.body.innerText.length : 0, leaving: !!window.akashicLeaving});")
 
     /// 一期的目錄頁。一篇文章的區塊是從它的連結往上走、還沒有碰到別篇文章的最大元素；同一篇有兩個連結（圖與標題）時算一篇。
     /// 只有一篇時沒有別篇擋著，就不越過卷期標題、欄目標題與分頁列：欄位寧可空著，不從頁面別處抓。

@@ -89,6 +89,8 @@ public struct JournalProgressLine: Codable, Equatable {
     public var note: String?
     /// 人看過、說 `heading` 是網站印錯的，這一頁就是這一期（只在 true 時寫）：下一次 `read` 遇到同一個標題就採用
     public var headingAccepted: Bool?
+    /// 人認可過 `heading` 之後，頁面又顯示的另一個標題：再 `mark` 一次，認可的就是這一個
+    public var headingSeen: String?
     public var articles: [JournalArticle]
 
     public init(issue: JournalIssue, retrieved: String, status: JournalIssueState, heading: String? = nil, contentPages: Int? = nil, note: String? = nil,
@@ -102,7 +104,7 @@ public struct JournalProgressLine: Codable, Equatable {
 }
 
 /// 一個期刊網站的資料夾：`issues.json`、`progress.ndjson`、`layout.json`，讀取期間另有 `tab.txt`（自己的分頁的記號）、`.last-request`
-/// （最後一次對網站發請求的時間）、`.stopped-at`（停下過的期別：結束碼、時間與分頁的網址）與 `.lock`。
+/// （最後一次對網站發請求的時間）、`.stopped-at`（試過而沒有讀完的期別：結束碼、第幾次與分頁的網址）與 `.lock`。
 ///
 /// 每一次寫都是同目錄暫存檔加 `rename`（`OutputFile.replace`）：中斷時留下的是上一次完整的檔，不會有半行。
 public struct JournalFolder {
@@ -216,21 +218,21 @@ public struct JournalFolder {
 
     func write(lastRequest time: Double) throws { try OutputFile.replace(path: requestFile, with: Data("\(time)\n".utf8)) }
 
-    /// 停在一期的那一次：結束碼、時間（1970 年起的秒數）、分頁那時要去的網址。
-    struct Stopped: Equatable { var code: Int32; var time: Double; var address: String }
+    /// 試過一期而沒有讀完的那一次：結束碼、這個資料夾的第幾次（越大越晚；不記時間，時鐘會往回調）、分頁那時要去的網址。
+    struct Stopped: Equatable { var code: Int32; var order: Int; var address: String }
 
-    /// 停下過的期別（一行一期：結束碼、時間、網址、`JournalIssue.key`，以 tab 隔開）。讀不懂的行略過：它只影響次序。
+    /// 試過而沒有讀完的期別（一行一期：結束碼、第幾次、網址、`JournalIssue.key`，以 tab 隔開）。讀不懂的行略過：它只影響次序。
     func stoppedAt() throws -> [String: Stopped] {
         let lines = try data(stoppedFile).map { String(decoding: $0, as: UTF8.self).split(separator: "\n") } ?? []
         return Dictionary(lines.compactMap { line in
             let parts = line.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
-            guard parts.count == 4, let code = Int32(parts[0]), let time = Double(parts[1]) else { return nil }
-            return (parts[3], Stopped(code: code, time: time, address: parts[2]))
+            guard parts.count == 4, let code = Int32(parts[0]), let order = Int(parts[1]) else { return nil }
+            return (parts[3], Stopped(code: code, order: order, address: parts[2]))
         }, uniquingKeysWith: { $1 })
     }
 
     func write(stoppedAt issues: [String: Stopped]) throws {
-        let lines = issues.sorted { $0.key < $1.key }.map { "\($0.value.code)\t\($0.value.time)\t\($0.value.address)\t\($0.key)\n" }   // display-safe-exempt: $0.key 與網址寫進這個資料夾自己的檔，不印出來
+        let lines = issues.sorted { $0.key < $1.key }.map { "\($0.value.code)\t\($0.value.order)\t\($0.value.address)\t\($0.key)\n" }   // display-safe-exempt: $0.key 與網址寫進這個資料夾自己的檔，不印出來
         try OutputFile.replace(path: stoppedFile, with: Data(lines.joined().utf8))
     }
 
@@ -314,7 +316,7 @@ public struct JournalFolder {
                 throw SkillToolError.failure("this issue was read and has \(line.articles.count) articles: nothing was changed. To read it again, give journal-toc read its --volume and --label")
             }
             if judgement == .wrongHeading {
-                guard let line, line.status == .mismatch, let shown = line.heading else {
+                guard let line, line.status == .mismatch, let shown = line.headingSeen ?? line.heading else {
                     throw SkillToolError.failure("only an issue with the state mismatch and a heading on its page can have a wrong heading: run journal-toc read first")
                 }
                 heading = shown

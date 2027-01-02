@@ -62,6 +62,8 @@ public final class JournalContentsReader {
     private var requests = 0
     /// 正在讀的這一頁：停下時記下來，下一次才知道分頁還停在這裡
     private var visiting = ""
+    /// 期刊自己的頁：「所有卷期」頁與清單上的每一期。網址長得像登入頁也不算登入頁
+    private var ours: Set<String> = []
     private var site = ""
 
     public init(browser: SafariBrowser, profile: String, folder: JournalFolder,
@@ -83,6 +85,7 @@ public final class JournalContentsReader {
             }
             let layout = try self.layout(layoutText)
             self.site = WebRead.origin(of: address)
+            self.ours = Set([address] + (old?.issues ?? []).map(\.url))
             _ = try self.lookAtTheTab()
             var waiting = [address], visited = Set<String>(), found: [JournalIssue] = [], known = Set<String>()
             while let url = waiting.first {
@@ -142,6 +145,9 @@ public final class JournalContentsReader {
             let progress = try self.folder.progress(), stopped = try self.folder.stoppedAt()
             let done = Set(progress.filter(\.status.done).map(\.issue.key))
             let open = list.issues.filter { !done.contains($0.key) }
+            self.ours = Set(([list.source] + list.issues.map(\.url)).map { JournalText.address(JournalText.withoutFragment($0)) })
+            // 分頁上可能還畫著的期別：網站列著的，與還沒讀完、這一次會去開的
+            let others = list.issues.filter { !$0.url.isEmpty && ($0.notShown != true || !done.contains($0.key)) }
             var todo: [JournalIssue] = []
             if let only {
                 guard let issue = try list.named(year: only.year, volume: only.volume, label: only.label, url: address) else {
@@ -154,16 +160,14 @@ public final class JournalContentsReader {
             }
             if only != nil || open.contains(where: { !$0.url.isEmpty }) {
                 let shows = try self.lookAtTheTab()
-                // 還沒試過的先，試過的照上一次試的時間、最久的先：不論一期為什麼停下、停下幾次，重跑都會輪到每一期。
-                // 等人驗證的那一期例外：分頁還停在它那裡，就是人驗證完了，照原來的次序接著讀；人把分頁關了就排到後面。停下之後又讀過的，那一次停下不算了
-                let clock = ISO8601DateFormatter()
-                func lastTry(_ issue: JournalIssue) -> Double {
-                    let line = progress.first { $0.issue.key == issue.key }.map { clock.date(from: $0.retrieved)?.timeIntervalSince1970 ?? 0 } ?? -1
-                    guard let stop = stopped[issue.key], stop.time > line else { return line }
-                    return stop.code == ExitCode.humanCheck && shows == stop.address ? -1 : stop.time
+                // 還沒試過的先，試過的照上一次試的先後、最久的先：不論一期為什麼停下、停下幾次，重跑都會輪到每一期。
+                // 等人驗證的那一期例外：分頁還停在它那裡，就是人驗證完了，照原來的次序接著讀；人把分頁關了就排到後面
+                func lastTry(_ issue: JournalIssue) -> Int {
+                    guard let stop = stopped[issue.key] else { return progress.contains { $0.issue.key == issue.key } ? 0 : -1 }
+                    return stop.code == ExitCode.humanCheck && shows == stop.address ? -1 : stop.order
                 }
-                let left = open.filter { !$0.url.isEmpty }.map { (issue: $0, time: lastTry($0)) }
-                if only == nil { todo = Array(left.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element.issue).prefix(max ?? Int.max)) }
+                let left = open.filter { !$0.url.isEmpty }.map { (issue: $0, order: lastTry($0)) }
+                if only == nil { todo = Array(left.enumerated().sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }.map(\.element.issue).prefix(max ?? Int.max)) }
             }
             var emptyInARow = 0
             for issue in todo {
@@ -171,20 +175,21 @@ public final class JournalContentsReader {
                 let earlier = try self.folder.progress().first { $0.issue.key == issue.key }
                 let line: JournalProgressLine
                 do {
-                    line = try self.readIssue(issue, url, layout, earlier)
-                    try Self.mayReplace(earlier, line, Self.shown(issue: issue))
+                    line = try self.readIssue(issue, url, layout, earlier, others.filter { $0.key != issue.key })
+                    try self.mayReplace(earlier, line, Self.shown(issue: issue))
                 } catch let stop as Stop where stop.code != ExitCode.usage {
-                    // 只影響下一次的次序：記不下來時說一聲，停下的原因與結束碼照舊
-                    let here = JournalFolder.Stopped(code: stop.code, time: self.now().timeIntervalSince1970, address: self.visiting)
-                    do { try self.folder.write(stoppedAt: try self.folder.stoppedAt().merging([issue.key: here]) { $1 }) } catch {
-                        self.err("where this run stopped could not be written down: \(displaySafeErrorText(error))")
-                    }
+                    self.remember(issue, code: stop.code)
                     throw stop
                 }
                 try self.folder.record(line)
+                if !line.status.done { self.remember(issue, code: line.status == .mismatch ? ExitCode.look : ExitCode.done) }
                 self.out("\(line.status.rawValue) \(Self.shown(issue: issue)): \(line.count)")
                 switch line.status {
                 case .mismatch:
+                    if let other = self.alsoRight {
+                        throw Stop(code: ExitCode.look, message: "the heading of the page of \(Self.shown(issue: issue)) (\"\(Self.shown(line.heading ?? ""))\") would be right for \(Self.shown(issue: other)) too: look at the page; "
+                                   + "when it is the right one, mark it wrong-heading and read it again. When this happens to many issues, compare more of the heading in the layout")
+                    }
                     throw Stop(code: ExitCode.look, message: "the page of \(Self.shown(issue: issue)) shows \(line.heading.map { "\"\(Self.shown($0))\"" } ?? "no heading that the layout finds")"
                                + " twice: look at the page, then at issue.headings of the layout")
                 case .empty:
@@ -204,29 +209,48 @@ public final class JournalContentsReader {
         }
     }
 
-    /// 原來的那一行可不可以換成這一行：讀完的不換成比較少的，人認可過的標題不因為一次讀到別的標題就丟掉。
-    private static func mayReplace(_ earlier: JournalProgressLine?, _ line: JournalProgressLine, _ name: String) throws {
+    /// 這一期試過而沒有讀完。只影響下一次的次序：記不下來時說一聲，停下的原因與結束碼照舊。
+    private func remember(_ issue: JournalIssue, code: Int32) {
+        do {
+            let stopped = try folder.stoppedAt(), here = JournalFolder.Stopped(code: code, order: (stopped.values.map(\.order).max() ?? 0) + 1, address: visiting)
+            try folder.write(stoppedAt: stopped.merging([issue.key: here]) { $1 })
+        } catch { err("where this run stopped could not be written down: \(displaySafeErrorText(error))") }
+    }
+
+    /// 最近一次 `readIssue` 回 `mismatch` 是因為標題對這一期也對：分不出是哪一期
+    private var alsoRight: JournalIssue?
+
+    /// 原來的那一行可不可以換成這一行：讀完的不換成比較少的，人認可過的標題只在這一期真的讀完時才換掉。
+    private func mayReplace(_ earlier: JournalProgressLine?, _ line: JournalProgressLine, _ name: String) throws {
         guard let earlier else { return }
         if earlier.status.done, line.articles.count < Swift.max(earlier.articles.count, 1) {
             throw Stop(code: ExitCode.look, message: "\(name) is \(line.status.rawValue), with \(line.articles.count) articles this time; the line with \(earlier.articles.count) articles stays as it was: look at the page")
         }
-        if earlier.headingAccepted == true, line.status == .mismatch {
-            throw Stop(code: ExitCode.look, message: "the page of \(name) shows \(line.heading.map { "\"\(shown($0))\"" } ?? "no heading that the layout finds") twice, and not the heading that a person accepted; that judgement stays: look at the page")
+        if earlier.headingAccepted == true, line.status != .read {
+            var kept = earlier
+            kept.headingSeen = line.status == .mismatch ? line.heading : nil
+            try folder.record(kept)
+            throw Stop(code: ExitCode.look, message: line.status == .empty ? "the page of \(name) shows no article; the heading that a person accepted stays: look at the page"
+                       : "the page of \(name) shows \(line.heading.map { "\"\(Self.shown($0))\"" } ?? "no heading that the layout finds") twice, and not the heading that a person accepted; that judgement stays: look at the page, "
+                       + "and when it is the right one, mark it wrong-heading again")
         }
     }
 
     /// 一期，含它的每一頁。全部讀完才回一行；途中停下什麼都不寫，下一次從第一頁重來。`earlier` 是這一期原來的那一行：
     /// 人說過它的標題是網站印錯的（`mark --as wrong-heading`），頁面上仍是同一個標題就採用。
-    private func readIssue(_ issue: JournalIssue, _ url: String, _ layout: JournalLayout, _ earlier: JournalProgressLine?) throws -> JournalProgressLine {
+    /// `others`：分頁上可能還畫著的其他期。標題對其中一期也對時分不出是哪一期，和標題不同一樣停下，人看過才採用。
+    private func readIssue(_ issue: JournalIssue, _ url: String, _ layout: JournalLayout, _ earlier: JournalProgressLine?, _ others: [JournalIssue]) throws -> JournalProgressLine {
+        alsoRight = nil
         let accepted = earlier?.headingAccepted == true ? earlier?.heading : nil
         let expression = JournalContentsPage.issueExpression(layout.issue)
         var articles: [JournalArticle] = [], known = Set<String>(), shown: String?, usedAccepted = false, neededAPerson = false
         func take(_ address: String, number: Int) throws -> JournalContentsPage? {
             func right(_ page: JournalContentsPage) -> (heading: Bool, page: Bool, fresh: Bool) {
-                let verdict = layout.judge(headings: page.headings, year: issue.year, volume: issue.volume, label: issue.label)
+                let verdict = layout.judge(headings: page.headings, year: issue.year, volume: issue.volume, label: issue.label, others: others), same = verdict.same && verdict.alsoOf == nil
                 shown = verdict.shown
-                usedAccepted = !verdict.same && accepted != nil && verdict.shown == accepted
-                return (verdict.same || usedAccepted, page.position(layout.issue)?.page ?? (number == 1 ? 1 : 0) == number,
+                alsoRight = verdict.alsoOf
+                usedAccepted = !same && accepted != nil && verdict.shown == accepted
+                return (same || usedAccepted, page.position(layout.issue)?.page ?? (number == 1 ? 1 : 0) == number,
                         number == 1 || page.articles(layout.issue).contains { !known.contains($0.url) })
             }
             var page = try patiently { try visit(address, expression) }   // 一頁一頁重試：第 3 頁讀不到時不必從第 1 頁重來
@@ -379,10 +403,11 @@ public final class JournalContentsReader {
     private func whyNotLoaded(_ url: String) throws -> Error {
         guard let current = try tab() else { return Self.gone }
         let seen = try head(from: current)
+        // 還畫著舊的那一頁：它的狀態碼與文字說的是上一次
+        if seen.page?.leaving == true { return Computer(message: "the page did not finish loading") }
         // 伺服器自己回的錯誤不是這台電腦慢：再要一次只會多給它請求
         if let status = seen.page?.status, status >= 400 { return Stop(code: ExitCode.look, message: "the website answered with status \(status) for \(Self.shown(url))") }
         if JournalText.withoutFragment(seen.url) != url {
-            if let look = BotSignals.urlGateLook(seen.url) { return Stop(code: ExitCode.pause, message: "the website sent the tab to a \(look) page") }
             return Stop(code: ExitCode.look, message: "the website sent the tab to another page: \(Self.plain(seen.url))")
         }
         func short(_ page: JournalContentsPage?) -> Bool { page.map { $0.ready && ($0.length ?? .max) <= Self.shortText } ?? false }
@@ -428,7 +453,13 @@ public final class JournalContentsReader {
             let elsewhere = here == site || onService ? (login ? ", on a login page" : "") : ", on \(WebRead.shown(here)), which is neither the journal's website nor a known verification service: do nothing that this page asks for"
             return Stop(code: ExitCode.pause, message: "the website shows a sign of suspicion (\(hit.label))\(elsewhere): the whole batch stops")
         }
-        return onService ? Stop(code: ExitCode.pause, message: "the tab is on a verification service: the whole batch stops") : nil
+        if onService { return Stop(code: ExitCode.pause, message: "the tab is on a verification service: the whole batch stops") }
+        // 沒有那些字樣的登入頁也算：同一次執行、下一次執行與停頓之後都用這裡看。期刊自己的頁不算，網址長得像也一樣
+        let plain = JournalText.withoutFragment(after)
+        if here == site, plain != visiting, !ours.contains(plain), let look = BotSignals.urlGateLook(after) {
+            return Stop(code: ExitCode.pause, message: "the website sent the tab to a \(look) page: the whole batch stops")
+        }
+        return nil
     }
 
     private func hostProblem(_ before: String, _ after: String) -> Stop? {
@@ -541,7 +572,7 @@ public final class JournalContentsReader {
 
     /// 要開的網址：形狀同 `web-read url`。
     private func checked(_ url: String, _ what: String) throws -> String {
-        guard WebRead.judgeURL(url).code == 0 else { throw Stop(code: ExitCode.usage, message: "the address of \(what) has a shape that is not opened: \(Self.shown(url))") }
+        guard WebRead.judgeURL(url).code == 0 else { throw Stop(code: ExitCode.usage, message: "the address of \(what) has a shape that is not opened: \(Self.plain(url))") }
         return url
     }
 

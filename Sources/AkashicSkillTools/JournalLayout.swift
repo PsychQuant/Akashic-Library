@@ -197,17 +197,24 @@ public struct JournalLayout: Equatable {
     /// 頁面上的標題與清單的這一期相不相同。`found[i]` 是第 i 個位置找到的文字（依頁面順序）。第一個找得到文字的位置決定；都找不到時 `shown` 是 nil。
     ///
     /// 比的是整個標題的字與數字（標點、空白、大小寫不算）：卷、期、月、年都要相同。只比卷號時，連續 10 期有 5 期讀到別期的內容（#955）。
-    func judge(headings found: [[String]], year: String, volume: String, label: String) -> (shown: String?, same: Bool) {
+    ///
+    /// `others` 是清單上的其他期：同一個標題對其中一期也相同時，標題分不出是哪一期（樣板去掉了括號、沒有寫年），`alsoOf` 是那一期。
+    func judge(headings found: [[String]], year: String, volume: String, label: String, others: [JournalIssue] = []) -> (shown: String?, same: Bool, alsoOf: JournalIssue?) {
         for (i, heading) in issue.headings.enumerated() where i < found.count {
             guard let text = found[i].lazy.compactMap({ JournalText.value($0, pattern: heading.field.pattern) }).first else { continue }
-            let (plain, name) = JournalText.splitName(label)
-            var want = heading.expected
-            for (key, value) in [("volume", volume), ("year", year), ("label", label), ("plain", plain), ("name", name)] {
-                want = want.replacingOccurrences(of: "{\(key)}", with: " \(value) ")
+            let words = JournalText.words(text)
+            func right(_ year: String, _ volume: String, _ label: String) -> Bool {
+                let (plain, name) = JournalText.splitName(label)
+                var want = heading.expected
+                for (key, value) in [("volume", volume), ("year", year), ("label", label), ("plain", plain), ("name", name)] {
+                    want = want.replacingOccurrences(of: "{\(key)}", with: " \(value) ")
+                }
+                return words == JournalText.words(want)
             }
-            return (text, JournalText.words(text) == JournalText.words(want))
+            guard right(year, volume, label) else { return (text, false, nil) }
+            return (text, true, others.first { right($0.year, $0.volume, $0.label) })
         }
-        return (nil, false)
+        return (nil, false, nil)
     }
 }
 

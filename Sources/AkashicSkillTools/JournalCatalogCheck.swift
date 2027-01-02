@@ -23,6 +23,8 @@ public struct JournalCatalogCheck: Encodable, Equatable {
     public var onTwoWebsites: [String] = []
     /// 同一個網站上，一項換了名稱或網址之後又讀了一次：舊的那一項網站已經不列，文章都在新的那一項裡。只算一期
     public var listedTwice: [String] = []
+    /// 讀完而一篇都沒有的期別，與人寫的說明
+    public var noArticles: [String] = []
     public var contradictions: [Contradiction] = []
     /// 同一期裡兩篇印同一個 DOI
     public var sameDOITwice: [Hint] = []
@@ -43,8 +45,9 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
     /// 一個或兩個以上的資料夾，各是一個網站。
     ///
-    /// **一項一項算**：同一個資料夾裡，期號相同的兩項仍是兩期，各自讀完才算。**不同網站**之間，寫法逐字相同（`identity`）而且每一邊恰好一項的是同一期，
-    /// 一邊 `read` 就不必在另一邊再讀。`absent` 不算：那說的是這個網站沒有，不是那一期不存在。寫法不同的兩項都要讀，讀完之後文章相同才算成一期（`joined`）。
+    /// **一項一項算**：同一個資料夾裡，期號相同的兩項仍是兩期，各自讀完才算。**不同網站**之間，有期號、寫法逐字相同（`identity`）而且每一邊恰好一項的是同一期，
+    /// 一邊讀到文章就不必在另一邊再讀。`absent` 與「看過沒有文章」不算：那說的是這個網站，不是那一期。沒有期號的（`Supplement`）同一卷可以有好幾個，
+    /// 和寫法不同的一樣，兩邊都要讀，讀完之後文章相同才算成一期（`joined`）。
     public init(folders: [JournalFolder]) throws {
         var rows: [Row] = []
         for (site, folder) in folders.enumerated() {
@@ -58,7 +61,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         }
         var groups: [[Row]] = []
         for (_, same) in Dictionary(grouping: rows, by: \.identity) {
-            let onePerSite = Set(same.map(\.site)).count == same.count
+            let onePerSite = Set(same.map(\.site)).count == same.count && Self.parts(same[0].issue).number != nil
             groups += onePerSite ? [same] : same.map { [$0] }
         }
         let order = Dictionary(rows.enumerated().map { ("\($1.site)\n\($1.issue.key)", $0) }, uniquingKeysWith: min)
@@ -66,9 +69,9 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         groups = Self.joined(groups)
 
         issues = groups.count
-        var dois: [String: [Int]] = [:]   // DOI → 第幾組，依出現的順序
+        var dois: [String: [(group: Int, row: Row)]] = [:]   // DOI → 印它的那幾項，依出現的順序，一組一項
         for (g, group) in groups.enumerated() {
-            let read = group.contains { $0.line?.status == .read }
+            let read = group.contains { $0.line?.status == .read && $0.line?.articles.isEmpty == false }
             for row in group where !(row.line?.status.done ?? false) && !read {
                 unfinished.append(Unfinished(issue: Self.name(row.issue), state: row.line?.status.rawValue ?? "not read", url: row.issue.url))
             }
@@ -81,31 +84,45 @@ public struct JournalCatalogCheck: Encodable, Equatable {
                 func ids(_ a: JournalArticle) -> [String] { [a.doi?.lowercased(), a.url].compactMap { $0 } }
                 articles += line.articles.filter { elsewhere.isDisjoint(with: ids($0)) }.count
                 elsewhere.formUnion(line.articles.flatMap(ids))
-                for doi in line.articles.compactMap({ $0.doi?.lowercased() }) where dois[doi]?.last != g { dois[doi, default: []].append(g) }
+                for doi in line.articles.compactMap({ $0.doi?.lowercased() }) where dois[doi]?.last?.group != g { dois[doi, default: []].append((g, row)) }
+                if line.articles.isEmpty { noArticles.append(Self.name(row.issue) + ": " + (line.note ?? "")) }
                 look(at: line)
             }
         }
-        contradictions = dois.filter { $0.value.count > 1 }.map { doi, found in Contradiction(doi: doi, issues: found.map { Self.name(groups[$0][0].issue) }) }.sorted { $0.doi < $1.doi }
+        // 兩個網站把同一個期號分成不同的幾項，而一項的文章全在另一項裡：不是讀到別期的頁面
+        func explained(_ a: Row, _ b: Row) -> Bool {
+            a.site != b.site && Self.number(a.issue) == Self.number(b.issue) && Self.sameArticles(a.line?.articles ?? [], b.line?.articles ?? [])
+        }
+        contradictions = dois.compactMap { doi, found in
+            let odd = found.filter { a in found.contains { $0.group != a.group && !explained(a.row, $0.row) } }
+            return odd.isEmpty ? nil : Contradiction(doi: doi, issues: odd.map { Self.name($0.row.issue) })
+        }.sorted { $0.doi < $1.doi }
+    }
+
+    private static func number(_ issue: JournalIssue) -> String { let p = parts(issue); return p.volume + "|" + (p.number?.value ?? "") }
+
+    /// 一項的每一篇都在另一項裡，以 DOI 或網址認。有一篇不在就不是，不論它有沒有 DOI。
+    private static func sameArticles(_ a: [JournalArticle], _ b: [JournalArticle]) -> Bool {
+        func within(_ few: [JournalArticle], _ many: [JournalArticle]) -> Bool {
+            let dois = Set(many.compactMap { $0.doi?.lowercased() }), urls = Set(many.map(\.url))
+            return few.allSatisfy { urls.contains($0.url) || ($0.doi.map { dois.contains($0.lowercased()) } ?? false) }
+        }
+        return !a.isEmpty && !b.isEmpty && (within(a, b) || within(b, a))
     }
 
     /// 讀完之後才看得出來的同一期：年、卷、期號相同，一項的文章全在另一項裡，而且兩項在不同的網站，或其中一項網站已經不列（換了名稱或網址，重讀過）。
     /// 同一個網站現在都列著的兩項不算：那是其中一期讀到別期的頁面，要列成矛盾。只併讀過的，所以不會讓沒讀過的算讀完。
     private static func joined(_ groups: [[Row]]) -> [[Row]] {
-        func articles(_ group: [Row]) -> (dois: Set<String>, urls: Set<String>) {
-            let all = group.compactMap(\.line).filter { $0.status == .read }.flatMap(\.articles)
-            return (Set(all.compactMap { $0.doi?.lowercased() }), Set(all.map(\.url)))
-        }
-        func within(_ a: Set<String>, _ b: Set<String>) -> Bool { !a.isEmpty && !b.isEmpty && (a.isSubset(of: b) || b.isSubset(of: a)) }
-        var out: [(rows: [Row], dois: Set<String>, urls: Set<String>)] = [], byNumber: [String: [Int]] = [:]
+        var out: [(rows: [Row], articles: [JournalArticle])] = [], byNumber: [String: [Int]] = [:]
         for group in groups {
-            let p = parts(group[0].issue), number = p.volume + "|" + (p.number?.value ?? ""), (dois, urls) = articles(group)
+            let number = number(group[0].issue), articles = group.compactMap(\.line).filter { $0.status == .read }.flatMap(\.articles)
             let same = byNumber[number, default: []].first { k in
-                (within(out[k].dois, dois) || within(out[k].urls, urls))
+                sameArticles(out[k].articles, articles)
                     && group.allSatisfy { r in out[k].rows.allSatisfy { $0.site != r.site || $0.issue.notShown == true || r.issue.notShown == true } }
             }
-            if let k = same { out[k] = (out[k].rows + group, out[k].dois.union(dois), out[k].urls.union(urls)) } else {
+            if let k = same { out[k] = (out[k].rows + group, out[k].articles + articles) } else {
                 byNumber[number, default: []].append(out.count)
-                out.append((group, dois, urls))
+                out.append((group, articles))
             }
         }
         return out.map(\.rows)
@@ -208,6 +225,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         section("not on the website's page of all issues any more", notShown.map(safe))
         section("on two websites", onTwoWebsites.map(safe))
         section("read again under another name or address, counted once", listedTwice.map(safe))
+        section("no article, on a person's word: look at the note", noArticles.map(safe))
         section("without a title", withoutTitle.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("source of a formula in the title", titleWithMarkup.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("without a DOI", withoutDOI.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })

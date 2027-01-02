@@ -26,6 +26,11 @@ final class FakeSafari: SafariBrowser {
     var taken: [String: String] = [:]
     /// 網站把網址的 `#` 之後去掉
     var removesFragment = false
+    /// 同一個網址重新載入時，伺服器要等問過這麼多次「載完了沒有」才回應；之前畫面仍是舊的那一頁
+    var reloadsAfter = 0
+    private var stale = 0
+    /// 換頁的運算式在舊的那一頁留了字
+    private var leaving = false
     /// 新開的分頁要再看這麼多次才出現
     var opensAfter = 0
     /// 停頓的工具跑不起來
@@ -71,7 +76,9 @@ final class FakeSafari: SafariBrowser {
     func appear() { coming = coming.map { (0, $0.url) } }
 
     /// 這一頁現在的內容。
-    private func body(_ url: String) -> [String: Any]? { pages[url].flatMap { p in p.bodies.isEmpty ? nil : p.bodies[min(reads[url, default: 0], p.bodies.count - 1)] } }
+    private func body(_ url: String) -> [String: Any]? {
+        pages[url].flatMap { p in p.bodies.isEmpty ? nil : p.bodies[min(max(reads[url, default: 0] - (stale > 0 ? 1 : 0), 0), p.bodies.count - 1)] }
+    }
 
     /// 分頁要去 `address`（帶記號）：記下請求，回它停在哪裡；nil 是這一次沒有到。
     private func go(_ address: String) -> String? {
@@ -115,9 +122,14 @@ final class FakeSafari: SafariBrowser {
             guard let i = target(args), let condition = opt(args, "--js"), let timeout = opt(args, "--timeout") else { return Self.notFound }
             loadTimeouts.append(timeout)
             let url = plain(tabs[i])
-            let holds = pages[url].map { page in
-                page.html.map { PageScripts.run("String(\(condition))", html: $0, at: tabs[i]) == "true" } ?? PageScripts.holds(condition, at: tabs[i], page, body(url) ?? [:])
-            } ?? false
+            func asked() -> Bool {
+                pages[url].map { page in
+                    page.html.map { PageScripts.run("String(\(condition))", html: $0, at: tabs[i]) == "true" } ?? PageScripts.holds(condition, at: tabs[i], page, body(url) ?? [:], leaving: stale > 0 && leaving)
+                } ?? false
+            }
+            // 真的 `wait` 會一直問到時間用完；伺服器在這段時間裡回應
+            var holds = asked()
+            while !holds, stale > 0, timeout != "1000" { stale -= 1; holds = asked() }
             passing = holds
             return holds ? SafariRun(status: 0) : SafariRun(status: 1, stderr: "Error: timeout")
         case "js":
@@ -125,7 +137,10 @@ final class FakeSafari: SafariBrowser {
             if !args.contains("--large") {
                 let literal = script[script.range(of: "})(", options: .backwards)!.upperBound...].dropLast()
                 let address = try! JSONSerialization.jsonObject(with: Data(literal.utf8), options: .fragmentsAllowed) as! String
+                leaving = PageScripts.leavesAWord(script, at: tabs[i])
+                if plain(tabs[i]) == plain(address) { stale = reloadsAfter } else { stale = 0 }
                 if let shown = go(address) { tabs[i] = shown }
+                pages[plain(address)]?.age = 0
                 return SafariRun(status: 0, stdout: "going\n")
             }
             if let readingFails { return SafariRun(status: 1, stderr: readingFails) }
@@ -136,7 +151,7 @@ final class FakeSafari: SafariBrowser {
             if script == JournalContentsPage.headExpression {
                 body["ready"] = page.loads
                 body["length"] = (body["text"] as? String ?? "").utf16.count
-            } else { reads[url, default: 0] += 1 }
+            } else if stale == 0 { reads[url, default: 0] += 1 }
             if let elsewhere = leavesWhileRead[url] { tabs[i] = elsewhere + tabs[i].drop { $0 != "#" } }
             return SafariRun(status: 0, stdout: String(decoding: try! JSONSerialization.data(withJSONObject: body), as: UTF8.self) + "\n")
         default: return SafariRun(status: 64, stderr: "Error: unexpected \(args)")
@@ -149,16 +164,25 @@ final class FakeSafari: SafariBrowser {
 /// 在真的網頁引擎裡執行收集運算式：HTML 直接載入，不連網。JavaScriptCore 沒有 DOM，而這裡要驗的正是選擇器與 DOM 走訪。
 enum PageScripts {
     /// `wait --js` 的條件對一個沒有 HTML 的假頁面成不成立：條件照原樣執行，只有它會問的三個物件是替身。
-    static func holds(_ condition: String, at address: String, _ page: FakeSafari.Page, _ body: [String: Any]) -> Bool {
+    static func holds(_ condition: String, at address: String, _ page: FakeSafari.Page, _ body: [String: Any], leaving: Bool = false) -> Bool {
         let u = URLComponents(string: address)!
         let state: [String: Any] = ["hash": u.percentEncodedFragment.map { "#" + $0 } ?? "", "pathname": u.percentEncodedPath, "search": u.percentEncodedQuery.map { "?" + $0 } ?? "",
                                     "ready": page.loads ? "complete" : "interactive", "text": body["text"] as? String ?? "", "status": body["status"] ?? NSNull(), "age": page.age]
         let js = JSContext()!
-        js.evaluateScript("const S = \(String(decoding: try! JSONSerialization.data(withJSONObject: state), as: UTF8.self)), location = S, document = {readyState: S.ready, body: {innerText: S.text}},"
+        js.evaluateScript("const S = \(String(decoding: try! JSONSerialization.data(withJSONObject: state), as: UTF8.self)), window = {akashicLeaving: \(leaving ? "true" : "undefined")}, location = S, document = {readyState: S.ready, body: {innerText: S.text}},"
                           + " performance = {timeOrigin: Date.now() - S.age * 1000, getEntriesByType: () => [{responseStatus: S.status === null ? undefined : S.status}]};")
         let answer = js.evaluateScript("!!(\(condition))")
         precondition(js.exception == nil, "the condition does not run: \(js.exception!)")
         return answer!.toBool()
+    }
+
+    /// 換頁的運算式有沒有在它離開的那一頁留下字：照原樣執行，`window` 與 `location` 是替身。
+    static func leavesAWord(_ script: String, at address: String) -> Bool {
+        let js = JSContext()!
+        js.evaluateScript("const window = {}, location = {href: '\(address)', reload() {}};")
+        js.evaluateScript(script)
+        precondition(js.exception == nil, "the script does not run: \(js.exception!)")
+        return js.evaluateScript("!!window.akashicLeaving")!.toBool()
     }
 
     static func run(_ expression: String, html: String, at address: String) -> String {

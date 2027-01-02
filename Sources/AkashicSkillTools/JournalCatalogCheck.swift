@@ -19,8 +19,10 @@ public struct JournalCatalogCheck: Encodable, Equatable {
     public var notOnTheList: [String] = []
     /// 清單上有、最近一次取清單時網站那一頁沒有的期別
     public var notShown: [String] = []
-    /// 兩個網站都有的期別
+    /// 兩個網站都有的期別；兩邊的寫法不同、由文章認出來的，兩個名稱都寫
     public var onTwoWebsites: [String] = []
+    /// 同一個網站上，一項換了名稱或網址之後又讀了一次：舊的那一項網站已經不列，文章都在新的那一項裡。只算一期
+    public var listedTwice: [String] = []
     public var contradictions: [Contradiction] = []
     /// 同一期裡兩篇印同一個 DOI
     public var sameDOITwice: [Hint] = []
@@ -41,8 +43,8 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
     /// 一個或兩個以上的資料夾，各是一個網站。
     ///
-    /// **一項一項算**：同一個資料夾裡，期號相同的兩項仍是兩期，各自讀完才算。只有**不同網站**之間才把兩項當成同一期，而且每一邊都恰好一項；
-    /// 一邊 `read` 就不必在另一邊再讀。`absent` 不算：那說的是這個網站沒有，不是那一期不存在。
+    /// **一項一項算**：同一個資料夾裡，期號相同的兩項仍是兩期，各自讀完才算。**不同網站**之間，寫法逐字相同（`identity`）而且每一邊恰好一項的是同一期，
+    /// 一邊 `read` 就不必在另一邊再讀。`absent` 不算：那說的是這個網站沒有，不是那一期不存在。寫法不同的兩項都要讀，讀完之後文章相同才算成一期（`joined`）。
     public init(folders: [JournalFolder]) throws {
         var rows: [Row] = []
         for (site, folder) in folders.enumerated() {
@@ -61,6 +63,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         }
         let order = Dictionary(rows.enumerated().map { ("\($1.site)\n\($1.issue.key)", $0) }, uniquingKeysWith: min)
         groups.sort { (order["\($0[0].site)\n\($0[0].issue.key)"] ?? 0) < (order["\($1[0].site)\n\($1[0].issue.key)"] ?? 0) }
+        groups = Self.joined(groups)
 
         issues = groups.count
         var dois: [String: [Int]] = [:]   // DOI → 第幾組，依出現的順序
@@ -69,18 +72,43 @@ public struct JournalCatalogCheck: Encodable, Equatable {
             for row in group where !(row.line?.status.done ?? false) && !read {
                 unfinished.append(Unfinished(issue: Self.name(row.issue), state: row.line?.status.rawValue ?? "not read", url: row.issue.url))
             }
-            if group.count > 1 { onTwoWebsites.append(Self.name(group[0].issue)) }
+            let names = group.map { Self.name($0.issue) }, told = Set(group.map(\.identity)).count == 1 ? names[0] : names.joined(separator: " | ")
+            if Set(group.map(\.site)).count > 1 { onTwoWebsites.append(told) }
+            if Set(group.map(\.site)).count < group.count { listedTwice.append(group.map { Self.name($0.issue) + " " + $0.issue.url }.joined(separator: " | ")) }
             var elsewhere = Set<String>()   // 前面的網站已經算過的文章
             for row in group {
                 guard let line = row.line, line.status == .read else { continue }
-                let ids = line.articles.map { $0.doi?.lowercased() ?? $0.url }
-                articles += ids.filter { !elsewhere.contains($0) }.count
-                elsewhere.formUnion(ids)
+                func ids(_ a: JournalArticle) -> [String] { [a.doi?.lowercased(), a.url].compactMap { $0 } }
+                articles += line.articles.filter { elsewhere.isDisjoint(with: ids($0)) }.count
+                elsewhere.formUnion(line.articles.flatMap(ids))
                 for doi in line.articles.compactMap({ $0.doi?.lowercased() }) where dois[doi]?.last != g { dois[doi, default: []].append(g) }
                 look(at: line)
             }
         }
         contradictions = dois.filter { $0.value.count > 1 }.map { doi, found in Contradiction(doi: doi, issues: found.map { Self.name(groups[$0][0].issue) }) }.sorted { $0.doi < $1.doi }
+    }
+
+    /// 讀完之後才看得出來的同一期：年、卷、期號相同，一項的文章全在另一項裡，而且兩項在不同的網站，或其中一項網站已經不列（換了名稱或網址，重讀過）。
+    /// 同一個網站現在都列著的兩項不算：那是其中一期讀到別期的頁面，要列成矛盾。只併讀過的，所以不會讓沒讀過的算讀完。
+    private static func joined(_ groups: [[Row]]) -> [[Row]] {
+        func articles(_ group: [Row]) -> (dois: Set<String>, urls: Set<String>) {
+            let all = group.compactMap(\.line).filter { $0.status == .read }.flatMap(\.articles)
+            return (Set(all.compactMap { $0.doi?.lowercased() }), Set(all.map(\.url)))
+        }
+        func within(_ a: Set<String>, _ b: Set<String>) -> Bool { !a.isEmpty && !b.isEmpty && (a.isSubset(of: b) || b.isSubset(of: a)) }
+        var out: [(rows: [Row], dois: Set<String>, urls: Set<String>)] = [], byNumber: [String: [Int]] = [:]
+        for group in groups {
+            let p = parts(group[0].issue), number = p.volume + "|" + (p.number?.value ?? ""), (dois, urls) = articles(group)
+            let same = byNumber[number, default: []].first { k in
+                (within(out[k].dois, dois) || within(out[k].urls, urls))
+                    && group.allSatisfy { r in out[k].rows.allSatisfy { $0.site != r.site || $0.issue.notShown == true || r.issue.notShown == true } }
+            }
+            if let k = same { out[k] = (out[k].rows + group, out[k].dois.union(dois), out[k].urls.union(urls)) } else {
+                byNumber[number, default: []].append(out.count)
+                out.append((group, dois, urls))
+            }
+        }
+        return out.map(\.rows)
     }
 
     private mutating func look(at line: JournalProgressLine) {
@@ -107,31 +135,48 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
     static func name(_ issue: JournalIssue) -> String { "\(issue.year) v\(issue.volume) \(issue.label)" }
 
-    /// 期別的身分：年、卷、期號，加上期別原文其餘的字（`Part 2`、`Supplement`）。網站的寫法不同（`Issue 4 December 2024`、`December 2024, issue 4`）
-    /// 仍是同一期：月份、季節、四位數的年與括號裡的專刊名稱不算。認不出期號時用整個期別原文。
-    static func identity(_ issue: JournalIssue) -> String { let p = parts(issue); return ([p.volume, p.number ?? ""] + p.rest).joined(separator: "|") }
+    /// 期別的身分：年、卷與期別的每一個字都相同，只有期號在前在後（`Issue 4 December 2024`、`December 2024, issue 4`）、標點與大小寫不算。
+    ///
+    /// **不猜寫法**：月份、括號裡的名稱、`Part` 的寫法，有一個字不同就不是同一期，那一期要讀。網站的寫法列不完，猜「其實是同一期」猜錯時，
+    /// 沒讀過的會算讀完（#958 三輪驗證都找到這一類）；不猜，最多多讀一頁，讀完之後由文章認出來（`joined`）。
+    static func identity(_ issue: JournalIssue) -> String { let p = parts(issue); return ([p.volume, p.number?.written ?? ""] + p.rest).joined(separator: "|") }
 
-    /// 身分的各部分：年與卷、期號（認不出來是 nil，這時其餘的字是整個期別原文）、其餘的字。括號裡的名稱可以是巢狀的；括號裡只寫 `Part 1`、`Supplement` 這類的，是期別的一部分，不是名稱。
-    static func parts(_ issue: JournalIssue) -> (volume: String, number: String?, rest: [String]) {
+    /// 年與卷、期號（認不出來是 nil；`written` 連同前面的字，`value` 只有號碼）、期別其餘的字。期號先在括號外面找：專刊的名稱裡也會有 `No. 5`。
+    static func parts(_ issue: JournalIssue) -> (volume: String, number: (written: String, value: String)?, rest: [String]) {
         let volume = JournalText.words(issue.year).joined(separator: " ") + "|" + JournalText.words(issue.volume).joined(separator: " ")
-        var label = JournalText.plainHyphens(issue.label), partNames = ""
-        while true {
-            let (plain, name) = JournalText.splitName(label)
-            guard plain != label else { break }
-            label = plain
-            if JournalText.groups(name, #"(?i)\A(?:part|pt|suppl(?:ement)?)\b[. ]*(?:[0-9]+|[IVX]+|[A-Z])?\z"#) != nil { partNames += " " + name }
-        }
-        label += partNames
-        let pattern = #"(?i)\b(?:issues?|numbers?|nos?|nr)\b[. ]*([A-Z]?[0-9]+[A-Z]?(?: *[-/] *[0-9]+[A-Z]?)?)(?![A-Za-z0-9])"#
-        guard let g = JournalText.groups(label, pattern), let range = label.range(of: g[0]) else { return (volume, nil, JournalText.words(issue.label)) }
-        let rest = JournalText.words(label.replacingCharacters(in: range, with: " "))
-        return (volume, JournalText.words(g[1]).joined(separator: "-"), rest.filter { !timeWords.contains($0) && $0.range(of: "^(1[89]|20)[0-9]{2}$", options: .regularExpression) == nil })
+        let label = JournalText.plainHyphens(issue.label), pattern = #"(?i)\b(?:issues?|numbers?|nos?|nr)\b[. ]*([A-Z]?[0-9]+[A-Z]?(?: *[-/] *[0-9]+[A-Z]?)?)(?![A-Za-z0-9])"#
+        var outside = label
+        while case let plain = JournalText.splitName(outside).plain, plain != outside { outside = plain }
+        guard let g = JournalText.groups(outside, pattern) ?? JournalText.groups(label, pattern), let range = label.range(of: g[0]) else { return (volume, nil, JournalText.words(label)) }
+        return (volume, (JournalText.words(g[0]).joined(separator: " "), JournalText.words(g[1]).joined(separator: "-")), JournalText.words(label.replacingCharacters(in: range, with: " ")))
     }
 
-    private static let timeWords: Set<String> = {
-        let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
-        return Set(months + months.map { String($0.prefix(3)) } + ["sept", "spring", "summer", "autumn", "fall", "winter"])
-    }()
+    /// 人寫的期別會不會就是清單上的這一項，只是字比較少：期號相同，而且除了月份、季節、年與括號裡的名稱，寫出來的字清單上都有。兩邊都寫了月份或季節而不同的，是兩期。
+    ///
+    /// 只用在判錯了也不會把沒讀過的算讀完的地方：拒絕人把清單上已經有的期別另外記成 `absent`，與網站有了連結時拿掉沒有網址的 `absent`。
+    static func mayBe(_ written: JournalIssue, _ listed: JournalIssue) -> Bool {
+        func split(_ issue: JournalIssue) -> (words: Set<String>, time: Set<String>) {
+            var label = issue.label, names = ""
+            while true {
+                let (plain, name) = JournalText.splitName(label)
+                guard plain != label else { break }
+                label = plain
+                if JournalText.groups(name, #"(?i)\A(?:part|pt|supp)"#) != nil { names += " " + name }
+            }
+            let words = parts(JournalIssue(year: issue.year, volume: issue.volume, label: label + names, url: "")).rest.filter { $0.range(of: "^(1[89]|20)[0-9]{2}$", options: .regularExpression) == nil }
+            return (Set(words.filter { time($0) == nil }), Set(words.compactMap(time)))
+        }
+        let a = parts(written), b = parts(listed), x = split(written), y = split(listed)
+        guard a.volume == b.volume, a.number?.value == b.number?.value, x.words.isSubset(of: y.words) else { return false }
+        if a.number == nil, x.words.isEmpty { return x.time == y.time }
+        return x.time.isEmpty || y.time.isEmpty || !x.time.isDisjoint(with: y.time)
+    }
+
+    /// 月份或季節（全名、前三個字母或 `Sept`）的前三個字母；不是就 nil。
+    private static func time(_ word: String) -> String? {
+        let names = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december", "spring", "summer", "autumn", "fall", "winter"]
+        return word == "sept" || names.contains { $0 == word || $0.prefix(3) == word } ? String(word.prefix(3)) : nil
+    }
 
     /// 標題裡有沒有數學式的原始碼：小寫開頭的指令、大寫的希臘字母、`_{`／`^{`，或錢字號夾著的式子。`Hall\CRC` 這種名稱不算。
     static func holdsFormulaSource(_ title: String) -> Bool {
@@ -162,6 +207,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         section("in the progress file but not on the list", notOnTheList.map(safe))
         section("not on the website's page of all issues any more", notShown.map(safe))
         section("on two websites", onTwoWebsites.map(safe))
+        section("read again under another name or address, counted once", listedTwice.map(safe))
         section("without a title", withoutTitle.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("source of a formula in the title", titleWithMarkup.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("without a DOI", withoutDOI.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })

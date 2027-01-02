@@ -23,6 +23,37 @@ final class JournalCatalogListTests: JournalReaderTestCase {
 
     // MARK: 誰是誰
 
+    // spectra-scenario: journal-catalog / An address or a name is used again / The address of one part is given to another
+    func testTheAddressOfOnePartIsGivenToAnother() throws {
+        for (a, b) in [("Part One", "Part Two"), ("Part 1: Theory", "Part 2: Applications"), ("Supp. 1", "Supp. 2"), ("Part 1 of 2", "Part 2 of 2"), ("Part 1", "Part 2")] {
+            let first = JournalIssue(year: "2025", volume: "90", label: "Issue 3 (\(a)) June 2025", url: url("current")), second = JournalIssue(year: "2025", volume: "90", label: "Issue 3 (\(b)) August 2025", url: url("current"))
+            var moved = first
+            moved.url = url("90-3a")
+            for found in [[second, moved], [second]] {
+                try keep([first], done: [read(first, "of one")])
+                XCTAssertEqual(take(found), Code.done)
+                XCTAssertEqual(try unfinished(), [second.url], "\(a)：\(found.count)")
+                XCTAssertEqual(try folder.list()?.issues.map(\.label), [second.label, first.label], a)
+            }
+            // 網址不同，新的那一頁只列出另一個 Part
+            var apart = second
+            apart.url = url("90-3b")
+            try keep([first], done: [read(first, "of one")])
+            XCTAssertEqual(take([apart]), Code.done)
+            XCTAssertEqual(try unfinished(), [apart.url], a)
+        }
+    }
+
+    /// 進度檔裡已經有新網址的那一行（清單上沒有）：兩行各留各的，寫出來的檔讀得回來。
+    func testALineForTheNewAddressIsAlreadyThere() throws {
+        var old = four[0]
+        old.url = url("old")
+        try keep([old], done: [read(old, "a"), read(four[0], "b")])
+        XCTAssertEqual(take([four[0]]), Code.done)
+        XCTAssertEqual(try folder.progress().map { $0.articles[0].title }, ["a", "b"])
+        XCTAssertEqual(try unfinished(), [])
+    }
+
     // spectra-scenario: journal-catalog / An address or a name is used again / The address of one issue is given to the next
     func testTheAddressOfOneIssueIsGivenToTheNext() throws {
         var third = four[2], fourth = four[3]
@@ -98,7 +129,7 @@ final class JournalCatalogListTests: JournalReaderTestCase {
         XCTAssertEqual(try folder.progress().map(\.status), [.read, .mismatch])
     }
 
-    /// 期別的寫法改了、網址沒變：同一期，不必重讀。
+    // spectra-scenario: journal-catalog / The journal published another issue / The website writes a label in another way
     func testTheWordingOfALabelChanged() throws {
         try keep([four[0]], done: [read(four[0])])
         let other = JournalIssue(year: "2025", volume: "90", label: "March 2025, issue 1", url: four[0].url)
@@ -111,6 +142,16 @@ final class JournalCatalogListTests: JournalReaderTestCase {
         try keep([old], done: [read(old)])
         XCTAssertEqual(take([new]), Code.done)
         XCTAssertEqual(try folder.progress().map(\.issue), [new])
+        // 多了月份：有字不同，新的那一項要讀；讀完之後文章相同，只算一期
+        let bare = JournalIssue(year: "2025", volume: "90", label: "Issue 1", url: four[0].url)
+        try keep([bare], done: [read(bare, "90-1-1")])
+        XCTAssertEqual(take([four[0]]), Code.done)
+        XCTAssertEqual(try folder.progress().map(\.issue), [bare])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [folder]).unfinished.map(\.issue), ["2025 v90 Issue 1 March 2025"])
+        startOver()
+        XCTAssertEqual(reader(site(four)).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
+        let check = try JournalCatalogCheck(folders: [folder])
+        XCTAssertEqual([check.issues, check.articles, check.listedTwice.count, check.unfinished.count], [1, 2, 1, 0])
         // 原來的寫法也還在清單上：那一行留給它，另一種寫法要讀
         try keep([four[0]], done: [read(four[0])])
         XCTAssertEqual(take([other, four[0]]), Code.done)
@@ -143,7 +184,7 @@ final class JournalCatalogListTests: JournalReaderTestCase {
         XCTAssertEqual(reader(safari).list(index: Self.index, layoutText: Data(layout.utf8)), Code.look)
         XCTAssertEqual(safari.requests, [Self.index, second])
         XCTAssertNil(try folder.list())
-        XCTAssertTrue(said.joined().contains("page=2"), said.joined(separator: "\n"))
+        XCTAssertTrue(said.joined().contains("page=2") && said.joined().contains("leave out a link back"), said.joined(separator: "\n"))
     }
 
     // MARK: 重讀
@@ -209,15 +250,17 @@ final class JournalCatalogListTests: JournalReaderTestCase {
             var random = SeededNumbers(seed), serial = 0, history: [String] = []
             try? FileManager.default.removeItem(atPath: folder.path)
             try folder.create()
+            let forms = ["", " (Part One)", " (Part Two)", " (Part 1: Theory)", " (Part 2: Practice)", " (Supp. 1)", " (Supp. 2)", " Part 1", " Part 2", " Spring", " Fall"].shuffled(using: &random)
+            // 同一個期號的每一期用不同的寫法，所以誰是誰有答案
             func new(_ k: Int) -> Real {
                 serial += 1
-                let named = Int.random(in: 0..<5, using: &random) == 0
-                return Real(id: serial, issue: JournalIssue(year: "19\(60 + k / 4)", volume: "\(k / 4 + 1)", label: named ? "Supplement" : "Issue \(k % 4 + 1) June 19\(60 + k / 4)", url: url("u\(serial)")))
+                let named = Int.random(in: 0..<5, using: &random) == 0, number = k % 3 + 1, year = "19\(60 + k / 12)"
+                return Real(id: serial, issue: JournalIssue(year: year, volume: "\(k / 12 + 1)", label: named ? "Supplement" : "Issue \(number)\(forms[k % 12 / 3]) June \(year)", url: url("u\(serial)")))
             }
             var real: [Real] = [], count = Int.random(in: 2...6, using: &random)
             for k in 0..<count { real.append(new(k)) }
             for step in 0..<4 {
-                let hidden = Set(real.filter { _ in Int.random(in: 0..<5, using: &random) == 0 }.map(\.id))
+                let hidden = Set(real.filter { _ in Int.random(in: 0..<3, using: &random) == 0 }.map(\.id))
                 let shown = real.filter { !hidden.contains($0.id) }
                 guard !shown.isEmpty else { continue }
                 history.append("shown \(shown.map { "\($0.id)=\($0.issue.year)/\($0.issue.label)/\($0.issue.url.suffix(4))" })")
@@ -229,16 +272,24 @@ final class JournalCatalogListTests: JournalReaderTestCase {
                     XCTAssertEqual(listed.filter { $0 == r.issue }.count, 1, why)
                     if let line = lines.first(where: { $0.issue.key == r.issue.key }) { XCTAssertEqual(line.articles.first?.title, "of \(r.id)", why) }
                 }
-                let before = lines.count
-                XCTAssertEqual(Set(lines.map { $0.articles.first?.title }).count, before, why)
+                let before = lines.count, check = try JournalCatalogCheck(folders: [folder])
+                XCTAssertEqual(check.contradictions, [], why)
+                // 讀過的每一篇都還在，重讀過的期別只算一次
+                XCTAssertEqual(check.articles, Set(lines.map { $0.articles.first?.title }).count, why)
                 // 讀其中幾期
-                for r in shown where !lines.contains(where: { $0.issue.key == r.issue.key }) && Bool.random(using: &random) { try folder.record(read(r.issue, "of \(r.id)")) }
+                for r in shown where !lines.contains(where: { $0.issue.key == r.issue.key }) && Bool.random(using: &random) {
+                    try folder.record(JournalProgressLine(issue: r.issue, retrieved: "t", status: .read, articles: [JournalArticle(title: "of \(r.id)", doi: "10.9999/\(r.id)", url: "https://journal.example.org/a/\(r.id)")]))
+                }
                 XCTAssertGreaterThanOrEqual(try folder.progress().count, before, why)
                 // 網站變了。同名的那一種不換網址：那樣誰都分不出來
                 for i in real.indices where real[i].issue.label != "Supplement" {
                     switch Int.random(in: 0..<8, using: &random) {
                     case 0: serial += 1; real[i].issue.url = url("u\(serial)")
-                    case 1: real[i].issue.label = real[i].issue.label.hasPrefix("Issue") ? "June, issue \(real[i].issue.label.split(separator: " ")[1])" : "Issue \(real[i].issue.label.split(separator: " ")[2]) (A (B) C)"
+                    case 1:   // 改寫法：期號搬到後面、拿掉月份，或多一個名稱
+                        let words = real[i].issue.label.split(separator: " ").map(String.init)
+                        if words[0] == "Issue" {
+                            real[i].issue.label = [(words.dropFirst(2) + words.prefix(2)).joined(separator: " "), words.filter { $0 != "June" }.joined(separator: " "), real[i].issue.label + " (A (B) C)"].randomElement(using: &random)!
+                        }
                     case 2 where i > 0 && real[i - 1].issue.label != "Supplement": serial += 1; real[i].issue.url = real[i - 1].issue.url; real[i - 1].issue.url = url("u\(serial)")
                     default: break
                     }

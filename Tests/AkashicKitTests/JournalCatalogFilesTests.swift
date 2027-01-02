@@ -159,6 +159,8 @@ final class JournalCatalogFilesTests: XCTestCase {
         XCTAssertEqual(try gaps("1-12", "15-20"), 1)
         XCTAssertEqual(try gaps("1-12", "12-20"), 0, "同一頁結束又開始")
         XCTAssertEqual(try gaps("1-12", "9-20"), 1)
+        XCTAssertEqual(try gaps("1-12", "S1-S8"), 0, "字首不同的兩種頁碼不比")
+        XCTAssertEqual(try gaps("S1-S8", "s12-20"), 1)
     }
 
     // spectra-scenario: journal-catalog / Two entries have the same number / Two parts of one number
@@ -262,23 +264,34 @@ final class JournalCatalogFilesTests: XCTestCase {
         XCTAssertEqual(try JournalCatalogCheck(folders: [f]).notOnTheList, ["2025 v90 Issue 2 April 2025"])
     }
 
-    /// 合刊與單刊、字母開頭的期號是不同的期別；沒有期號時看整個原文。
+    /// 每一個字都要相同，只有期號在前在後、標點、大小寫與連字號的種類不算。
     func testWhichEntriesAreTheSameIssue() {
         func id(_ label: String) -> String { JournalCatalogCheck.identity(JournalIssue(year: "", volume: "12", label: label, url: "")) }
         XCTAssertEqual(id("Issue 4 December 2024"), id("December 2024, issue 4"))
-        XCTAssertEqual(id("No. 2"), id("Number 2, June"))
+        XCTAssertEqual(id("Issue 4 (Part 1)"), id("issue 4, Part 1"))
+        for (a, b) in [("No. 2", "No. 2 June"), ("No. 2", "Issue 2"), ("Issue 1 Spring", "Issue 1 Fall"), ("Issue 1 Part 2", "Issue 2 Part 1"), ("Issue 4 Part 1 Section 2", "Issue 4 Part 2 Section 1"), ("Issue 4 (Part One)", "Issue 4 (Part Two)"), ("Issue 4 (Supp. 1)", "Issue 4 (Supp. 2)"),
+                       ("Issue 4 (Part 1 of 2)", "Issue 4 (Part 2 of 2)"), ("Issue 3 (Part 1: Theory)", "Issue 3 (Part 2: Applications)"), ("Issue 2 (Special Issue on Forecasting) June 2022", "June 2022, issue 2")] {
+            XCTAssertNotEqual(id(a), id(b), "\(a)／\(b)")
+        }
         XCTAssertNotEqual(id("Issue 1-2"), id("Issue 1"))
         XCTAssertNotEqual(id("Issue S1"), id("Issue 1"))
         XCTAssertNotEqual(id("Spring"), id("Autumn"))
         XCTAssertNotEqual(id("Issue 4 Part 1 December 1968"), id("December 1968, issue 4 Part 2"))
         XCTAssertNotEqual(id("Issue 1A"), id("Issue 1B"))
         XCTAssertNotEqual(id("Issue 4 Supplement"), id("Issue 4"))
-        XCTAssertEqual(id("Issue 2 (Special Issue on Forecasting) June 2022"), id("June 2022, issue 2"))
-        XCTAssertEqual(id("Issue 4 (Measures in the (PROMIS®) Initiative) December 2022"), id("Issue 4 December 2022"))
-        XCTAssertNotEqual(id("Issue 4 (Part 1)"), id("Issue 4 (Part 2)"))
-        XCTAssertEqual(id("Issue 4 (Part 1)"), id("Issue 4 Part 1 December 2022"))
-        XCTAssertNotEqual(id("Issue 4 (Pt. 1)"), id("Issue 4 (Pt. 2)"))
-        for hyphen in ["\u{2010}", "\u{2011}", "\u{2013}", "\u{2014}", "\u{2212}"] { XCTAssertEqual(id("Issues 1\(hyphen)2 March 2022"), id("Issue 1-2")) }
+        for hyphen in ["\u{2010}", "\u{2011}", "\u{2013}", "\u{2014}", "\u{2212}"] { XCTAssertEqual(id("Issue 1\(hyphen)2 March 2022"), id("March 2022, issue 1-2")) }
+        func number(_ label: String) -> String? { JournalCatalogCheck.parts(JournalIssue(year: "", volume: "12", label: label, url: "")).number?.value }
+        XCTAssertEqual([number("(The No. 5 (B) Effect) Issue 4"), number("Issue 4 (No. 5)"), number("No. 5"), number("Supplement")], ["4", "4", "5", nil], "期號先在括號外面找")
+        XCTAssertEqual(["Issues 3-4", "Numbers 3-4", "Nos. 3-4", "Number 3", "Nr. 3", "(The (No. 5) Effect) (No. 6) Issue 4"].map(number), ["3-4", "3-4", "3-4", "3", "3", "4"])
+    }
+
+    /// 人少寫的字：月份、季節、括號裡的名稱可以省；兩邊都寫了而不同，就是兩期。
+    func testWhatAPersonMayHaveLeftOut() {
+        func may(_ written: String, _ listed: String) -> Bool { JournalCatalogCheck.mayBe(JournalIssue(year: "1968", volume: "33", label: written, url: ""), JournalIssue(year: "1968", volume: "33", label: listed, url: "")) }
+        for (a, b) in [("Issue 4", "Issue 4 December 1968"), ("No. 4", "Issue 4 Dec 1968"), ("Issue 4", "Issue 4 (Part One)"), ("Issue 4 (A Name)", "Issue 4"), ("Supplement", "Supplement"), ("Summer Supplement", "Supplement"),
+                       ("Spring", "Spring 1968"), ("Issue 4 Sept", "Issue 4 September")] { XCTAssertTrue(may(a, b), "\(a)／\(b)") }
+        for (a, b) in [("Issue 4", "Issue 3"), ("Issue 4 (Pt. 2)", "Issue 4 (Pt. 1)"), ("Issue 4 (Supp. 2)", "Issue 4 (Supp. 1)"), ("Summer Supplement", "Winter Supplement"), ("Spring", "Supplement"), ("Spring", "Fall"), ("Issue 1 Spring", "Issue 1 Fall"),
+                       ("Supplement", "Issue 4 Supplement"), ("Marginal Notes", "March Notes")] { XCTAssertFalse(may(a, b), "\(a)／\(b)") }
     }
 
     // spectra-scenario: journal-catalog / The journal changed its publisher / A special issue has parentheses inside its name
@@ -287,20 +300,58 @@ final class JournalCatalogFilesTests: XCTestCase {
         let short = JournalIssue(year: "2022", volume: "87", label: "Issue 4 December 2022", url: "https://new.example.org/87/4")
         let a = try folder("long", source: "https://old.example.com/all", [long], [read(long, [article("x", doi: "10.9999/1")])])
         let b = try folder("short", source: "https://new.example.org/all", [short])
-        XCTAssertTrue(try JournalCatalogCheck(folders: [a, b]).complete)
-        try b.write([read(short, [article("x", doi: "10.9999/1")])])
-        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).contradictions, [])
-        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).articles, 1)
+        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url), [short.url], "寫法不同：要讀")
+        // 兩個網站的文章網址不同，DOI 相同
+        try b.write([read(short, [article("on the new website", doi: "10.9999/1"), article("new", doi: "10.9999/2")])])
+        let check = try JournalCatalogCheck(folders: [a, b])
+        XCTAssertEqual(check.contradictions, [])
+        XCTAssertEqual([check.issues, check.articles], [1, 2])
+        XCTAssertEqual(check.onTwoWebsites, ["2022 v87 \(long.label) | 2022 v87 \(short.label)"])
+        XCTAssertEqual(check.listedTwice, [])
+        // 文章不是一邊全在另一邊裡：不併，同一個 DOI 照樣列成矛盾
+        try b.write([read(short, [article("other", doi: "10.9999/3")])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).issues, 2)
+        try a.write([read(long, [article("x", doi: "10.9999/1"), article("own", doi: "10.9999/4")])])
+        try b.write([read(short, [article("on the new website", doi: "10.9999/1"), article("new", doi: "10.9999/2")])])
+        let apart = try JournalCatalogCheck(folders: [a, b])
+        XCTAssertEqual([apart.issues, apart.onTwoWebsites.count], [2, 0])
+        XCTAssertEqual(apart.contradictions.map(\.doi), ["10.9999/1"])
+        // 沒有讀完的那一行（人手改過的檔）不因為文章相同就算讀完
+        try b.write([JournalProgressLine(issue: short, retrieved: "t", status: .mismatch, articles: [article("x", doi: "10.9999/1")])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url), [short.url])
+        try a.write([read(long, [article("x", doi: "10.9999/1")])])
+        // 期號不同，文章卻相同：有一期讀到別期的頁面
+        let third = JournalIssue(year: "2022", volume: "87", label: "Issue 3 September 2022", url: "https://new.example.org/87/3")
+        let c = try folder("third", source: "https://new.example.org/all", [third], [read(third, [article("x", doi: "10.9999/1")])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [a, c]).contradictions.map(\.doi), ["10.9999/1"])
+    }
+
+    /// 沒有 DOI 的期別，以文章的網址認。
+    func testAnIssueWithoutDOIsIsKnownByItsAddresses() throws {
+        let old = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://journal.example.org/33/s1", notShown: true), new = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://journal.example.org/33/s3")
+        let f = try folder("moved", [new, old], [read(old, [article("x", doi: nil)]), read(new, [article("x", doi: nil)])])
+        let check = try JournalCatalogCheck(folders: [f])
+        XCTAssertEqual([check.issues, check.articles], [1, 1])
+        XCTAssertEqual(check.listedTwice, ["1968 v33 Supplement \(new.url) | 1968 v33 Supplement \(old.url)"])
+        XCTAssertEqual(check.onTwoWebsites, [])
+        // 兩項網站現在都列著：不併
+        var both = old
+        both.notShown = nil
+        try f.write(JournalIssueList(source: "https://journal.example.org/all", retrieved: "t", issues: [new, both]))
+        XCTAssertEqual(try JournalCatalogCheck(folders: [f]).issues, 2)
     }
 
     // spectra-scenario: journal-catalog / The journal changed its publisher / Two parts in parentheses on two websites
     func testTwoPartsInParenthesesOnTwoWebsites() throws {
-        let parts = [1, 2].map { JournalIssue(year: "1968", volume: "33", label: "Issue 4 (Part \($0))", url: "https://journal.example.org/33/4-\($0)") }
-        let a = try folder("part1", [parts[0]], [read(parts[0], [article("x", doi: "10.9999/1")])]), b = try folder("part2", [parts[1]])
-        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url), [parts[1].url])
+        for (k, names) in [["Part 1", "Part 2"], ["Part One", "Part Two"], ["Pt. 1", "Pt. 2"], ["Supp. 1", "Supp. 2"], ["Part 1 of 2", "Part 2 of 2"], ["Part 1: Theory", "Part 2: Applications"]].enumerated() {
+            let parts = names.enumerated().map { JournalIssue(year: "1968", volume: "33", label: "Issue 4 (\($1))", url: "https://journal.example.org/33/4-\($0)") }
+            let a = try folder("part1-\(k)", [parts[0]], [read(parts[0], [article("x", doi: "10.9999/1")])]), b = try folder("part2-\(k)", [parts[1]])
+            XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url), [parts[1].url], names[0])
+        }
     }
 
-    /// 兩個網站、同一批期別、各自的寫法（月份、次序、巢狀的專刊名稱、連字號）：每一期恰好配成一對，讀過一邊就算完成，沒有假的矛盾。從 `check` 進去。
+    /// 兩個網站、同一批期別、各自的寫法（月份、次序、巢狀的專刊名稱、`Part` 的各種寫法、連字號），有的期別只在一個網站上。只讀了第一個網站時，
+    /// 第二個網站上算完成的，每一個字都和第一個網站的同一期相同；兩邊都讀完之後，兩邊都有的恰好配成一對，沒有假的矛盾。從 `check` 進去。
     func testTwoWritingsOfTheSameIssuesArePaired() throws {
         let months = ["March", "June", "September", "December"], words = ["Measures", "of", "the", "PROMIS®", "Initiative", "Item 2", "Part of a Series", "No. 5", "May"]
         for seed in 1...200 as ClosedRange<UInt64> {
@@ -311,20 +362,26 @@ final class JournalCatalogFilesTests: XCTestCase {
             func label(_ k: Int, _ part: String) -> String {
                 let hyphen = ["-", "\u{2010}", "\u{2011}", "\u{2013}", "\u{2212}"].randomElement(using: &random)!
                 let number = k == 3 ? "3\(hyphen)4" : "\(k)", when = months[k - 1] + " 2022", special = Bool.random(using: &random) ? " " + name(2) : ""
-                let plain = "\(["Issue", "No.", "issues", "Number"].randomElement(using: &random)!) \(number)"
+                let plain = "\(["Issue", "Issue", "Issue", "No."].randomElement(using: &random)!) \(number)"
                 let more = part.isEmpty ? "" : Bool.random(using: &random) ? " \(part)" : " (\(part))"
                 return Bool.random(using: &random) ? "\(plain)\(more)\(special) \(when)" : "\(when), \(plain)\(special)\(more)"
             }
-            let all = (1...3).flatMap { k in Int.random(in: 0..<3, using: &random) == 0 ? [(k, "Part 1"), (k, "Part 2")] : [(k, "")] }
-            let sites = [0, 1].map { s in all.enumerated().map { JournalIssue(year: "2022", volume: "87", label: label($1.0, $1.1), url: "https://s\(s).example.org/\($0)") } }
-            let why = "seed \(seed): \(sites.map { $0.map(\.label) })"
-            let lines = sites.map { $0.enumerated().map { read($1, [article("t", doi: "10.9999/\($0)")]) } }
-            let a = try folder("a\(seed)", sites[0], lines[0]), b = try folder("b\(seed)", sites[1])
-            let half = try JournalCatalogCheck(folders: [a, b])
-            XCTAssertEqual([half.issues, half.onTwoWebsites.count, half.unfinished.count], [all.count, all.count, 0], why)
+            let forms = [["Part 1", "Part 2"], ["Part One", "Part Two"], ["Supp. 1", "Supp. 2"], ["Part 1 of 2", "Part 2 of 2"], ["Part 1: Theory", "Part 2: Practice"]]
+            let all = (1...3).flatMap { k in Int.random(in: 0..<2, using: &random) == 0 ? forms.randomElement(using: &random)!.map { (k, $0) } : [(k, "")] }
+            let on = all.map { _ in [[0, 1], [0], [1]].randomElement(using: &random)! }
+            // 每個網站上的期別：第幾個（誰是誰由這裡記，不用程式的判法）與它的寫法
+            let sites = [0, 1].map { s in all.indices.filter { on[$0].contains(s) }.map { (id: $0, issue: JournalIssue(year: "2022", volume: "87", label: label(all[$0].0, all[$0].1), url: "https://s\(s).example.org/\($0)")) } }
+            let why = "seed \(seed): \(sites.map { $0.map { "\($0.id) \($0.issue.label)" } })"
+            let lines = sites.map { $0.map { read($0.issue, [article("t", doi: "10.9999/\($0.id)")]) } }
+            let a = try folder("a\(seed)", sites[0].map(\.issue), lines[0]), b = try folder("b\(seed)", sites[1].map(\.issue))
+            let open = Set(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url))
+            XCTAssertTrue(open.isSubset(of: sites[1].map(\.issue.url)), why)
+            // 同一期的兩個寫法，字（不看次序與標點）有沒有差
+            func letters(_ i: JournalIssue) -> [String] { i.label.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).sorted() }
+            for other in sites[1] where !open.contains(other.issue.url) { XCTAssertEqual(sites[0].first { $0.id == other.id }.map { letters($0.issue) }, letters(other.issue), why) }
             try b.write(lines[1])
             let both = try JournalCatalogCheck(folders: [a, b])
-            XCTAssertEqual([both.contradictions.count, both.articles], [0, all.count], why)
+            XCTAssertEqual([both.contradictions.count, both.articles, both.issues, both.onTwoWebsites.count, both.unfinished.count], [0, all.count, all.count, on.filter { $0.count == 2 }.count, 0], why)
         }
     }
 
@@ -343,6 +400,46 @@ final class JournalCatalogFilesTests: XCTestCase {
         XCTAssertThrowsError(try f.mark(.absent, year: "1968", volume: "33", label: "Issue 4", note: "n", at: "t")) { XCTAssertTrue("\($0)".contains(part.label), "\($0)") }
         XCTAssertEqual(try f.list()?.issues, [part])
         XCTAssertEqual(try f.mark(.absent, year: "1968", volume: "33", label: "Issue 4 Part 2", note: "n", at: "t").status, .absent, "另一部分可以記")
+    }
+
+    // spectra-scenario: journal-catalog / A person judges an issue / A season is added to a label without a number
+    func testASeasonIsAddedToALabelWithoutANumber() throws {
+        let there = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://journal.example.org/33/s")
+        let f = try folder("season", [there])
+        XCTAssertThrowsError(try f.mark(.absent, year: "1968", volume: "33", label: "Summer Supplement", note: "n", at: "t"))
+        XCTAssertEqual(try f.list()?.issues, [there])
+    }
+
+    // spectra-scenario: journal-catalog / A person judges an issue / Two entries with the same year, volume and label
+    func testTwoEntriesAreToldApartByTheirAddress() throws {
+        let new = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://journal.example.org/33/s3"), old = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://journal.example.org/33/s1", notShown: true)
+        let f = try folder("same", [new, old], [read(new, [article("x", doi: "10.9999/1")])])
+        XCTAssertThrowsError(try f.mark(.absent, year: "1968", volume: "33", label: "Supplement", note: "n", at: "t")) {
+            XCTAssertTrue("\($0)".contains("--url-file") && "\($0)".contains(new.url) && "\($0)".contains(old.url) && !"\($0)".contains("--year"), "\($0)")
+        }
+        XCTAssertThrowsError(try f.mark(.absent, year: "1968", volume: "33", label: "Supplement", url: "https://journal.example.org/33/s9", note: "n", at: "t"), "沒有這個網址的不會加進去")
+        XCTAssertThrowsError(try f.mark(.absent, year: "1968", volume: "33", label: "Issue 4", url: "https://journal.example.org/33/4", note: "n", at: "t"), "給了網址就是指清單上的一項")
+        XCTAssertEqual(try f.list()?.issues.count, 2)
+        XCTAssertEqual(try f.mark(.absent, year: "1968", volume: "33", label: "Supplement", url: old.url, note: "now at s3", at: "t").url, old.url)
+        XCTAssertTrue(try JournalCatalogCheck(folders: [f]).complete)
+    }
+
+    // spectra-scenario: journal-catalog / A person judges an issue / A file cannot be written
+    func testAFileCannotBeWritten() throws {
+        for name in ["progress.ndjson", "issues.json"] {
+            let f = try folder("link \(name)", [issue90(1)]), elsewhere = base.appendingPathComponent("elsewhere \(name)").path
+            try FileManager.default.moveItem(atPath: f.path + "/" + name, toPath: elsewhere)
+            try FileManager.default.createSymbolicLink(atPath: f.path + "/" + name, withDestinationPath: elsewhere)
+            XCTAssertThrowsError(try f.mark(.absent, year: "1947", volume: "12", label: "Issue 3", note: "n", at: "t"), name)
+            XCTAssertEqual(try f.list()?.issues, [issue90(1)], name)
+            XCTAssertEqual(try f.progress(), [], name)
+        }
+    }
+
+    /// 頁碼前的字母不同就不比。
+    func testPagesWithAnotherLetterAreNotCompared() throws {
+        let f = try folder("letters", [issue90(1)], [read(issue90(1), [article("one", pages: "1-11", doi: "10.9999/1"), article("two", pages: "S12-S20", doi: "10.9999/2"), article("three", pages: "S30-S40", doi: "10.9999/3")])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [f]).pagesDoNotJoin.map(\.before), ["three"])
     }
 
     // spectra-scenario: journal-catalog / A person judges an issue / An issue without an address has no page to look at

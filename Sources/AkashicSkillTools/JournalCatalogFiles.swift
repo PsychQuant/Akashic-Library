@@ -36,9 +36,15 @@ public struct JournalIssueList: Codable, Equatable {
         self.source = source; self.retrieved = retrieved; self.issues = issues
     }
 
-    /// 這一卷、這個期別原文的那幾項；給了年就連年也要相同。
-    func find(year: String?, volume: String, label: String) -> [JournalIssue] {
-        issues.filter { $0.isCalled(label, volume: volume) && (year.map { JournalText.words($0) } ?? JournalText.words($0.year)) == JournalText.words($0.year) }
+    /// 人指名的那一項：卷與期別原文，另外給了年或網址就也要相同。沒有是 nil；不只一項時說出怎麼分。
+    func named(year: String?, volume: String, label: String, url: String?) throws -> JournalIssue? {
+        let hits = issues.filter { i in
+            i.isCalled(label, volume: volume) && year.map { JournalText.words($0) == JournalText.words(i.year) } != false && url.map { JournalText.address(JournalText.withoutFragment($0)) == i.url } != false
+        }
+        guard hits.count > 1 else { return hits.first }
+        guard Set(hits.map { JournalText.words($0.year) }).count == 1 else { throw SkillToolError.failure("\(hits.count) issues on the list have this volume and label: give --year too") }
+        throw SkillToolError.failure("\(hits.count) issues on the list have this year, volume and label: give the address of the one you mean with --url-file. They are "
+                                     + hits.map { $0.url.isEmpty ? "one without an address" : displaySafeInvisible($0.url, max: 300) }.joined(separator: " and "))
     }
 }
 
@@ -96,7 +102,7 @@ public struct JournalProgressLine: Codable, Equatable {
 }
 
 /// 一個期刊網站的資料夾：`issues.json`、`progress.ndjson`、`layout.json`，讀取期間另有 `tab.txt`（自己的分頁的記號）、`.last-request`
-/// （最後一次對網站發請求的時間）、`.stopped-at`（停下來、沒有寫進進度檔的期別與結束碼）與 `.lock`。
+/// （最後一次對網站發請求的時間）、`.stopped-at`（停下過的期別：結束碼、時間與分頁的網址）與 `.lock`。
 ///
 /// 每一次寫都是同目錄暫存檔加 `rename`（`OutputFile.replace`）：中斷時留下的是上一次完整的檔，不會有半行。
 public struct JournalFolder {
@@ -210,17 +216,22 @@ public struct JournalFolder {
 
     func write(lastRequest time: Double) throws { try OutputFile.replace(path: requestFile, with: Data("\(time)\n".utf8)) }
 
-    /// 讀到一半停下來、所以沒有那一行的期別，與那一次的結束碼（一行一期：結束碼、tab、`JournalIssue.key`）。讀不懂的行略過：它只影響次序。
-    func stoppedAt() throws -> [String: Int32] {
+    /// 停在一期的那一次：結束碼、時間（1970 年起的秒數）、分頁那時要去的網址。
+    struct Stopped: Equatable { var code: Int32; var time: Double; var address: String }
+
+    /// 停下過的期別（一行一期：結束碼、時間、網址、`JournalIssue.key`，以 tab 隔開）。讀不懂的行略過：它只影響次序。
+    func stoppedAt() throws -> [String: Stopped] {
         let lines = try data(stoppedFile).map { String(decoding: $0, as: UTF8.self).split(separator: "\n") } ?? []
         return Dictionary(lines.compactMap { line in
-            let parts = line.split(separator: "\t", maxSplits: 1)
-            return parts.count == 2 ? Int32(parts[0]).map { (String(parts[1]), $0) } : nil
+            let parts = line.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 4, let code = Int32(parts[0]), let time = Double(parts[1]) else { return nil }
+            return (parts[3], Stopped(code: code, time: time, address: parts[2]))
         }, uniquingKeysWith: { $1 })
     }
 
-    func write(stoppedAt issues: [String: Int32]) throws {
-        try OutputFile.replace(path: stoppedFile, with: Data(issues.sorted { $0.key < $1.key }.map { "\($0.value)\t\($0.key)\n" }.joined().utf8))   // display-safe-exempt: $0.key 寫進這個資料夾自己的檔，不印出來
+    func write(stoppedAt issues: [String: Stopped]) throws {
+        let lines = issues.sorted { $0.key < $1.key }.map { "\($0.value.code)\t\($0.value.time)\t\($0.value.address)\t\($0.key)\n" }   // display-safe-exempt: $0.key 與網址寫進這個資料夾自己的檔，不印出來
+        try OutputFile.replace(path: stoppedFile, with: Data(lines.joined().utf8))
     }
 
     /// 還沒有進度檔就寫一份空的。
@@ -231,12 +242,11 @@ public struct JournalFolder {
     /// 新取的清單併進舊的：網站這次列的全部收下；舊的一項若是這次的某一項，就由它取代，讀過的那一行跟著換成它的年、卷、期別與網址，不必重讀。
     /// 配不上的舊項目留著——有連結的記成 `notShown`（頁面可能只畫出一部分），人標過 `absent` 的照舊。
     ///
-    /// 一項只配一項，依序試：四樣都相同；同一個網址而且是同一期（`JournalCatalogCheck.identity`：只有寫法不同）；換了網址——這一期有期號，而且在
-    /// 舊的與新的清單裡都恰好一項；人標過 `absent`、沒有網址的那一項，這次有了同一期（那一行沒有文章，不會算錯）。沒有期號的名稱（`Supplement`）同一卷可以有好幾個，各只列出一個時也分不出是不是同一個。
-    /// 其餘都不配：寧可重讀一期，不把一期的文章算到另一期。
-    /// 沒有網址的那一行（人記的 `absent`）這時有了連結，就連同那一行拿掉，要讀。
+    /// 一項只配一項，而且期別的每一個字都要相同（`JournalCatalogCheck.identity`）：網址也相同；或換了網址，而這一期有期號，在舊的與新的清單裡都恰好一項——
+    /// 沒有期號的名稱（`Supplement`）同一卷可以有好幾個，分不出是不是同一個。有一個字不同就不配，寧可重讀一期，不把一期的文章算到另一期。
+    /// 人記的 `absent`（沒有網址）這時可能有了連結（`mayBe`），就連同那一行拿掉，要讀：那一行沒有文章，不會算錯。
     static func merge(found: [JournalIssue], into old: JournalIssueList?, progress: [JournalProgressLine]) -> (issues: [JournalIssue], progress: [JournalProgressLine], new: Int) {
-        let before = old?.issues ?? [], numbered = before.map { JournalCatalogCheck.parts($0).number != nil }
+        let before = old?.issues ?? []
         let names = before.map(JournalCatalogCheck.identity), foundNames = found.map(JournalCatalogCheck.identity)
         let byName = Dictionary(grouping: found.indices, by: { foundNames[$0] }), howMany = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
         var match: [Int: Int] = [:], taken = Set<Int>()
@@ -247,8 +257,10 @@ public struct JournalFolder {
         }
         pair { before[$0].key == found[$1].key }
         pair { before[$0].url == found[$1].url }
-        pair { i, _ in before[i].url.isEmpty }
-        pair { i, _ in numbered[i] && howMany[names[i]] == 1 && byName[names[i]]?.count == 1 }
+        pair { i, _ in JournalCatalogCheck.parts(before[i]).number != nil && howMany[names[i]] == 1 && byName[names[i]]?.count == 1 }
+        for i in before.indices where match[i] == nil && before[i].url.isEmpty {
+            if let f = found.indices.first(where: { !taken.contains($0) && JournalCatalogCheck.mayBe(before[i], found[$0]) }) { match[i] = f; taken.insert(f) }
+        }
         let kept = before.indices.filter { match[$0] == nil }.map { i -> JournalIssue in
             var issue = before[i]
             if !issue.url.isEmpty { issue.notShown = true }
@@ -278,19 +290,19 @@ public struct JournalFolder {
     }
 
     /// `mark`：記下人看過的判斷。`absent` 的期別不在清單上就加進去（沒有網址）；另外兩種要在清單上。已經讀到文章的那一行不會被蓋掉。
-    public func mark(_ judgement: Judgement, year: String?, volume: String, label: String, note: String, at time: String) throws -> JournalProgressLine {
+    /// `url`：同一年、卷、期別在清單上不只一項時，指出是哪一項。
+    public func mark(_ judgement: Judgement, year: String?, volume: String, label: String, url: String? = nil, note: String, at time: String) throws -> JournalProgressLine {
         let note = JournalText.collapsed(WebRead.clean(note, limit: 2000).text)
         guard !note.isEmpty else { throw SkillToolError.failure("a judgement needs a note: what was seen, and where") }
         guard let fd = try lock() else { throw SkillToolError.failure("another journal-toc is working in this folder") }
         defer { close(fd) }
         guard var list = try list() else { throw SkillToolError.failure("there is no issues.json in \(displaySafeInvisible(path, max: 300)): run journal-toc list first") }
         let named = JournalIssue(year: JournalText.collapsed(year ?? ""), volume: JournalText.collapsed(volume), label: JournalText.collapsed(label), url: "")
-        let hits = list.find(year: year, volume: volume, label: label)
-        guard hits.count <= 1 else { throw SkillToolError.failure("\(hits.count) issues on the list have this volume and label: give --year too") }
+        let hit = try list.named(year: year, volume: volume, label: label, url: url)
         let lines = try progress()   // 在寫任何檔之前讀：進度檔壞了就什麼都不改
         let issue: JournalIssue
         var heading: String?
-        if let hit = hits.first {
+        if let hit {
             guard judgement != .absent || hit.url.isEmpty || hit.notShown == true else {
                 throw SkillToolError.failure("the website links to this issue (\(displaySafeInvisible(hit.url, max: 300))), so it is not absent")
             }
@@ -309,22 +321,22 @@ public struct JournalFolder {
             }
             issue = hit
         } else {
-            guard judgement == .absent else { throw SkillToolError.failure("no issue on the list has this volume and label") }
+            guard judgement == .absent, url == nil else { throw SkillToolError.failure("no issue on the list has this volume and label\(url == nil ? "" : ", and this address")") }
             guard !JournalText.words(named.year).isEmpty, !JournalText.words(volume).isEmpty, !JournalText.words(label).isEmpty else {
                 throw SkillToolError.failure("an issue that is not on the list needs a year, a volume and a label")
             }
-            // 期號相同而給的字沒有比清單上的多，多半是少打了月份或 `Part 1`：加進去會讓真的那一期看起來有兩筆
-            let given = JournalCatalogCheck.parts(named)
-            if let close = list.issues.first(where: { let p = JournalCatalogCheck.parts($0); return p.volume == given.volume && p.number == given.number && Set(given.rest).isSubset(of: p.rest) }) {
+            // 多半是少打了月份或 `Part 1`：加進去會讓真的那一期看起來有兩筆
+            if let close = list.issues.first(where: { JournalCatalogCheck.mayBe(named, $0) }) {
                 throw SkillToolError.failure("the list has this volume and number as \"\(displaySafeInvisible(close.label, max: 300))\": give that label")
             }
             issue = named
             list.issues.append(issue)
-            try write(list)
         }
         let state: JournalIssueState = judgement == .absent ? .absent : judgement == .noArticles ? .read : .mismatch
         let line = JournalProgressLine(issue: issue, retrieved: time, status: state, heading: heading, note: note, headingAccepted: judgement == .wrongHeading ? true : nil)
         try record(line)
+        // 新加的一項：清單最後才寫。寫不進去就把那一行也拿掉——拒絕的時候兩個檔都和原來一樣
+        if hit == nil { do { try write(list) } catch { try? write(lines); throw error } }
         return line
     }
 }

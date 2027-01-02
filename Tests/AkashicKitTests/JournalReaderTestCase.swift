@@ -9,11 +9,13 @@ class JournalReaderTestCase: XCTestCase {
     var folder: JournalFolder!
     var sleeps: [Double] = []
     var said: [String] = []
+    /// 給了就用這個時鐘，每問一次走一秒；沒給就是真的時間
+    var clock: Date?
 
     override func setUpWithError() throws {
         folder = JournalFolder(path: FileManager.default.temporaryDirectory.appendingPathComponent("journal-toc-\(UUID().uuidString)").path)
         try folder.create()
-        sleeps = []; said = []
+        sleeps = []; said = []; clock = nil
     }
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(atPath: folder.path) }
@@ -63,7 +65,7 @@ class JournalReaderTestCase: XCTestCase {
     func site(_ issues: [JournalIssue]) -> FakeSafari { FakeSafari(Dictionary(uniqueKeysWithValues: issues.map { ($0.url, page($0)) })) }
 
     func reader(_ browser: FakeSafari) -> JournalContentsReader {
-        JournalContentsReader(browser: browser, profile: FakeSafari.profile, folder: folder, sleeper: { self.sleeps.append($0) },
+        JournalContentsReader(browser: browser, profile: FakeSafari.profile, folder: folder, sleeper: { self.sleeps.append($0); self.clock?.addTimeInterval($0) }, now: { self.clock?.addTimeInterval(1); return self.clock ?? Date() },
                               out: { self.said.append($0) }, err: { self.said.append($0) })
     }
 

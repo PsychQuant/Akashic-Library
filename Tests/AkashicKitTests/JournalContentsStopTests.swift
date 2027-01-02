@@ -237,7 +237,7 @@ final class JournalContentsStopTests: JournalReaderTestCase {
         XCTAssertEqual(safari.requests, [four[0].url])
     }
 
-    /// 人在別的分頁瀏覽，不會被當成這次執行的分頁：自己的分頁被關掉就說關掉。
+    /// 人在別的分頁瀏覽，不會被當成這次執行的分頁：自己的分頁不見了，就說它被關掉或被網站帶走，不提別的分頁。
     func testAnotherTabOfThePersonIsNotTakenForThisOne() throws {
         try keep(four)
         let safari = site(four)

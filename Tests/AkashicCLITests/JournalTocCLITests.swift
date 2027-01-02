@@ -81,6 +81,22 @@ final class JournalTocCLITests: XCTestCase {
         XCTAssertEqual(try cli(["mark", "--dir", folder(), "--as", "read", "--volume", "12", "--label", "Issue 4 December 1947", "--note", "x"]).status, 64)
     }
 
+    /// 年、卷、期別都相同的兩項：不指定就拒絕並印出兩個網址，`--url-file` 指定其中一項。
+    func testOneOfTwoEntriesIsNamedByItsAddress() throws {
+        let entries = ["s3", "s1"].map { #"{"year":"1968","volume":"33","label":"Supplement","url":"https://journal.example.org/33/\#($0)"\#($0 == "s1" ? #","notShown":true"# : "")}"# }
+        _ = try write("j/issues.json", #"{"source":"https://journal.example.org/all","retrieved":"t","issues":[\#(entries.joined(separator: ","))]}"#)
+        _ = try write("j/progress.ndjson", "")
+        let dir = base.appendingPathComponent("j").path
+        let args = ["mark", "--dir", dir, "--as", "absent", "--year", "1968", "--volume", "33", "--label", "Supplement", "--note", "This is the entry at s3."]
+        let refused = try cli(args)
+        XCTAssertEqual(refused.status, 64, refused.output)
+        for needle in ["--url-file", "https://journal.example.org/33/s3", "https://journal.example.org/33/s1"] { XCTAssertTrue(refused.output.contains(needle), refused.output) }
+        let r = try cli(args + ["--url-file", write("entry.txt", "https://journal.example.org/33/s1\n")])
+        XCTAssertEqual(r.status, 0, r.output)
+        XCTAssertTrue(try String(contentsOfFile: dir + "/progress.ndjson", encoding: .utf8).contains(#""url":"https://journal.example.org/33/s1""#))
+        XCTAssertEqual(try cli(args + ["--url-file", base.appendingPathComponent("none.txt").path]).status, 64)
+    }
+
     // spectra-scenario: journal-catalog / A program reads the check / The check in JSON
     func testCheckPrintsJSON() throws {
         let r = try cli(["check", "--dir", folder(), "--json"])
@@ -104,6 +120,7 @@ final class JournalTocCLITests: XCTestCase {
                      ["read", "--max", "0"] + common,
                      ["read", "--volume", "12"] + common,                                                                // 卷與期別要一起給
                      ["read", "--year", "1947"] + common,
+                     ["read", "--url-file", good] + common,
                      ["read", "--max", "1", "--volume", "12", "--label", "Issue 4"] + common] {
             let r = try cli(args)
             XCTAssertEqual(r.status, 64, "\(args)\n\(r.output)")

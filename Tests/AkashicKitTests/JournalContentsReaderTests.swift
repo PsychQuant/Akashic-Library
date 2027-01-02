@@ -183,6 +183,62 @@ final class JournalContentsReaderTests: JournalReaderTestCase {
         XCTAssertEqual(try folder.progress(), [line])
     }
 
+    // spectra-scenario: journal-catalog / The website printed a wrong heading / The accepted heading is not there for once
+    func testTheAcceptedHeadingIsNotThereForOnce() throws {
+        let line = JournalProgressLine(issue: four[0], retrieved: "2027-01-01T00:00:00+09:00", status: .mismatch, heading: "Volume 90 - Issue 3 - June 2025", note: "looked", headingAccepted: true)
+        try keep([four[0]], done: [line])
+        let safari = site(four)
+        safari.pages[four[0].url] = page(four[3])
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.look)
+        XCTAssertEqual(try folder.progress(), [line])
+        XCTAssertTrue(said.joined().contains("that judgement stays"), said.joined(separator: "\n"))
+        safari.pages[four[0].url] = page(four[2])
+        startOver()
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(try folder.progress().map(\.note), ["looked"])
+    }
+
+    // spectra-scenario: journal-catalog / The website printed a wrong heading / Only the first of two pages has the wrong heading
+    func testOnlyTheFirstOfTwoPagesHasTheWrongHeading() throws {
+        let wrong = "Volume 90 - Issue 3 - June 2025"
+        try keep([four[0]], done: [JournalProgressLine(issue: four[0], retrieved: "t", status: .mismatch, heading: wrong, note: "looked", headingAccepted: true)])
+        let safari = FakeSafari([four[0].url: .init(bodies: [body(wrong, articles: 1...20, of: "90-1", page: (1, 2))]),
+                                 four[0].url + "?pageNum=2": .init(bodies: [body("Volume 90 - Issue 1 - March 2025", articles: 21...26, of: "90-1", page: (2, 2))])])
+        for _ in 1...2 {   // 第二次是重讀
+            XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: (nil, "90", four[0].label)), Code.done, said.joined(separator: "\n"))
+            let line = try XCTUnwrap(folder.progress().first)
+            XCTAssertEqual([line.status.rawValue, line.heading, line.note, String(line.count)], ["read", wrong, "looked", "26"])
+            XCTAssertEqual(line.headingAccepted, true)
+        }
+    }
+
+    /// 連結只寫上一頁與下一頁、沒有頁碼的四頁：讀過的不再走回去。
+    func testFourPagesWithLinksBackAndForthOnly() throws {
+        try keep([four[0]])
+        let pages = [four[0].url] + (2...4).map { four[0].url + "?pageNum=\($0)" }
+        func contents(_ k: Int) -> [String: Any] {
+            var b = body("Volume 90 - Issue 1 - March 2025", articles: (k * 5 - 4)...(k * 5), of: "90-1", page: (k, 4))
+            b["more"] = [k - 1, k + 1].filter { (1...4).contains($0) }.map { ["url": pages[$0 - 1], "text": $0 < k ? "Previous" : "Next"] }
+            return b
+        }
+        let safari = FakeSafari(Dictionary(uniqueKeysWithValues: pages.enumerated().map { ($1, .init(bodies: [contents($0 + 1)])) }))
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(safari.requests, pages)
+        XCTAssertEqual(try folder.progress().map(\.count), [20])
+    }
+
+    // spectra-scenario: journal-catalog / One issue is read again / One of two entries with the same name
+    func testOneOfTwoEntriesWithTheSameNameIsRead() throws {
+        let twins = ["90-1", "90-2"].map { JournalIssue(year: "2025", volume: "90", label: "Supplement", url: url($0)) }
+        try keep(twins)
+        let safari = FakeSafari(Dictionary(uniqueKeysWithValues: twins.map { ($0.url, .init(bodies: [body("Volume 90 - Supplement", of: String($0.url.suffix(4)))])) }))
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: ("2025", "90", "Supplement")), Code.usage)
+        XCTAssertTrue(said.joined().contains("--url-file"), said.joined(separator: "\n"))
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: ("2025", "90", "Supplement"), address: twins[1].url), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(safari.requests, [twins[1].url])
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: nil, only: ("2025", "90", "Supplement"), address: url("90-9")), Code.usage)
+    }
+
     /// 第三頁讀不到時只重試第三頁，不從第一頁重來。
     func testOnlyThePageThatFailedIsTriedAgain() throws {
         try keep([four[0]])

@@ -4,12 +4,13 @@ import AkashicCore
 /// `akashic journal-toc check`（#958）：只看檔案，列出還沒完成的期別，與可能讀錯的地方。不碰瀏覽器、不寫任何檔。
 ///
 /// **完成**看的是清單上的每一期有沒有 `read` 或 `absent`，不是進度檔有幾行。其餘都是**線索**，不是錯誤：會議議程沒有作者、空白頁讓頁碼接不起來，
-/// 都是正常的。只有同一個 DOI 出現在兩個不同的期別算矛盾——通常有一期讀到別期的頁面。
+/// 都是正常的。只有同一個 DOI、或同一個網站的同一個文章網址出現在兩個不同的期別算矛盾——通常有一期讀到別期的頁面。
 public struct JournalCatalogCheck: Encodable, Equatable {
     public struct Unfinished: Encodable, Equatable { public var issue: String; public var state: String; public var url: String }
     public struct Hint: Encodable, Equatable { public var issue: String; public var title: String }
     public struct Gap: Encodable, Equatable { public var issue: String; public var after: String; public var before: String }
     public struct Contradiction: Encodable, Equatable { public var doi: String; public var issues: [String] }
+    public struct SameAddress: Encodable, Equatable { public var url: String; public var issues: [String] }
 
     /// 清單上的期數（同一期出現在兩個網站只算一次）
     public var issues = 0
@@ -26,6 +27,8 @@ public struct JournalCatalogCheck: Encodable, Equatable {
     /// 讀完而一篇都沒有的期別，與人寫的說明
     public var noArticles: [String] = []
     public var contradictions: [Contradiction] = []
+    /// 同一個網站的兩期有同一個文章網址，而那一篇沒有因為 DOI 列在 `contradictions`：沒有 DOI 的文章只看得出這個
+    public var sameAddress: [SameAddress] = []
     /// 同一期裡兩篇印同一個 DOI
     public var sameDOITwice: [Hint] = []
     public var withoutTitle: [Hint] = []
@@ -70,6 +73,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
         issues = groups.count
         var dois: [String: [(group: Int, row: Row)]] = [:]   // DOI → 印它的每一項，依出現的順序
+        var addresses: [String: (rows: [(group: Int, row: Row)], dois: Set<String>)] = [:]   // 網站與文章的網址 → 有它的每一項，與那裡印的 DOI
         for (g, group) in groups.enumerated() {
             let read = group.contains { $0.line?.status == .read && $0.line?.articles.isEmpty == false }
             for row in group where !(row.line?.status.done ?? false) && !read {
@@ -85,6 +89,12 @@ public struct JournalCatalogCheck: Encodable, Equatable {
                 articles += line.articles.filter { elsewhere.isDisjoint(with: ids($0)) }.count
                 elsewhere.formUnion(line.articles.flatMap(ids))
                 for doi in Set(line.articles.compactMap { $0.doi?.lowercased() }) { dois[doi, default: []].append((g, row)) }
+                for (url, same) in Dictionary(grouping: line.articles, by: \.url) {
+                    var seen = addresses["\(row.site)\n" + url] ?? ([], [])
+                    seen.rows.append((g, row))
+                    seen.dois.formUnion(same.compactMap { $0.doi?.lowercased() })
+                    addresses["\(row.site)\n" + url] = seen
+                }
                 if line.articles.isEmpty { noArticles.append(Self.name(row.issue) + ": " + (line.note ?? "")) }
                 look(at: line)
             }
@@ -98,18 +108,23 @@ public struct JournalCatalogCheck: Encodable, Equatable {
             var told = Set<String>()   // 兩個網站的同一期、同一個寫法，只寫一次
             return odd.isEmpty ? nil : Contradiction(doi: doi, issues: odd.filter { told.insert("\($0.group)\n" + Self.name($0.row.issue)).inserted }.map { Self.name($0.row.issue) })
         }.sorted { $0.doi < $1.doi }
+        let told = Set(contradictions.map(\.doi))
+        sameAddress = addresses.compactMap { key, seen in
+            guard Set(seen.rows.map(\.group)).count > 1, told.isDisjoint(with: seen.dois) else { return nil }
+            return SameAddress(url: String(key.drop { $0 != "\n" }.dropFirst()), issues: seen.rows.map { Self.name($0.row.issue) })
+        }.sorted { $0.url < $1.url }
     }
 
     private static func number(_ issue: JournalIssue) -> String { let p = parts(issue); return p.volume + "|" + (p.number?.value ?? "") }
 
-    /// 一項的每一篇都在另一項裡，以 DOI 或網址認。有一篇不在就不是，不論它有沒有 DOI。
-    private static func sameArticles(_ a: [JournalArticle], _ b: [JournalArticle]) -> Bool {
-        func within(_ few: [JournalArticle], _ many: [JournalArticle]) -> Bool {
-            let dois = Set(many.compactMap { $0.doi?.lowercased() }), urls = Set(many.map(\.url))
-            return few.allSatisfy { urls.contains($0.url) || ($0.doi.map { dois.contains($0.lowercased()) } ?? false) }
-        }
-        return !a.isEmpty && !b.isEmpty && (within(a, b) || within(b, a))
+    /// `few` 的每一篇都在 `many` 裡，以 DOI 或網址認。有一篇不在就不是，不論它有沒有 DOI。
+    static func within(_ few: [JournalArticle], _ many: [JournalArticle]) -> Bool {
+        let dois = Set(many.compactMap { $0.doi?.lowercased() }), urls = Set(many.map(\.url))
+        return few.allSatisfy { urls.contains($0.url) || ($0.doi.map { dois.contains($0.lowercased()) } ?? false) }
     }
+
+    /// 一項的每一篇都在另一項裡。
+    private static func sameArticles(_ a: [JournalArticle], _ b: [JournalArticle]) -> Bool { !a.isEmpty && !b.isEmpty && (within(a, b) || within(b, a)) }
 
     /// 讀完之後才看得出來的同一期：年、卷、期號相同，一項的文章全在另一項裡，而且兩項在不同的網站，或其中一項網站已經不列（換了名稱或網址，重讀過）。
     /// 同一個網站現在都列著的兩項不算：那是其中一期讀到別期的頁面，要列成矛盾。只併讀過的，所以不會讓沒讀過的算讀完。
@@ -221,6 +236,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         out += unfinished.map { "  \($0.state): \(safe($0.issue)) \(safe($0.url))" }
         func section(_ title: String, _ rows: [String]) { if !rows.isEmpty { out.append("\(title): \(rows.count)"); out += rows.map { "  " + $0 } } }
         section("the same DOI under two issues", contradictions.map { "\(safe($0.doi)): \($0.issues.map(safe).joined(separator: " | "))" })
+        section("the same address of an article under two issues", sameAddress.map { "\(safe($0.url)): \($0.issues.map(safe).joined(separator: " | "))" })
         section("the same DOI twice in one issue", sameDOITwice.map { "\(safe($0.issue)): \(displaySafeInvisible($0.title, max: 300))" })
         section("in the progress file but not on the list", notOnTheList.map(safe))
         section("not on the website's page of all issues any more", notShown.map(safe))

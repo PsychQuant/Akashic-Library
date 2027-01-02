@@ -280,28 +280,38 @@ final class AliasEventBudgetTests: XCTestCase {
                 at: dir, includingPropertiesForKeys: nil), !files.isEmpty else {
             throw XCTSkip("找不到真實 corpus——跳過，不當作通過")
         }
-        var n = 0, maxNodes = 0
+        var n = 0
         for f in files where f.pathExtension.lowercased() == "yaml" {
             guard let t = try? String(contentsOf: f, encoding: .utf8) else { continue }
             n += 1
-            let e = try AliasEventBudget.estimate(t)
-            maxNodes = max(maxNodes, e.expandedNodes)
             XCTAssertNoThrow(try AliasEventBudget.check(t, context: f.lastPathComponent))
+            if let problem = try Self.headroomProblem(t) { XCTFail("\(f.lastPathComponent)：\(problem)") }
         }
         XCTAssertGreaterThan(n, 100, "corpus 太小，證明力不足")
-        // 門檻要留餘裕——真實最大檔與門檻至少差**一個**數量級。
-        //
-        // **係數 100 → 10 的事件記錄**（2026-09-01，#423）：期刊目錄匯入讓
-        // `psychological-methods` venue 一夜長出 1,556 筆 confirmed verdict
-        // （14,031 節點）——最大檔 ×7、「兩個數量級」的原始假設在 catalog 時代
-        // 不再成立。硬預算（\(AliasEventBudget.maxExpandedNodes)）仍留 14 倍餘裕，
-        // decode 安全；但 per-verdict-on-venue 是 O(catalog) 增長——一本 20 萬筆
-        // 的大刊會真的撞上硬預算。那是封閉列舉第 13 條邊的規模化裁決
-        // （follow-up **#455** 第二節），不是這裡再放寬一次能解的。
-        XCTAssertLessThan(maxNodes * 10, AliasEventBudget.maxExpandedNodes,
-                          "真實最大檔 \(maxNodes) 節點，門檻餘裕不足一個數量級"
-                          + "——若又是目錄型 venue 的 verdicts 長出來的，先看第 13 條邊"
-                          + "的規模化 follow-up，不要直接再放寬係數")
+    }
+
+    /// 這個檔離會擋下它的那個限制還有沒有餘裕；有就回 nil。
+    ///
+    /// **哪個限制由檔案有沒有 alias 決定**（#645、#996）：節點軸只在檔案含 alias 時生效，store 寫出的檔不含 alias，
+    /// 擋得到它的只有檔案大小。這裡以前對每個檔都量節點，文獻庫收進一整本期刊（一筆 venue 36,599 節點、771,478 位元組）
+    /// 之後就失敗，而那個檔離大小上限還有十倍。大小的門檻與 `venueVerdictBudgetIssues` 的警告同一個；到了就照那則警告
+    /// 重開第 13 條邊的規模化裁決，不要放寬這裡。
+    private static func headroomProblem(_ text: String) throws -> String? {
+        let bytes = text.utf8.count, e = try AliasEventBudget.estimate(text)
+        if bytes >= AliasEventBudget.recordFileWarningBytes { return "\(bytes) 位元組，達警告門檻 \(AliasEventBudget.recordFileWarningBytes)" }
+        if e.aliases > 0, e.expandedNodes * 10 >= AliasEventBudget.maxExpandedNodes {
+            return "含 alias、展開後 \(e.expandedNodes) 節點，離上限 \(AliasEventBudget.maxExpandedNodes) 不到一個數量級"
+        }
+        return nil
+    }
+
+    /// CI 沒有真的文獻庫，上一個測試在那裡略過；量哪個限制由這裡固定下來（#996）。
+    func testHeadroomIsMeasuredAgainstTheLimitThatApplies() throws {
+        let catalogue = "references:\n" + (0..<4_000).map { "- field: venue-name-exact\n  work: w\($0)\n  verdict: confirmed\n  note: n\n" }.joined()
+        XCTAssertGreaterThan(try AliasEventBudget.estimate(catalogue).expandedNodes * 10, AliasEventBudget.maxExpandedNodes)
+        XCTAssertNil(try Self.headroomProblem(catalogue), "沒有 alias：節點數不擋它")
+        XCTAssertNotNil(try Self.headroomProblem("base: &b x\nuse: *b\n" + catalogue), "有 alias：節點數會擋它")
+        XCTAssertNotNil(try Self.headroomProblem("note: " + String(repeating: "a", count: AliasEventBudget.recordFileWarningBytes)), "大小到了警告門檻")
     }
 
     /// **把「文件裡的數字」變成可證偽的斷言**（PR #42 的教訓機械化）。

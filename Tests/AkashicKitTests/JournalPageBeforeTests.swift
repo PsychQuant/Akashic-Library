@@ -61,8 +61,7 @@ final class JournalPageBeforeTests: JournalReaderTestCase {
         try keep(three, done: three.map { JournalProgressLine(issue: $0, retrieved: "t", status: .mismatch, heading: heading, note: "looked", headingAccepted: true) })
         let safari = FakeSafari([three[0].url: .init(bodies: [body(heading, of: "one")]), three[1].url: .init(bodies: [body(heading, of: "two")])])
         safari.stillDraws[three[1].url] = 9
-        XCTAssertEqual(run(safari), Code.look)   // 第三項的文章都在第二項那一行裡
-        XCTAssertEqual(try three.map(state), [.read, .read, .mismatch])
+        XCTAssertEqual(run(safari), Code.done, said.joined(separator: "\n"))
         XCTAssertEqual(safari.requests, [three[0].url, three[1].url, three[1].url])
     }
 
@@ -106,26 +105,27 @@ final class JournalPageBeforeTests: JournalReaderTestCase {
         let two = supplements(["same", "same-again"]), heading = "Volume 33 - Supplement"
         try keep(two, done: two.map { JournalProgressLine(issue: $0, retrieved: "t", status: .mismatch, heading: heading, note: "looked", headingAccepted: true) })
         let safari = FakeSafari(Dictionary(uniqueKeysWithValues: two.map { ($0.url, .init(bodies: [body(heading, of: "same")])) }))
-        for _ in 1...2 {
-            XCTAssertEqual(run(safari), Code.look)
-            XCTAssertTrue(said.last { $0.hasPrefix("✗") }?.contains("was read for 1968 v33 Supplement (\(two[0].url))") ?? false, said.joined(separator: "\n"))
-        }
-        XCTAssertFalse(try JournalCatalogCheck(folders: [folder]).complete)
-        _ = try folder.mark(.noArticles, year: nil, volume: "33", label: "Supplement", url: two[1].url, note: "the same contents as the other entry", at: "t")
-        XCTAssertEqual(run(safari), Code.done)
+        XCTAssertEqual(run(safari), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(try two.map(state), [.read, .read])
+        XCTAssertEqual(safari.requests, [two[0].url, two[1].url, two[1].url])
+        XCTAssertEqual(said.filter { $0.contains("loading it again") && $0.contains("issue.article") }.count, 1)
         let check = try JournalCatalogCheck(folders: [folder])
-        XCTAssertTrue(check.complete)
-        XCTAssertEqual(check.articles, 2)
-        XCTAssertEqual(check.noArticles.count, 1)
+        XCTAssertEqual(check.contradictions.map(\.doi), ["10.9999/same.1", "10.9999/same.2"])
     }
 
-    /// 認可過標題、這一次一篇都沒有的那一頁：說的是沒有文章，不是「文章都在另一期」。
-    func testAnAcceptedPageWithoutArticles() throws {
-        let two = supplements(["one", "two"]), heading = "Volume 33 - Supplement"
-        try keep(two, done: [JournalProgressLine(issue: two[0], retrieved: "t", status: .read, heading: heading, articles: [article("x")]),
-                             JournalProgressLine(issue: two[1], retrieved: "t", status: .mismatch, heading: heading, note: "looked", headingAccepted: true)])
-        XCTAssertEqual(run(FakeSafari([two[1].url: .init(bodies: [body(heading, articles: nil)])])), Code.look)
-        XCTAssertTrue(said.joined().contains("shows no article; the heading that a person accepted stays"), said.joined(separator: "\n"))
+    // spectra-scenario: journal-catalog / The tab still shows the previous issue / A human check on the page that is loaded again
+    func testAHumanCheckOnThePageThatIsLoadedAgain() throws {
+        let heading = "Volume 33 - Supplement", two = supplements(["same", "same-again"])
+        try keep(two, done: two.map { JournalProgressLine(issue: $0, retrieved: "t", status: .mismatch, heading: heading, note: "looked", headingAccepted: true) })
+        let own = body(heading, of: "same")
+        var asks = own
+        asks["text"] = "Verify you are human. " + Self.long
+        let safari = FakeSafari([two[0].url: .init(bodies: [own]), two[1].url: .init(bodies: [own, own, own, asks, own])])   // 第三次是重新載入之前看的那一眼
+        XCTAssertEqual(run(safari), Code.humanCheck, said.joined(separator: "\n"))
+        XCTAssertEqual(safari.requests, [two[0].url, two[1].url, two[1].url])
+        XCTAssertEqual(run(safari), Code.done, said.joined(separator: "\n"))   // 人驗證完：直接讀分頁上的，不再載入
+        XCTAssertEqual(safari.requests.count, 3)
+        XCTAssertEqual(try two.map(state), [.read, .read])
     }
 
     /// 只畫到一半：標題已經是新的，文章還有換頁之前的。一篇都沒有的頁照舊記 `empty`，不重新載入。

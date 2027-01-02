@@ -189,7 +189,7 @@ struct JournalTocMarkCmd: ParsableCommand {
         commandName: "mark",
         abstract: "記下人看過的判斷，只有三種：absent、no-articles、wrong-heading",
         discussion: """
-        absent：網站明說沒有這一期，或看過了、這一項就是清單上的另一項（換了名稱或網址）；不在清單上時會加進去，這時 --year 必填。no-articles：看過了，這一期沒有自己的文章（真的沒有，或網站給的是清單上另一項的同一份目錄、文章已經記在那一項）；沒有網址的期別不能記。\
+        absent：網站明說沒有這一期，或看過了、這一項就是清單上的另一項（換了名稱或網址）；不在清單上時會加進去，這時 --year 必填。no-articles：看過了，這一期沒有文章；沒有網址的期別不能記。\
         wrong-heading：看過了，這一頁就是這一期，只是網站把標題印錯，或標題對另一期也對；只對 mismatch 的期別，之後再跑一次 read 就會採用。\
         --note 必填：看到什麼、在哪裡。已經讀到文章的期別不會被改。
         """)

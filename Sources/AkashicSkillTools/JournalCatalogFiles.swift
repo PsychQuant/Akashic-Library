@@ -292,7 +292,7 @@ public struct JournalFolder {
     public enum Judgement: String, CaseIterable {
         /// 網站明說沒有這一期
         case absent
-        /// 看過了，這一期沒有自己的文章：真的沒有，或網站給的是清單上另一項的同一份目錄、文章已經記在那一項
+        /// 看過了，這一期確定沒有文章
         case noArticles = "no-articles"
         /// 看過了，這一頁就是這一期，只是網站把卷期標題印錯
         case wrongHeading = "wrong-heading"

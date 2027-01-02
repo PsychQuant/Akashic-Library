@@ -271,9 +271,9 @@ public final class JournalContentsReader {
             if number == 1, !verdict.fresh {
                 // 還是換頁之前的文章。可能是還沒畫出來，也可能是清單的兩項通往同一份目錄，從內容分不出來：重新載入一次，
                 // 之後畫面上的就是這個網址自己的內容。不停下：停下的話，一個連錯的連結會讓被連到的那一期永遠讀不到
+                err("\(stamp()) the page of \(Self.shown(issue: issue)) shows an article of the page before it: loading it again. When this happens to many issues, issue.article of the layout finds more than the articles of the issue")
                 loadAgain = true
-                shownBefore = []
-                (page, verdict) = try settled()   // 資料夾裡那一份留著：在載入之前中斷，下一次仍然要比
+                (page, verdict) = try settled()
             }
             guard verdict.heading else { return nil }
             guard verdict.page else {
@@ -281,15 +281,8 @@ public final class JournalContentsReader {
                            : "the link to page \(number) of \(Self.shown(issue: issue)) leads to another page")
             }
             guard verdict.fresh else { throw Stop(code: ExitCode.look, message: "page \(number) of \(Self.shown(issue: issue)) shows no article that the pages before it did not show") }
-            let here = page.articles(layout.issue)
-            if usedAccepted {
-                neededAPerson = true   // 只要有一頁是靠人的判斷才採用的，那個判斷就留在這一行
-                if !here.isEmpty, let other = try holder(of: here, among: others) {
-                    throw Stop(code: ExitCode.look, message: "every article on the page of \(Self.shown(issue: issue)) was read for \(Self.shown(issue: other)) (\(Self.shown(other.url))): look at the tab and at that entry. "
-                               + "When the articles are those of this issue, the other line is wrong: read that one again with its --volume and --label. When the website gives both entries the same contents, mark this one no-articles and say so in the note")
-                }
-            }
-            for article in here where known.insert(article.url).inserted { articles.append(article) }
+            if usedAccepted { neededAPerson = true }   // 只要有一頁是靠人的判斷才採用的，那個判斷就留在這一行
+            for article in page.articles(layout.issue) where known.insert(article.url).inserted { articles.append(article) }
             return page
         }
         func mismatch() -> JournalProgressLine { JournalProgressLine(issue: issue, retrieved: stamp(), status: .mismatch, heading: shown) }
@@ -317,12 +310,6 @@ public final class JournalContentsReader {
                                    note: neededAPerson ? earlier?.note : nil, headingAccepted: neededAPerson ? true : nil, articles: articles)
     }
 
-    /// 這幾篇全都已經在哪一期的那一行裡（`others` 之中）；沒有就 nil。
-    private func holder(of articles: [JournalArticle], among others: [JournalIssue]) throws -> JournalIssue? {
-        let lines = try folder.progress()
-        return others.first { other in lines.contains { $0.issue.key == other.key && JournalCatalogCheck.within(articles, $0.articles) } }
-    }
-
     // MARK: - 一頁
 
     /// 到這個網址，確定是這一頁，收集。分頁已經在這一頁、而且是一小時內載入的（上一次讀到一半斷掉，或人剛在那裡驗證完）就不再發請求；
@@ -334,7 +321,12 @@ public final class JournalContentsReader {
         if here { opened = nil } else {   // 開的那個分頁在等的時候出現了，而且已經用得到：下一次是換頁，不是再等它
             if try requests > 0 || sinceLastRequest() < Self.recentRequestSeconds { try pause() }
             try go(to: url, expression)
-            loadAgain = false
+            if loadAgain {
+                // 已經重新要了一次：之後載得完的只會是新的那一頁（`loadedCondition`），不必再比。沒有要成之前留著：在那之前中斷，下一次仍然要比
+                loadAgain = false
+                shownBefore = []
+                try folder.write(pageBefore: [])
+            }
             guard loaded(url, timeout: Self.loadTimeoutMilliseconds) else { throw try whyNotLoaded(url) }
         }
         return try collect(expression)

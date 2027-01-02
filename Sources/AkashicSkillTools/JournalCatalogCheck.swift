@@ -114,14 +114,14 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
     private static func number(_ issue: JournalIssue) -> String { let p = parts(issue); return p.volume + "|" + (p.number?.value ?? "") }
 
-    /// `few` 的每一篇都在 `many` 裡，以 DOI 或網址認。有一篇不在就不是，不論它有沒有 DOI。
-    static func within(_ few: [JournalArticle], _ many: [JournalArticle]) -> Bool {
-        let dois = Set(many.compactMap { $0.doi?.lowercased() }), urls = Set(many.map(\.url))
-        return few.allSatisfy { urls.contains($0.url) || ($0.doi.map { dois.contains($0.lowercased()) } ?? false) }
+    /// 一項的每一篇都在另一項裡，以 DOI 或網址認。有一篇不在就不是，不論它有沒有 DOI。
+    private static func sameArticles(_ a: [JournalArticle], _ b: [JournalArticle]) -> Bool {
+        func within(_ few: [JournalArticle], _ many: [JournalArticle]) -> Bool {
+            let dois = Set(many.compactMap { $0.doi?.lowercased() }), urls = Set(many.map(\.url))
+            return few.allSatisfy { urls.contains($0.url) || ($0.doi.map { dois.contains($0.lowercased()) } ?? false) }
+        }
+        return !a.isEmpty && !b.isEmpty && (within(a, b) || within(b, a))
     }
-
-    /// 一項的每一篇都在另一項裡。
-    private static func sameArticles(_ a: [JournalArticle], _ b: [JournalArticle]) -> Bool { !a.isEmpty && !b.isEmpty && (within(a, b) || within(b, a)) }
 
     /// 讀完之後才看得出來的同一期：年、卷、期號相同，一項的文章全在另一項裡，而且兩項在不同的網站，或其中一項網站已經不列（換了名稱或網址，重讀過）。
     /// 同一個網站現在都列著的兩項不算：那是其中一期讀到別期的頁面，要列成矛盾。只併讀過的，所以不會讓沒讀過的算讀完。

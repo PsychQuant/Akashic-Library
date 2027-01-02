@@ -263,12 +263,12 @@ public final class JournalContentsReader {
                 let verdict = right(first)
                 guard !verdict.heading || usedAccepted || !verdict.page || !verdict.fresh else { return (first, verdict) }
                 // 換頁之後頁面可能還畫著上一期，或同一期的別一頁：在同一頁等一下再讀一次，不再發請求。標題要靠人說過的話才算數時也是：
-                // 印錯的標題常常正是另一期的標題，分不出是這一期印錯、還是仍畫著那一期
-                let second = try patiently { try pause(); return try collect(expression) }
+                // 印錯的標題常常正是另一期的標題，分不出是這一期印錯、還是仍畫著那一期。停頓的時候分頁可能被換到同一個網站的別頁：那時才再發請求
+                let second = try patiently { try pause(); return try visit(address, expression) }
                 return (second, right(second))
             }
             var (page, verdict) = try settled()
-            if number == 1, !verdict.fresh {
+            for _ in 1...2 where number == 1 && !verdict.fresh {   // 第二次只在第一次其實是換頁時才用得到
                 // 還是換頁之前的文章。可能是還沒畫出來，也可能是清單的兩項通往同一份目錄，從內容分不出來：重新載入一次，
                 // 之後畫面上的就是這個網址自己的內容。不停下：停下的話，一個連錯的連結會讓被連到的那一期永遠讀不到
                 err("\(stamp()) the page of \(Self.shown(issue: issue)) shows an article of the page before it: loading it again. When this happens to many issues, issue.article of the layout finds more than the articles of the issue")
@@ -280,7 +280,10 @@ public final class JournalContentsReader {
                 throw Stop(code: ExitCode.look, message: number == 1 ? "the address of \(Self.shown(issue: issue)) shows page \(page.position(layout.issue)?.page ?? 0) of its contents"
                            : "the link to page \(number) of \(Self.shown(issue: issue)) leads to another page")
             }
-            guard verdict.fresh else { throw Stop(code: ExitCode.look, message: "page \(number) of \(Self.shown(issue: issue)) shows no article that the pages before it did not show") }
+            guard verdict.fresh else {
+                throw Stop(code: ExitCode.look, message: number == 1 ? "the tab went to another page each time before \(Self.shown(issue: issue)) was loaded again: leave the tab alone and run again"
+                           : "page \(number) of \(Self.shown(issue: issue)) shows no article that the pages before it did not show")
+            }
             if usedAccepted { neededAPerson = true }   // 只要有一頁是靠人的判斷才採用的，那個判斷就留在這一行
             for article in page.articles(layout.issue) where known.insert(article.url).inserted { articles.append(article) }
             return page
@@ -320,12 +323,14 @@ public final class JournalContentsReader {
         let here = try !loadAgain && tab().map(JournalText.withoutFragment) == url && loaded(url, timeout: 1_000, within: 3_600_000)
         if here { opened = nil } else {   // 開的那個分頁在等的時候出現了，而且已經用得到：下一次是換頁，不是再等它
             if try requests > 0 || sinceLastRequest() < Self.recentRequestSeconds { try pause() }
-            try go(to: url, expression)
+            let reloaded = try go(to: url, expression)
             if loadAgain {
-                // 已經重新要了一次：之後載得完的只會是新的那一頁（`loadedCondition`），不必再比。沒有要成之前留著：在那之前中斷，下一次仍然要比
                 loadAgain = false
-                shownBefore = []
-                try folder.write(pageBefore: [])
+                if reloaded {
+                    // 已經重新要了一次：之後載得完的只會是新的那一頁（`loadedCondition`），不必再比。沒有要成之前留著：在那之前中斷，下一次仍然要比
+                    shownBefore = []
+                    try folder.write(pageBefore: [])
+                }
             }
             guard loaded(url, timeout: Self.loadTimeoutMilliseconds) else { throw try whyNotLoaded(url) }
         }
@@ -342,12 +347,15 @@ public final class JournalContentsReader {
     /// 在自己的分頁換到 `url`；還沒有分頁就開一個（新版 safari-browser 開在背景）。換頁之前先看一眼分頁：停頓或等待的時候它可能到了別的主機、
     /// 或出現要人驗證的頁面，再發請求就是蓋掉它。記號與時間在送出之前寫下：在兩者之間被中斷，下一次執行仍認得那個分頁。
     /// `expression` 是要在新的一頁執行的那一個：看那一眼時也用它，一起記下換頁之前有哪些文章。
-    private func go(to url: String, _ expression: String) throws {
+    /// 回傳：送出之前分頁就在這個網址，所以這是重新載入，不是換頁。停頓的時候分頁可能被人或網站換到別處，不能從打算做什麼推論。
+    private func go(to url: String, _ expression: String) throws -> Bool {
+        var reloads = false
         if opened == nil {
             if let current = try tab() {
                 let seen = try look(from: current, expression)
                 // 已經在這個網址的（重新載入，或上一次換頁其實到了）不算換頁之前：留著原來那一份
-                if JournalText.withoutFragment(seen.url) != url {
+                reloads = JournalText.withoutFragment(seen.url) == url
+                if !reloads {
                     shownBefore = Set(seen.page.entries.map(\.url))
                     try folder.write(pageBefore: shownBefore)
                 }
@@ -363,15 +371,15 @@ public final class JournalContentsReader {
                 let literal = PyJSON.javaScriptLiteral(address)
                 let r = browser.run(["js"] + lock + ["(u => { const same = location.href.split('#')[0] === u.split('#')[0]; window.akashicLeaving = true; location.href = u; if (same) location.reload(); return 'going'; })(\(literal))"])
                 // 換頁會打斷回傳：結束碼不是 0 時只多等幾秒，看分頁是不是其實已經過去了
-                if try arrived(next, checks: r.status == 0 ? Self.arrivalChecks : 5) { return }
+                if try arrived(next, checks: r.status == 0 ? Self.arrivalChecks : 5) { return reloads }
                 throw Computer(message: r.status == 0 ? "the tab did not reach the page" : "the tab could not be sent to the page: \(Self.firstLine(r.stderr))")
             }
             let r = browser.run(["open", "--new-tab", "--profile", profile, address])
             guard r.status == 0 else { throw Computer(message: "a tab could not be opened: \(Self.firstLine(r.stderr))") }
             opened = (next, before)
         }
-        guard let waiting = opened else { return }
-        if try arrived(waiting.mark, checks: Self.arrivalChecks) { opened = nil; return }
+        guard let waiting = opened else { return false }
+        if try arrived(waiting.mark, checks: Self.arrivalChecks) { opened = nil; return false }
         // 多出一個停在同一個網址、沒有記號的分頁：網站把網址的 `#` 之後去掉了，這個命令認不出自己的分頁
         guard try copies(of: url) <= waiting.before else {
             throw Stop(code: ExitCode.look, message: "the website removes the end of the address, by which this command knows its own tab: this website cannot be read with it (\(Self.shown(url)))")

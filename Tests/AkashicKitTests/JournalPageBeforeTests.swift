@@ -55,6 +55,38 @@ final class JournalPageBeforeTests: JournalReaderTestCase {
         XCTAssertEqual(safari.requests, [two[0].url, two[1].url, two[1].url])   // 重新載入一次，之後不再問
     }
 
+    // spectra-scenario: journal-catalog / The tab still shows the previous issue / The tab goes back before the page is loaded again
+    /// 重新載入之前的停頓，分頁被換回上一期：那一次請求是換頁，不是重新載入，換頁之前的文章仍然要比。每一次都被換走就停下，不記錄。
+    func testTheTabGoesBackBeforeThePageIsLoadedAgain() throws {
+        let two = supplements(["one", "two"]), heading = "Volume 33 - Supplement"
+        for (moved, code) in [([4], Code.done), ([4, 6], Code.look)] {   // 第 4 與第 6 次停頓是兩次重新載入之前的
+            try keep(two, done: two.map { JournalProgressLine(issue: $0, retrieved: "t", status: .mismatch, heading: heading, note: "looked", headingAccepted: true) })
+            startOver()
+            let safari = FakeSafari([two[0].url: .init(bodies: [body(heading, of: "one")]), two[1].url: .init(bodies: [body(heading, of: "two")])])
+            safari.stillDraws[two[1].url] = 9
+            safari.duringPause = { if moved.contains($0.pauses) { $0.ownTabGoes(to: two[0].url) } }
+            XCTAssertEqual(run(safari), code, said.joined(separator: "\n"))
+            XCTAssertEqual(safari.requests, [two[0].url] + Array(repeating: two[1].url, count: 3))
+            XCTAssertEqual(try state(two[1]), code == Code.done ? .read : .mismatch)
+            XCTAssertEqual(said.joined().contains("leave the tab alone"), code == Code.look, said.joined(separator: "\n"))
+            safari.duringPause = nil
+            XCTAssertEqual(run(safari), Code.done, said.joined(separator: "\n"))
+            XCTAssertEqual(try two.map(dois), [["10.9999/one.1", "10.9999/one.2"], ["10.9999/two.1", "10.9999/two.2"]])
+        }
+    }
+
+    // spectra-scenario: journal-catalog / The tab still shows the previous issue / The tab goes to another issue between the two readings
+    func testTheTabGoesToAnotherIssueBetweenTheTwoReadings() throws {
+        let three = supplements(["one", "two", "three"]), heading = "Volume 33 - Supplement"
+        try keep(three, done: three.map { JournalProgressLine(issue: $0, retrieved: "t", status: .mismatch, heading: heading, note: "looked", headingAccepted: true) })
+        let safari = FakeSafari(Dictionary(uniqueKeysWithValues: zip(three, ["one", "two", "three"]).map { ($0.url, .init(bodies: [body(heading, of: $1)])) }))
+        // 第二期第一次讀對了；第二次讀取之前的停頓，分頁到了第三期。不是上一期，所以換頁之前的文章擋不住
+        safari.duringPause = { if $0.pauses == 3 { $0.ownTabGoes(to: three[2].url) } }
+        XCTAssertEqual(run(safari), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(try three.map(dois), ["one", "two", "three"].map { ["10.9999/\($0).1", "10.9999/\($0).2"] })
+        XCTAssertEqual(safari.requests, [three[0].url, three[1].url, three[1].url, three[2].url])
+    }
+
     /// 只重新載入那一次：之後同一個網址的另一項，分頁已經在那一頁上，不再發請求。
     func testThePageIsLoadedAgainOnlyOnce() throws {
         let heading = "Volume 33 - Supplement", three = supplements(["one", "two"]) + [JournalIssue(year: "1969", volume: "33", label: "Supplement", url: url("two"))]
@@ -165,10 +197,11 @@ final class JournalPageBeforeTests: JournalReaderTestCase {
         XCTAssertEqual(sleeps, [])
     }
 
-    /// 網站隨意印錯標題、有的連結通往別期、有的期別有兩頁；換頁之後前幾次讀到的可能仍是分頁上原本那一頁，執行可能在任何一次停頓中斷。
+    /// 網站隨意印錯標題、有的連結通往別期、有的期別有兩頁；換頁之後前幾次讀到的可能仍是分頁上原本那一頁，執行可能在任何一次停頓中斷，
+    /// 分頁也可能在任何一次停頓被換到別期。
     /// 算讀完的每一期，文章都是它自己的；連結沒有錯的每一期，最後都讀得完。人只在頁面上印的就是程式問的那個標題時回答「是這一期」，其餘時候重跑。
     func testThePageBeforeIsNeverTaken() throws {
-        var asked = 0, misprinted = 0, astray = 0, interrupted = 0
+        var asked = 0, misprinted = 0, astray = 0, interrupted = 0, moved = 0
         for seed in 1...60 as ClosedRange<UInt64> {
             var random = SeededNumbers(seed)
             let labels = ["Issue 1", "Issue 2", "Issue 3 (Part 1)", "Issue 3 (Part 2)", "Supplement", "Supplement", "Issue 4"].shuffled(using: &random).prefix(Int.random(in: 2...6, using: &random))
@@ -197,7 +230,12 @@ final class JournalPageBeforeTests: JournalReaderTestCase {
                 for u in pages.keys.sorted() { safari.stillDraws[u] = Int.random(in: 0...4, using: &random) }
                 var left = Int.random(in: 1...12, using: &random)
                 safari.pauseFails = false
-                safari.duringPause = { left -= 1; if left == 0 { $0.pauseFails = true; interrupted += 1 } }
+                let goes = Int.random(in: 0...2, using: &random) == 0 ? (at: left - Int.random(in: 1...12, using: &random), to: issues.randomElement(using: &random)!.url) : nil
+                safari.duringPause = {
+                    left -= 1
+                    if let goes, left == goes.at { $0.ownTabGoes(to: goes.to); moved += 1 }
+                    if left == 0 { $0.pauseFails = true; interrupted += 1 }
+                }
                 return run(safari)
             }
             func finished() throws -> Bool { try issues.allSatisfy { i in try i == wrongLink || state(i) == .read } }
@@ -215,7 +253,7 @@ final class JournalPageBeforeTests: JournalReaderTestCase {
             }
             guard try finished() else { return XCTFail("never done: " + why + "\n" + said.suffix(6).joined(separator: "\n")) }
         }
-        for (what, count) in [("asked", asked), ("misprinted", misprinted), ("wrong links", astray), ("interrupted", interrupted)] { XCTAssertGreaterThan(count, 12, what) }
+        for (what, count) in [("asked", asked), ("misprinted", misprinted), ("wrong links", astray), ("interrupted", interrupted), ("moved", moved)] { XCTAssertGreaterThan(count, 12, what) }
     }
 
     // MARK: 其他頁的連結（#999）

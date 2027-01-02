@@ -78,6 +78,13 @@ final class FakeSafari: SafariBrowser {
 
     private func plain(_ url: String) -> String { String(url.prefix { $0 != "#" }) }
 
+    /// 人或網站把這個命令自己的分頁換到這個網址，記號還在。
+    func ownTabGoes(to url: String) {
+        guard let i = tabs.lastIndex(where: { $0.contains("#akashic-") }) else { return }
+        tabs[i] = url + tabs[i].drop { $0 != "#" }
+        (drawn, stale) = (nil, 0)
+    }
+
     /// 還沒出現的分頁現在出現。
     func appear() { coming = coming.map { (0, $0.url) } }
 

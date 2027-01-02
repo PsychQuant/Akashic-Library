@@ -31,6 +31,10 @@ final class FakeSafari: SafariBrowser {
     /// 重新載入之後，伺服器一直沒有回應
     var silent = false
     private var stale = 0
+    /// 在同一個分頁換到這個網址之後，前幾次讀到的仍是換頁之前最後讀到的那一頁
+    var stillDraws: [String: Int] = [:]
+    private var lastRead: [String: Any]?
+    private var drawn: (times: Int, body: [String: Any])?
     /// 換頁的運算式在舊的那一頁留了字
     private var leaving = false
     /// 新開的分頁要再看這麼多次才出現
@@ -74,12 +78,20 @@ final class FakeSafari: SafariBrowser {
 
     private func plain(_ url: String) -> String { String(url.prefix { $0 != "#" }) }
 
+    /// 人或網站把這個命令自己的分頁換到這個網址，記號還在。
+    func ownTabGoes(to url: String) {
+        guard let i = tabs.lastIndex(where: { $0.contains("#akashic-") }) else { return }
+        tabs[i] = url + tabs[i].drop { $0 != "#" }
+        (drawn, stale) = (nil, 0)
+    }
+
     /// 還沒出現的分頁現在出現。
     func appear() { coming = coming.map { (0, $0.url) } }
 
     /// 這一頁現在的內容。
     private func body(_ url: String) -> [String: Any]? {
-        pages[url].flatMap { p in p.bodies.isEmpty ? nil : p.bodies[min(max(reads[url, default: 0] - (stale > 0 ? 1 : 0), 0), p.bodies.count - 1)] }
+        if let drawn, drawn.times > 0 { return drawn.body }
+        return pages[url].flatMap { p in p.bodies.isEmpty ? nil : p.bodies[min(max(reads[url, default: 0] - (stale > 0 ? 1 : 0), 0), p.bodies.count - 1)] }
     }
 
     /// 分頁要去 `address`（帶記號）：記下請求，回它停在哪裡；nil 是這一次沒有到。
@@ -112,6 +124,7 @@ final class FakeSafari: SafariBrowser {
         case "close":
             guard let i = target(args) else { return Self.notFound }
             tabs.remove(at: i)
+            drawn = nil
             return SafariRun(status: 0)
         case "wait":
             if args.contains("--jitter") {
@@ -140,8 +153,12 @@ final class FakeSafari: SafariBrowser {
                 let literal = script[script.range(of: "})(", options: .backwards)!.upperBound...].dropLast()
                 let address = try! JSONSerialization.jsonObject(with: Data(literal.utf8), options: .fragmentsAllowed) as! String
                 leaving = PageScripts.leavesAWord(script, at: tabs[i])
+                let now = plain(tabs[i]) == plain(address) ? nil : lastRead
                 if plain(tabs[i]) == plain(address) { stale = reloadsAfter } else { stale = 0 }
-                if let shown = go(address) { tabs[i] = shown }
+                if let shown = go(address) {
+                    tabs[i] = shown
+                    drawn = now.map { (stillDraws[plain(address), default: 0], $0) }
+                }
                 pages[plain(address)]?.age = 0
                 return SafariRun(status: 0, stdout: "going\n")
             }
@@ -150,11 +167,12 @@ final class FakeSafari: SafariBrowser {
             guard let page = pages[url] else { return SafariRun(status: 0, stdout: #"{"text":"another page","ready":true,"length":12}"#) }
             if let html = page.html { return SafariRun(status: 0, stdout: PageScripts.run(script, html: html, at: tabs[i]) + "\n") }
             var body = body(url)!
+            lastRead = body
             if script == JournalContentsPage.headExpression {
                 body["ready"] = page.loads
                 body["length"] = (body["text"] as? String ?? "").utf16.count
                 body["leaving"] = stale > 0 && leaving
-            } else if stale == 0 { reads[url, default: 0] += 1 }
+            } else if let d = drawn, d.times > 0 { drawn = (d.times - 1, d.body) } else if stale == 0 { reads[url, default: 0] += 1 }
             if let elsewhere = leavesWhileRead[url] { tabs[i] = elsewhere + tabs[i].drop { $0 != "#" } }
             return SafariRun(status: 0, stdout: String(decoding: try! JSONSerialization.data(withJSONObject: body), as: UTF8.self) + "\n")
         default: return SafariRun(status: 64, stderr: "Error: unexpected \(args)")

@@ -127,6 +127,40 @@ final class JournalCatalogFilesTests: XCTestCase {
         XCTAssertEqual(try JournalCatalogCheck(folders: [f, again]).contradictions, check.contradictions)
     }
 
+    // spectra-scenario: journal-catalog / The journal changed its publisher / One address under two issues
+    func testOneAddressUnderTwoIssues() throws {
+        let two = [issue90(3), issue90(4)], names = ["2025 v90 Issue 3 June 2025", "2025 v90 Issue 4 September 2025"]
+        let same = article("The same", doi: nil), own = article("Its own article", doi: nil)
+        let f = try folder("address", two, [read(two[0], [same, own]), read(two[1], [same])])
+        let check = try JournalCatalogCheck(folders: [f])
+        XCTAssertEqual(check.sameAddress, [.init(url: same.url, issues: names)])
+        XCTAssertEqual(check.contradictions, [])
+        XCTAssertTrue(check.lines().contains("the same address of an article under two issues: 1"))
+        // 因為 DOI 列過的不再列一次；只有一期印了 DOI 的，DOI 看不出來，要列
+        let printed = article("The same", doi: "10.9999/x")
+        try f.write([read(two[0], [printed]), read(two[1], [printed])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [f]).sameAddress, [])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [f]).contradictions.count, 1)
+        var once = printed
+        once.doi = nil
+        try f.write([read(two[0], [printed]), read(two[1], [once])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [f]).sameAddress, [.init(url: printed.url, issues: names)])
+        // 第三期印了同一個 DOI、網址不同：DOI 說的是第 1、3 期，沒有說到第 4 期
+        let elsewhere = JournalArticle(title: "The same", doi: "10.9999/x", url: "https://journal.example.org/a/elsewhere")
+        let three = try folder("three", [issue90(1)] + two, [read(issue90(1), [elsewhere]), read(two[0], [printed]), read(two[1], [once])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [three]).contradictions.map(\.issues), [["2025 v90 Issue 1 March 2025", names[0]]])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [three]).sameAddress, [.init(url: printed.url, issues: names)])
+        // 另一個網站上的同一個網址，與同一期裡的兩次，都不算
+        let g = try folder("other", source: "https://new.example.org/all", [two[1]], [read(two[1], [same])])
+        try f.write([read(two[0], [same, same])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [f, g]).sameAddress, [])
+        // 換了名稱而網站不再列的舊項目，和新的算同一期：不列
+        var old = JournalIssue(year: "2025", volume: "90", label: "Issue 3 Summer 2025", url: "https://journal.example.org/90/old")
+        old.notShown = true
+        let h = try folder("renamed", [two[0], old], [read(two[0], [same]), read(old, [same])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [h]).sameAddress, [])
+    }
+
     // spectra-scenario: journal-catalog / The dates differ / Online dates on both sides of the issue
     func testOnlineDatesOnBothSidesOfTheIssue() throws {
         let f = try folder("dates", [issue90(2)], [read(issue90(2), [article("Early", pages: "1-2", doi: "10.1017/psy.2024.25", published: "3 January 2025"),

@@ -103,8 +103,8 @@ public struct JournalProgressLine: Codable, Equatable {
     public var issue: JournalIssue { JournalIssue(year: year, volume: volume, label: label, url: url) }
 }
 
-/// 一個期刊網站的資料夾：`issues.json`、`progress.ndjson`、`layout.json`，讀取期間另有 `tab.txt`（自己的分頁的記號）、`.last-request`
-/// （最後一次對網站發請求的時間）、`.stopped-at`（試過而沒有讀完的期別：結束碼、第幾次與分頁的網址）與 `.lock`。
+/// 一個期刊網站的資料夾：`issues.json`、`progress.ndjson`、`layout.json`，讀取期間另有 `tab.txt`（自己的分頁的記號）、`.page-before`
+/// （換頁之前分頁上有哪些文章）、`.last-request`（最後一次對網站發請求的時間）、`.stopped-at`（試過而沒有讀完的期別：結束碼、第幾次與分頁的網址）與 `.lock`。
 ///
 /// 每一次寫都是同目錄暫存檔加 `rename`（`OutputFile.replace`）：中斷時留下的是上一次完整的檔，不會有半行。
 public struct JournalFolder {
@@ -115,6 +115,7 @@ public struct JournalFolder {
     var progressFile: String { path + "/progress.ndjson" }
     var layoutFile: String { path + "/layout.json" }
     var tabFile: String { path + "/tab.txt" }
+    var beforeFile: String { path + "/.page-before" }
     var requestFile: String { path + "/.last-request" }
     var stoppedFile: String { path + "/.stopped-at" }
 
@@ -211,7 +212,13 @@ public struct JournalFolder {
 
     func write(marks: [String]) throws { try OutputFile.replace(path: tabFile, with: Data(marks.map { $0 + "\n" }.joined().utf8)) }
 
-    func forgetMarks() { unlink(tabFile) }
+    /// 分頁沒有了：記號與換頁之前的文章一起忘掉。
+    func forgetMarks() { unlink(tabFile); unlink(beforeFile) }
+
+    /// 換頁之前分頁上有哪些文章（網址，一行一個）。寫下來是因為執行可能在換頁與採用之間中斷，下一次接著用同一個分頁。
+    func pageBefore() throws -> Set<String> { Set(try data(beforeFile).map { String(decoding: $0, as: UTF8.self).split(separator: "\n").map(String.init) } ?? []) }
+
+    func write(pageBefore articles: Set<String>) throws { try OutputFile.replace(path: beforeFile, with: Data(articles.sorted().map { $0 + "\n" }.joined().utf8)) }
 
     /// 最後一次對網站發請求的時間（1970 年起的秒數）；沒有或讀不懂就 nil。
     func lastRequest() -> Double? { (try? data(requestFile)).flatMap { $0 }.flatMap { Double(String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) } }

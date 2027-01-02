@@ -72,7 +72,7 @@ struct JournalTocLayoutCmd: ParsableCommand {
         index：issue 是每一期的連結；group 是連結前面寫著卷與年的元素；volume、year、label 的樣式比對「group 的文字、換行、連結的文字」（label 只比對連結的文字，省略就用全文）；more 是其他頁的連結，不能選到連回第一頁的那一個。\
         issue：headings 依序試，第一個找得到文字的決定，expected 的代號是 {volume} {year} {label} {plain}（期別去掉括號裡的名稱）{name}（括號裡的名稱）；article 是每一篇的連結；\
         title、pages、doi、published 各是 {selector, attribute, pattern}（在那一篇自己的區塊裡找；沒有 selector 就取連結自己，pattern 有括號就取第一組）；section 是欄目標題，authors 是每一位作者；\
-        more 是目錄下一頁的連結，這時 position 必填，pattern 的兩組是第幾頁與共幾頁。
+        more 是目錄下一頁的連結，這時 position 必填，pattern 的兩組是第幾頁與共幾頁；只寫 position 時，遇到不只一頁的期別 read 會停下。
         """)
 
     @Argument(help: "內建版面的名稱")
@@ -140,7 +140,7 @@ struct JournalTocReadCmd: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "read",
         abstract: "逐期讀還沒完成的目錄，一期一行寫進 progress.ndjson；停下之後重跑會接著讀",
-        discussion: "整個卷期標題與清單相同才採用；目錄分頁的，每一頁都讀到才算讀完。結束碼見 journal-toc --help。")
+        discussion: "整個卷期標題與清單相同才採用；讀到的是換頁之前就在分頁上的文章時，重新載入一次再看；目錄分頁的，每一頁都讀到才算讀完。結束碼見 journal-toc --help。")
 
     @Option(name: .long, help: "放結果的資料夾，一個期刊網站一個：issues.json、progress.ndjson、layout.json")
     var dir: String
@@ -226,7 +226,7 @@ struct JournalTocCheckCmd: ParsableCommand {
         commandName: "check",
         abstract: "只看檔案：列出還沒讀完的期別，與可能讀錯的地方；全部讀完＝0，還有沒讀完的＝1",
         discussion: """
-        沒有 DOI、頁碼、作者，頁碼接不起來，或一期只有一篇的，是線索、不是錯誤；同一個 DOI 出現在兩個不同的期別才是矛盾。\
+        沒有 DOI、頁碼、作者，頁碼接不起來，或一期只有一篇的，是線索、不是錯誤；同一個 DOI、或同一個網站的同一個文章網址，出現在兩個不同的期別才是矛盾。\
         期刊換過出版社時各給一個 --dir：年、卷與期別的每一個字都相同（只有期號在前在後不算），而且每一邊恰好一項的，算同一期，\
         有期號、寫法相同的，在一邊讀到文章就不必在另一邊再讀；absent 與沒有文章不算。寫法不同或沒有期號的兩邊都要讀，讀完之後文章相同就只算一期。檔案讀不到是 64。
         """)

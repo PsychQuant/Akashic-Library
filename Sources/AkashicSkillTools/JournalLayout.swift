@@ -119,10 +119,11 @@ public struct JournalLayout: Equatable {
         guard layout.name.range(of: "^[a-z0-9][a-z0-9-]{0,60}$", options: .regularExpression) != nil else {
             throw Reader.problem("name", "needs lowercase letters, digits and hyphens")
         }
-        if layout.issue.more != nil {
+        // 沒有 `more` 而有 `position` 也要寫對：寫壞的一直讀不出總頁數，和沒有寫一樣，多頁的一期會只讀第一頁（#999）
+        if layout.issue.more != nil || layout.issue.position != nil {
             guard let position = layout.issue.position, position.selector != nil, let p = position.pattern,
                   let re = try? NSRegularExpression(pattern: p), re.numberOfCaptureGroups >= 2 else {
-                throw Reader.problem("issue.position", "is needed with issue.more: a selector and a pattern with two groups, the number of the page and how many there are")
+                throw Reader.problem("issue.position", "needs a selector and a pattern with two groups, the number of the page and how many there are; issue.more is not used without it")
             }
         }
         return layout

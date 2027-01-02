@@ -63,6 +63,17 @@ final class JournalCatalogProseTests: XCTestCase {
         for needle in ["~/.cache/akashic-venue-works/<venue-key>/", "讀第一期之前就建好", "含主機", "每次重跑先重新取一次清單", "每一頁都讀"] { XCTAssertTrue(list.contains(needle), "〈期別清單〉缺：\(needle)") }
     }
 
+    /// #958：讀取由子命令做，skill 不再要人自己寫腳本；結束碼的表要與程式的七個相同。
+    func testTheReadingIsDoneByTheSubcommand() throws {
+        let text = try reference()
+        for needle in ["akashic journal-toc list", "akashic journal-toc read", "akashic journal-toc check", "akashic journal-toc mark", "akashic journal-toc layout"] {
+            XCTAssertTrue(text.contains(needle), "journal-toc.md 缺：\(needle)")
+        }
+        XCTAssertFalse(text.contains("寫成腳本跑"), "還在教人自己寫腳本")
+        XCTAssertEqual(SkillText.firstColumn(SkillText.section(text, "## 逐期讀")), ["0", "1", "2", "3", "4", "5", "64"])
+        XCTAssertTrue(try XCTUnwrap(SkillText.paragraph(in: skill(), startingWith: "**篇目（期刊自己的網站）**")).contains("akashic journal-toc"))
+    }
+
     // spectra-scenario: journal-catalog / The terms of the website changed / The present terms are read before the first issue
     func testThePresentTermsAreReadBeforeTheFirstIssue() throws {
         let start = SkillText.section(try reference(), "## 開始前")
@@ -78,6 +89,13 @@ final class JournalCatalogProseTests: XCTestCase {
         // 三種上限分開寫：目錄頁沒有另訂（使用者 2026-12-28）、網站條款的照條款、全文取檔的不變
         let reading = SkillText.section(try reference(), "## 逐期讀")
         for needle in ["目錄頁沒有另外訂每天的上限", "網站條款有上限時照條款", "全文取檔的上限不變"] { XCTAssertTrue(reading.contains(needle), "〈逐期讀〉缺：\(needle)") }
+    }
+
+    // spectra-scenario: journal-catalog / An issue cannot be read / The skill asks for each issue
+    func testTheSkillAsksForEachIssueThatCannotBeRead() throws {
+        for section in [SkillText.section(try skill(), "## 匯入序（全部走既有面——不另寫 importer）"), SkillText.section(try reference(), "## 存檔")] {
+            for needle in ["逐期同意", "為什麼讀不到"] { XCTAssertTrue(section.contains(needle), "缺：\(needle)\n\(section.prefix(300))") }
+        }
     }
 
     // spectra-scenario: journal-catalog / Only one side has a DOI / The comparison nominates without a DOI

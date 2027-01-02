@@ -51,11 +51,12 @@ libraries:
 ## 擷取：篇目、對照、摘要
 
 **篇目（期刊自己的網站）**：這本期刊有哪些文章，看它自己的目錄頁（#955，使用者 2026-12-28）。從「所有卷期」頁取得
-期別清單，一期一期慢慢讀，記下欄目、標題、作者、頁碼與 DOI。程序、每期的狀態與中斷後怎麼接，見
+期別清單，一期一期慢慢讀，記下欄目、標題、作者、頁碼與 DOI。讀取用 `akashic journal-toc`（`list` 取清單 → `read` 逐期讀 →
+`check` 看有沒有讀完），不另外寫腳本；各種期刊網站的差別放在版面檔。程序、每期的狀態與中斷後怎麼接，見
 [references/journal-toc.md](references/journal-toc.md)。沒讀到的期別要出現在報告裡，不能當成沒有文章。
 
 **階段 A（對照，API）**：篇目讀完之後才做，拿來找漏掉的，**不直接採用**它的篇目；差異逐筆回期刊網站看。它另外提供
-摘要與 PMID。OpenAlex `works?filter=primary_location.source.id:<SID>` cursor 分頁
+摘要與 PMID。OpenAlex `works?filter=primary_location.source.id:<SID>` 以 `page=<N>` 翻頁（`cursor` 現在要 key，見 site-access.md）
 （**經 safari-browser 取**——頁內 fetch、逐頁存檔，程序與中止條款見
 [web-access.md](../akashic-bootstrap/references/web-access.md)；`<SID>` 先驗形狀）。
 拿到的是「**OpenAlex 在擷取時點、該 filter 視圖下所知的全部**」——不等於真實世界的完整
@@ -120,7 +121,7 @@ APA 九〇年代的 DOI 正式形帶**雙斜線**（`10.1037//…`），OpenAlex
 
 ## 匯入序（全部走既有面——不另寫 importer）
 
-1. **增量 diff**：先確定〈篇目〉的每一期都是 `read` 或 `absent`、兩個資料庫的清單都取完、每一項差異都回期刊網站查過（journal-toc.md 的〈對照〉）。再拿清單裡確認過的 DOI，比對庫內全部 DOI（正規形）；已在庫 → **跳過並記 conflict**
+1. **增量 diff**：先確定〈篇目〉的每一期都是 `read` 或 `absent`、兩個資料庫的清單都取完、每一項差異都回期刊網站查過（journal-toc.md 的〈對照〉）。試過而讀不到的期別，把每一期的名稱與為什麼讀不到告訴使用者，他逐期同意不等這一期，才匯入其他期；報告照樣寫明是哪一期、為什麼讀不到。再拿清單裡確認過的 DOI，比對庫內全部 DOI（正規形）；已在庫 → **跳過並記 conflict**
    （`import-wos` 語意：拒絕覆寫——期刊目錄是一次性快照，store 可能比它新，#420 裁決 (c)）。
    攣生候選同上節。沒有確認過的 DOI 的來源記錄：title+year 折疊**只是提名**——不確定就跳過並具名，
    確定要建也要在報告裡逐筆留下比對依據

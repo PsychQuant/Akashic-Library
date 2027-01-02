@@ -91,6 +91,13 @@ final class JournalCatalogProseTests: XCTestCase {
         for needle in ["目錄頁沒有另外訂每天的上限", "網站條款有上限時照條款", "全文取檔的上限不變"] { XCTAssertTrue(reading.contains(needle), "〈逐期讀〉缺：\(needle)") }
     }
 
+    // spectra-scenario: journal-catalog / An issue cannot be read / The skill asks for each issue
+    func testTheSkillAsksForEachIssueThatCannotBeRead() throws {
+        for section in [SkillText.section(try skill(), "## 匯入序（全部走既有面——不另寫 importer）"), SkillText.section(try reference(), "## 存檔")] {
+            for needle in ["逐期同意", "為什麼讀不到"] { XCTAssertTrue(section.contains(needle), "缺：\(needle)\n\(section.prefix(300))") }
+        }
+    }
+
     // spectra-scenario: journal-catalog / Only one side has a DOI / The comparison nominates without a DOI
     func testTheComparisonNominatesWithoutADOI() throws {
         let section = SkillText.section(try reference(), "## 對照")

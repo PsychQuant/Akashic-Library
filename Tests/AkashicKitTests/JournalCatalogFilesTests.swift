@@ -457,6 +457,16 @@ final class JournalCatalogFilesTests: XCTestCase {
         XCTAssertEqual(try f.list()?.issues, [there])
     }
 
+    // spectra-scenario: journal-catalog / A person judges an issue / The label is only a month
+    func testTheLabelIsOnlyAMonth() throws {
+        let there = ["Supplement", "June 1968 Supplement"].enumerated().map { JournalIssue(year: "1968", volume: "33", label: $1, url: "https://journal.example.org/33/s\($0)") }
+        let f = try folder("month", there)
+        XCTAssertThrowsError(try f.mark(.absent, year: "1968", volume: "33", label: "June", note: "n", at: "t")) { XCTAssertTrue("\($0)".contains(there[1].label), "\($0)") }
+        XCTAssertEqual(try f.list()?.issues, there)
+        _ = try f.mark(.absent, year: "1968", volume: "33", label: "March", note: "n", at: "t")
+        XCTAssertEqual(try f.list()?.issues.map(\.label), there.map(\.label) + ["March"])
+    }
+
     // spectra-scenario: journal-catalog / A person judges an issue / Two entries with the same year, volume and label
     func testTwoEntriesAreToldApartByTheirAddress() throws {
         let new = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://journal.example.org/33/s3"), old = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://journal.example.org/33/s1", notShown: true)

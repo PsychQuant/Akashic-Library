@@ -190,7 +190,7 @@ struct JournalTocMarkCmd: ParsableCommand {
         abstract: "記下人看過的判斷，只有三種：absent、no-articles、wrong-heading",
         discussion: """
         absent：網站明說沒有這一期，或看過了、這一項就是清單上的另一項（換了名稱或網址）；不在清單上時會加進去，這時 --year 必填。no-articles：看過了，這一期沒有文章；沒有網址的期別不能記。\
-        wrong-heading：看過了，這一頁就是這一期，只是網站把標題印錯；只對 mismatch 的期別，之後再跑一次 read 就會採用。\
+        wrong-heading：看過了，這一頁就是這一期，只是網站把標題印錯，或標題對另一期也對；只對 mismatch 的期別，之後再跑一次 read 就會採用。\
         --note 必填：看到什麼、在哪裡。已經讀到文章的期別不會被改。
         """)
 
@@ -228,7 +228,7 @@ struct JournalTocCheckCmd: ParsableCommand {
         discussion: """
         沒有 DOI、頁碼、作者，頁碼接不起來，或一期只有一篇的，是線索、不是錯誤；同一個 DOI 出現在兩個不同的期別才是矛盾。\
         期刊換過出版社時各給一個 --dir：年、卷與期別的每一個字都相同（只有期號在前在後不算），而且每一邊恰好一項的，算同一期，\
-        在一邊讀到就不必在另一邊再讀；absent 不算。寫法不同的兩邊都要讀，讀完之後文章相同就只算一期。檔案讀不到是 64。
+        有期號、寫法相同的，在一邊讀到文章就不必在另一邊再讀；absent 與沒有文章不算。寫法不同或沒有期號的兩邊都要讀，讀完之後文章相同就只算一期。檔案讀不到是 64。
         """)
 
     @Option(name: .long, parsing: .singleValue, help: "期刊網站的資料夾；可以給不只一個")

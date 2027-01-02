@@ -241,13 +241,28 @@ final class JournalContentsOrderTests: JournalReaderTestCase {
         }
     }
 
-    /// 期刊自己的網址裡有登入頁用的字（刊名縮寫剛好是 `login`）：照讀。
+    /// 登入頁在別的主機上：和別的主機一樣是 4，分頁留著，下一次也不發請求。
+    func testALoginPageOnAnotherHost() throws {
+        try keep(four)
+        let safari = site(four), login = "https://idp.elsewhere.example.net/login"
+        safari.lands[four[0].url] = login
+        safari.pages[login] = .init(bodies: [["text": "Choose your institution. " + Self.long]])
+        for _ in 1...2 { XCTAssertEqual(run(safari), Code.otherHost, said.joined(separator: "\n")) }
+        XCTAssertEqual(safari.requests, [four[0].url])
+    }
+
+    /// 期刊自己的網址裡有登入頁用的字（刊名縮寫剛好是 `login`），目錄有兩頁：照讀。
     func testAnAddressOfTheJournalThatLooksLikeALoginPage() throws {
         let issues = [1, 2].map { JournalIssue(year: "2025", volume: "90", label: "Issue \($0) March 2025", url: "https://journal.example.org/login/\($0)") }
         try keep(issues)
-        let safari = FakeSafari(Dictionary(uniqueKeysWithValues: issues.enumerated().map { ($1.url, .init(bodies: [body("Volume 90 - \($1.label)", of: "n\($0)")])) }))
+        let safari = FakeSafari(Dictionary(uniqueKeysWithValues: issues.enumerated().map { ($1.url, .init(bodies: [body("Volume 90 - \($1.label)", of: "n\($0)")])) })), second = issues[0].url + "?pageNum=2"
+        for k in 1...2 {
+            var b = body("Volume 90 - \(issues[0].label)", articles: (k * 20 - 19)...(k * 20), of: "n0", page: (k, 2))
+            b["more"] = [["url": second, "text": "2"]]
+            safari.pages[k == 1 ? issues[0].url : second] = .init(bodies: [b])
+        }
         XCTAssertEqual(run(safari), Code.done, said.joined(separator: "\n"))
-        XCTAssertEqual(safari.requests, issues.map(\.url))
+        XCTAssertEqual(safari.requests, [issues[0].url, second, issues[1].url])
     }
 
     /// 網址檔裡的網址形狀不合：不印帳密與查詢字串。

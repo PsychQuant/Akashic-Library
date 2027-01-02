@@ -62,7 +62,7 @@ public final class JournalContentsReader {
     private var requests = 0
     /// 正在讀的這一頁：停下時記下來，下一次才知道分頁還停在這裡
     private var visiting = ""
-    /// 期刊自己的頁：「所有卷期」頁與清單上的每一期。網址長得像登入頁也不算登入頁
+    /// 期刊自己的頁：「所有卷期」頁、清單上的每一期，與這一次去過的每一頁。網址長得像登入頁也不算登入頁
     private var ours: Set<String> = []
     private var site = ""
 
@@ -304,6 +304,7 @@ public final class JournalContentsReader {
     /// 更久的重新載入——停下幾天之後重取清單，要的是現在的清單。
     private func visit(_ url: String, _ expression: String) throws -> JournalContentsPage {
         visiting = url
+        ours.insert(url)
         let here = try tab().map(JournalText.withoutFragment) == url && loaded(url, timeout: 1_000, within: 3_600_000)
         if here { opened = nil } else {   // 開的那個分頁在等的時候出現了，而且已經用得到：下一次是換頁，不是再等它
             if try requests > 0 || sinceLastRequest() < Self.recentRequestSeconds { try pause() }
@@ -456,7 +457,7 @@ public final class JournalContentsReader {
         if onService { return Stop(code: ExitCode.pause, message: "the tab is on a verification service: the whole batch stops") }
         // 沒有那些字樣的登入頁也算：同一次執行、下一次執行與停頓之後都用這裡看。期刊自己的頁不算，網址長得像也一樣
         let plain = JournalText.withoutFragment(after)
-        if here == site, plain != visiting, !ours.contains(plain), let look = BotSignals.urlGateLook(after) {
+        if here == site, !ours.contains(plain), let look = BotSignals.urlGateLook(after) {
             return Stop(code: ExitCode.pause, message: "the website sent the tab to a \(look) page: the whole batch stops")
         }
         return nil

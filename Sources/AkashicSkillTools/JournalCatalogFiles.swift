@@ -43,8 +43,8 @@ public struct JournalIssueList: Codable, Equatable {
         }
         guard hits.count > 1 else { return hits.first }
         guard Set(hits.map { JournalText.words($0.year) }).count == 1 else { throw SkillToolError.failure("\(hits.count) issues on the list have this volume and label: give --year too") }
-        throw SkillToolError.failure("\(hits.count) issues on the list have this year, volume and label: give the address of the one you mean with --url-file. They are "
-                                     + hits.map { $0.url.isEmpty ? "one without an address" : displaySafeInvisible($0.url, max: 300) }.joined(separator: " and "))
+        let addresses = hits.map { $0.url.isEmpty ? "one without an address" : $0.url }.joined(separator: " and ")
+        throw SkillToolError.failure("\(hits.count) issues on the list have this year, volume and label: give the address of the one you mean with --url-file. They are \(displaySafeInvisible(addresses, max: 1000))")
     }
 }
 

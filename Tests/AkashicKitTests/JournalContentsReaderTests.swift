@@ -396,7 +396,9 @@ final class JournalContentsReaderTests: JournalReaderTestCase {
         case .position: "<div class=pagination-centered><p>Page 1 of 1</p></div>"
         case .more: "<ul class=pagination><li><a href='?pageNum=1'>1</a></li></ul>"
         }
-        return "\(edge == .heading ? "" : heading)<div id=page>\(inside)\(before ? side : "")\(list)\(before ? "" : side)</div><p>\(Self.long)</p>"
+        // 有下一頁的連結就要說這是第幾頁；那一行放在區塊外面，區塊裡的界線仍只有連結
+        let outside = (edge == .heading ? "" : heading) + (edge == .more ? "<div class=pagination-centered><p>Page 1 of 1</p></div>" : "")
+        return "\(outside)<div id=page>\(inside)\(before ? side : "")\(list)\(before ? "" : side)</div><p>\(Self.long)</p>"
     }
 
     // spectra-scenario: journal-catalog / The layout finds no articles / An issue with one article that lacks its fields
@@ -409,13 +411,14 @@ final class JournalContentsReaderTests: JournalReaderTestCase {
 
     /// 隨機的頁面：一到三篇、不同的巢狀層數、旁邊那一塊在前或在後、界線是哪一種。文章自己沒有的欄位一律是空的。
     func testFieldsNeverComeFromBesideTheArticles() throws {
-        let layout = try JournalLayout.parse(Data(JournalLayout.cambridgeCore.utf8))
         for seed in 1...40 as ClosedRange<UInt64> {
             var random = SeededNumbers(seed)
             let count = Int.random(in: 1...3, using: &random), edge = Edge.allCases.randomElement(using: &random)!
             let html = pageWithASidebar(count, wrap: Int.random(in: 0...4, using: &random), aside: Bool.random(using: &random), edge: edge)
-            let page = try JournalContentsPage.parse(PageScripts.run(JournalContentsPage.issueExpression(layout.issue), html: html, at: url("90-1")))
-            let articles = page.articles(layout.issue)
+            try keep([four[0]])
+            startOver()
+            XCTAssertEqual(reader(FakeSafari([four[0].url: .init(html: html)])).read(max: nil, layoutText: nil), Code.done, "seed \(seed): \(html)\n\(said)")
+            let articles = try XCTUnwrap(folder.progress().first, "seed \(seed)").articles
             XCTAssertEqual(articles.map(\.title), (1...count).map { "Editorial \($0)" }, "seed \(seed): \(html)")
             XCTAssertTrue(articles.allSatisfy { $0.authors.isEmpty && $0.pages == nil && $0.doi == nil && $0.published == nil }, "seed \(seed): \(html)")
         }

@@ -13,4 +13,4 @@
 
 ## 3. 檢查
 
-- [ ] 3.1 [after: 2.1] 整套 `swift test` 與 `bash .githooks/run-guards.sh` 結束碼 0
+- [x] 3.1 [after: 2.1] 整套 `swift test` 與 `bash .githooks/run-guards.sh` 結束碼 0

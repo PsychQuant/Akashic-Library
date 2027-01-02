@@ -121,6 +121,10 @@ final class JournalCatalogFilesTests: XCTestCase {
         let check = try JournalCatalogCheck(folders: [f])
         XCTAssertEqual(check.contradictions, [.init(doi: "10.9999/x", issues: ["2024 v89 Issue 4 December 2024", "2025 v90 Issue 1 March 2025"])])
         XCTAssertEqual(check.onTwoWebsites, [])
+        // 第一期在兩個網站上、寫法相同：它的名稱只寫一次
+        let again = try folder("again", source: "https://new.example.org/all", [JournalIssue(year: "2024", volume: "89", label: old.label, url: "https://new.example.org/89/4")], [])
+        try again.write([read(try XCTUnwrap(again.list()).issues[0], [article("Same", doi: "10.9999/x")])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [f, again]).contradictions, check.contradictions)
     }
 
     // spectra-scenario: journal-catalog / The dates differ / Online dates on both sides of the issue
@@ -302,8 +306,8 @@ final class JournalCatalogFilesTests: XCTestCase {
         let b = try folder("short", source: "https://new.example.org/all", [short])
         XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url), [short.url], "寫法不同：要讀")
         // 兩個網站的文章網址不同，DOI 相同
-        try a.write([read(long, [article("x", doi: "10.9999/a1")])])
-        try b.write([read(short, [article("on the new website", doi: "10.9999/A1"), article("new", doi: "10.9999/2")])])
+        try a.write([read(long, [article("x", doi: "10.9999/Ab")])])
+        try b.write([read(short, [article("on the new website", doi: "10.9999/aB"), article("new", doi: "10.9999/2")])])
         let check = try JournalCatalogCheck(folders: [a, b])
         try a.write([read(long, [article("x", doi: "10.9999/1")])])
         XCTAssertEqual(check.contradictions, [])

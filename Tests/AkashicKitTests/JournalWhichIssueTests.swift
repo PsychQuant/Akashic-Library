@@ -49,6 +49,21 @@ final class JournalWhichIssueTests: JournalReaderTestCase {
         try keep([new, old], done: [JournalProgressLine(issue: old, retrieved: "t", status: .read, articles: [article("x")])])
         XCTAssertEqual(run(FakeSafari([new.url: .init(bodies: [body(heading(new), of: "new")])])), Code.done, said.joined(separator: "\n"))
         XCTAssertEqual(try state(new), .read)
+        // 還沒讀過的舊項目這一次也會打開：它的頁面可能還畫在分頁上，所以要算
+        try keep([new, old])
+        startOver()
+        XCTAssertEqual(run(FakeSafari([new.url: .init(bodies: [body(heading(new), of: "new")])])), Code.look)
+        XCTAssertEqual(try state(new), .mismatch)
+    }
+
+    /// 卷或年不同、標題有寫出來的：分得出，不必由人看。
+    func testTheVolumeAndTheYearTellTwoIssuesApart() throws {
+        let issues = [("1990", "89"), ("1990", "90"), ("2025", "90")].map { JournalIssue(year: $0, volume: $1, label: "Issue 1", url: url($0 + "-" + $1)) }
+        try keep(issues)
+        let layout = Data(JournalLayout.cambridgeCore.replacingOccurrences(of: "Volume {volume} {plain}", with: "Volume {volume} {plain} {year}").utf8)
+        let safari = FakeSafari(Dictionary(uniqueKeysWithValues: issues.map { ($0.url, .init(bodies: [body("Volume \($0.volume) - Issue 1 - \($0.year)", of: String($0.url.suffix(7)))])) }))
+        XCTAssertEqual(reader(safari).read(max: nil, layoutText: layout), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(try folder.progress().map(\.status), [.read, .read, .read])
     }
 
     /// 樣板的名稱是空的、或卷號重新起算而樣板沒有寫年：不同期號的兩期得到同一個標題，一樣停下。

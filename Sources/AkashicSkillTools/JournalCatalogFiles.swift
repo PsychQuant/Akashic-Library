@@ -220,7 +220,7 @@ public struct JournalFolder {
     }
 
     func write(stoppedAt issues: [String: Int32]) throws {
-        try OutputFile.replace(path: stoppedFile, with: Data(issues.sorted { $0.key < $1.key }.map { "\($0.value)\t\($0.key)\n" }.joined().utf8))
+        try OutputFile.replace(path: stoppedFile, with: Data(issues.sorted { $0.key < $1.key }.map { "\($0.value)\t\($0.key)\n" }.joined().utf8))   // display-safe-exempt: $0.key 寫進這個資料夾自己的檔，不印出來
     }
 
     /// 還沒有進度檔就寫一份空的。

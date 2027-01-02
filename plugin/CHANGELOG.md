@@ -1,5 +1,11 @@
 # Changelog
 
+## #998、#999 — 讀期刊目錄時不把換頁之前的文章記到下一期，也不只讀第一頁（2027-01-02）：plugin 殼 0.13.33 → 0.13.34，契約版本不變（14）
+
+細節在 `changelog/2027-01-02-journal-toc-page-before-998.md`。**要新的 `akashic` CLI**：只更新 plugin 沒有這些檢查。
+
+- `references/journal-toc.md`：`read` 多兩種以 5 停下的情形（文章全是換頁之前就在分頁上的、全都已經記在另一期），寫明各自怎麼處理；版面寫了「共幾頁」卻沒寫其他頁的連結時，遇到多頁的期別會停下；`check` 也列出同一個網站的兩期共用的文章網址。
+
 ## #958 — 從期刊網站讀目錄改用 `akashic journal-toc`（2027-01-02）：plugin 殼 0.13.32 → 0.13.33，契約版本不變（14）
 
 細節在 `changelog/2027-01-02-journal-toc-command-958.md`。**要新的 `akashic` CLI**：`akashic journal-toc layout` 說沒有這個子命令，就是還沒更新。

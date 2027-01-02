@@ -208,7 +208,7 @@ final class JournalContentsStopTests: JournalReaderTestCase {
 
     // spectra-scenario: journal-catalog / The website is suspicious / The website answers with an error
     func testTheWebsiteAnswersWithAnError() throws {
-        for status in [404, 500, 503] {
+        for status in [400, 404, 500, 503] {
             try keep(four)
             let safari = site(four)
             safari.pages[four[0].url] = .init(bodies: [["text": "Something went wrong", "status": status]])

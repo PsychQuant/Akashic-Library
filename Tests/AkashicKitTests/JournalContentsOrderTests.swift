@@ -108,7 +108,37 @@ final class JournalContentsOrderTests: JournalReaderTestCase {
         XCTAssertEqual(safari.requests, [four[0].url, second, four[0].url, second, four[1].url], "照原來的次序，這一期從第一頁重來")
     }
 
+    /// 時鐘在兩次執行之間往回調：次序不看時間，打不開的那一期不會每次都排最前。
+    func testTheClockGoesBack() throws {
+        try keep(Array(four.prefix(2)))
+        let safari = site(four)
+        safari.late[four[0].url] = 7
+        safari.pages[four[1].url] = .init(bodies: [["text": "Not found", "status": 404]])
+        for time in [2_000_000.0, 1_000_000, 500_000] {
+            clock = Date(timeIntervalSince1970: time)
+            unlink(folder.requestFile)
+            XCTAssertNotEqual(run(safari), Code.done)
+        }
+        XCTAssertEqual(try folder.progress().map(\.url), [four[0].url])
+    }
+
     // MARK: 舊的那一頁
+
+    // spectra-scenario: journal-catalog / This computer is busy / The website does not answer when an old error page is loaded again
+    func testTheWebsiteDoesNotAnswerWhenAnOldErrorPageIsLoadedAgain() throws {
+        for old in [["text": "Something went wrong", "status": 500], ["text": "Please wait"]] as [[String: Any]] {
+            try keep([four[0]])
+            startOver()
+            let safari = FakeSafari([four[0].url: .init(bodies: [old])])
+            safari.tabs.append(four[0].url + "#akashic-0123456789abcdef")
+            try folder.write(marks: ["akashic-0123456789abcdef"])
+            safari.pages[four[0].url]!.age = 7200
+            safari.reloadsAfter = 1
+            safari.silent = true
+            XCTAssertEqual(run(safari), Code.computer, said.joined(separator: "\n"))
+            XCTAssertFalse(said.joined().contains("500"), "那是上一次的狀態碼：" + said.joined(separator: "\n"))
+        }
+    }
 
     // spectra-scenario: journal-catalog / This computer is busy / An old page is loaded again and the website is slow
     func testAnOldPageIsLoadedAgainAndTheWebsiteIsSlow() throws {
@@ -191,7 +221,39 @@ final class JournalContentsOrderTests: JournalReaderTestCase {
             XCTAssertEqual(run(safari), Code.pause, text)
             XCTAssertEqual(safari.requests, [four[0].url], text)
             XCTAssertTrue(said.joined().contains("login page") && !said.joined().contains("do it in the tab") && !said.joined().contains("SECRET123"), said.joined(separator: "\n"))
+            // 分頁還在登入頁：再跑幾次都不對網站發請求，`list` 也一樣
+            for _ in 1...2 { XCTAssertEqual(run(safari), Code.pause, text) }
+            XCTAssertEqual(list(safari), Code.pause, text)
+            XCTAssertEqual(safari.requests, [four[0].url], text)
         }
+    }
+
+    // spectra-scenario: journal-catalog / The website is suspicious / The tab goes to a login page during the pause
+    func testTheTabGoesToALoginPageDuringThePause() throws {
+        for login in ["https://journal.example.org/login?next=x", "https://journal.example.org/captcha"] {
+            try keep(four)
+            startOver()
+            let safari = site(four)
+            safari.pages[login] = .init(bodies: [["text": Self.long]])
+            safari.duringPause = { s in s.tabs[1] = login + s.tabs[1].drop { $0 != "#" } }
+            XCTAssertEqual(run(safari), Code.pause, said.joined(separator: "\n"))
+            XCTAssertEqual(safari.requests, [four[0].url], login)
+        }
+    }
+
+    /// 期刊自己的網址裡有登入頁用的字（刊名縮寫剛好是 `login`）：照讀。
+    func testAnAddressOfTheJournalThatLooksLikeALoginPage() throws {
+        let issues = [1, 2].map { JournalIssue(year: "2025", volume: "90", label: "Issue \($0) March 2025", url: "https://journal.example.org/login/\($0)") }
+        try keep(issues)
+        let safari = FakeSafari(Dictionary(uniqueKeysWithValues: issues.enumerated().map { ($1.url, .init(bodies: [body("Volume 90 - \($1.label)", of: "n\($0)")])) }))
+        XCTAssertEqual(run(safari), Code.done, said.joined(separator: "\n"))
+        XCTAssertEqual(safari.requests, issues.map(\.url))
+    }
+
+    /// 網址檔裡的網址形狀不合：不印帳密與查詢字串。
+    func testAnAddressThatIsRefusedIsPrintedWithoutItsSecrets() throws {
+        XCTAssertEqual(list(FakeSafari([:]), "https://me:SECRET123@journal.example.org:99999/x?sid=SECRET456#frag"), Code.usage)
+        XCTAssertFalse(said.joined().contains("SECRET"), said.joined(separator: "\n"))
     }
 
     /// 網站帶分頁去的網址，與連到別處的連結：不印帳密與查詢字串。

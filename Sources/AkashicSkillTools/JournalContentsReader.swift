@@ -404,7 +404,7 @@ public final class JournalContentsReader {
         guard let current = try tab() else { return Self.gone }
         let seen = try head(from: current)
         // 還畫著舊的那一頁：它的狀態碼與文字說的是上一次
-        if seen.page?.leaving == true { return Computer(message: "the page did not finish loading") }
+        if seen.page?.leaving ?? false { return Computer(message: "the page did not finish loading") }
         // 伺服器自己回的錯誤不是這台電腦慢：再要一次只會多給它請求
         if let status = seen.page?.status, status >= 400 { return Stop(code: ExitCode.look, message: "the website answered with status \(status) for \(Self.shown(url))") }
         if JournalText.withoutFragment(seen.url) != url {

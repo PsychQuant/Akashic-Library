@@ -17,7 +17,7 @@ struct JournalContentsPage {
     var text = ""
     var status: Int?
     /// 已經叫這個分頁換頁，而畫面還是舊的那一頁（`JournalContentsReader.go` 留的字）
-    var leaving: Bool?
+    var leaving = false
     /// 頁面說自己載完了，與它的內文有多少個 UTF-16 單位（只有讀頁首時才問）
     var ready = false
     var length: Int?
@@ -116,6 +116,7 @@ struct JournalContentsPage {
         var page = JournalContentsPage()
         page.text = WebRead.clean(text, limit: headLimit).text
         page.status = (o["status"] as? Int).flatMap { $0 > 0 ? $0 : nil }
+        page.leaving = o["leaving"] as? Bool ?? false
         page.ready = o["ready"] as? Bool ?? false
         page.length = o["length"] as? Int
         page.headings = (o["headings"] as? [Any] ?? []).map { ($0 as? [Any] ?? []).compactMap { string($0, 1000) } }

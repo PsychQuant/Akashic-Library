@@ -69,7 +69,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         groups = Self.joined(groups)
 
         issues = groups.count
-        var dois: [String: [(group: Int, row: Row)]] = [:]   // DOI → 印它的那幾項，依出現的順序，一組一項
+        var dois: [String: [(group: Int, row: Row)]] = [:]   // DOI → 印它的每一項，依出現的順序
         for (g, group) in groups.enumerated() {
             let read = group.contains { $0.line?.status == .read && $0.line?.articles.isEmpty == false }
             for row in group where !(row.line?.status.done ?? false) && !read {
@@ -84,7 +84,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
                 func ids(_ a: JournalArticle) -> [String] { [a.doi?.lowercased(), a.url].compactMap { $0 } }
                 articles += line.articles.filter { elsewhere.isDisjoint(with: ids($0)) }.count
                 elsewhere.formUnion(line.articles.flatMap(ids))
-                for doi in line.articles.compactMap({ $0.doi?.lowercased() }) where dois[doi]?.last?.group != g { dois[doi, default: []].append((g, row)) }
+                for doi in Set(line.articles.compactMap { $0.doi?.lowercased() }) { dois[doi, default: []].append((g, row)) }
                 if line.articles.isEmpty { noArticles.append(Self.name(row.issue) + ": " + (line.note ?? "")) }
                 look(at: line)
             }
@@ -95,7 +95,8 @@ public struct JournalCatalogCheck: Encodable, Equatable {
         }
         contradictions = dois.compactMap { doi, found in
             let odd = found.filter { a in found.contains { $0.group != a.group && !explained(a.row, $0.row) } }
-            return odd.isEmpty ? nil : Contradiction(doi: doi, issues: odd.map { Self.name($0.row.issue) })
+            var told = Set<String>()   // 兩個網站的同一期、同一個寫法，只寫一次
+            return odd.isEmpty ? nil : Contradiction(doi: doi, issues: odd.filter { told.insert("\($0.group)\n" + Self.name($0.row.issue)).inserted }.map { Self.name($0.row.issue) })
         }.sorted { $0.doi < $1.doi }
     }
 

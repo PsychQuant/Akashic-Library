@@ -302,8 +302,10 @@ final class JournalCatalogFilesTests: XCTestCase {
         let b = try folder("short", source: "https://new.example.org/all", [short])
         XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url), [short.url], "寫法不同：要讀")
         // 兩個網站的文章網址不同，DOI 相同
-        try b.write([read(short, [article("on the new website", doi: "10.9999/1"), article("new", doi: "10.9999/2")])])
+        try a.write([read(long, [article("x", doi: "10.9999/a1")])])
+        try b.write([read(short, [article("on the new website", doi: "10.9999/A1"), article("new", doi: "10.9999/2")])])
         let check = try JournalCatalogCheck(folders: [a, b])
+        try a.write([read(long, [article("x", doi: "10.9999/1")])])
         XCTAssertEqual(check.contradictions, [])
         XCTAssertEqual([check.issues, check.articles], [1, 2])
         XCTAssertEqual(check.onTwoWebsites, ["2022 v87 \(long.label) | 2022 v87 \(short.label)"])
@@ -324,6 +326,51 @@ final class JournalCatalogFilesTests: XCTestCase {
         let third = JournalIssue(year: "2022", volume: "87", label: "Issue 3 September 2022", url: "https://new.example.org/87/3")
         let c = try folder("third", source: "https://new.example.org/all", [third], [read(third, [article("x", doi: "10.9999/1")])])
         XCTAssertEqual(try JournalCatalogCheck(folders: [a, c]).contradictions.map(\.doi), ["10.9999/1"])
+    }
+
+    // spectra-scenario: journal-catalog / The journal changed its publisher / An article that only one of two parts has
+    func testAnArticleThatOnlyOneOfTwoPartsHas() throws {
+        let one = JournalIssue(year: "1968", volume: "33", label: "Issue 4 (Part 1)", url: "https://old.example.com/33/4-1"), two = JournalIssue(year: "1968", volume: "33", label: "Issue 4 (Part 2)", url: "https://new.example.org/33/4-2")
+        // 兩個 Part 都印同一篇編者的話；第一個 Part 另外有一篇沒有 DOI
+        let a = try folder("one", source: "https://old.example.com/all", [one], [read(one, [article("Editorial", doi: "10.9999/e"), article("without a DOI", doi: nil)])])
+        let b = try folder("two", source: "https://new.example.org/all", [two], [read(two, [article("Editorial", doi: "10.9999/E"), article("another", doi: "10.9999/2")])])
+        let check = try JournalCatalogCheck(folders: [a, b])
+        XCTAssertEqual([check.issues, check.onTwoWebsites.count, check.articles], [2, 0, 4])
+        XCTAssertEqual(check.contradictions.map(\.issues), [["1968 v33 Issue 4 (Part 1)", "1968 v33 Issue 4 (Part 2)"]])
+    }
+
+    // spectra-scenario: journal-catalog / The journal changed its publisher / One website has two parts and the other has one issue
+    func testOneWebsiteHasTwoPartsAndTheOtherHasOneIssue() throws {
+        let parts = [1, 2].map { JournalIssue(year: "1968", volume: "33", label: "Issue 4 (Part \($0))", url: "https://old.example.com/33/4-\($0)") }
+        let whole = JournalIssue(year: "1968", volume: "33", label: "Issue 4", url: "https://new.example.org/33/4")
+        func lines(_ second: String) -> [JournalProgressLine] { [read(parts[0], [article("x", doi: "10.9999/1")]), read(parts[1], [article("y", doi: second)])] }
+        let a = try folder("parts", source: "https://old.example.com/all", parts, lines("10.9999/2"))
+        let b = try folder("whole", source: "https://new.example.org/all", [whole], [read(whole, [article("x on the new website", doi: "10.9999/1"), article("y on the new website", doi: "10.9999/2")])])
+        for folders in [[a, b], [b, a]] { XCTAssertEqual(try JournalCatalogCheck(folders: folders).contradictions, []) }
+        // 第二個 Part 其實讀到第一個 Part 的頁面：矛盾照列，而且寫出那兩項
+        try a.write(lines("10.9999/1"))
+        for folders in [[a, b], [b, a]] { XCTAssertEqual(try JournalCatalogCheck(folders: folders).contradictions.map { Set($0.issues) }, [Set(parts.map(JournalCatalogCheck.name))]) }
+    }
+
+    // spectra-scenario: journal-catalog / The journal changed its publisher / No articles on one website and not read on the other
+    func testNoArticlesOnOneWebsiteAndNotReadOnTheOther() throws {
+        let old = JournalIssue(year: "1968", volume: "33", label: "Issue 4 December 1968", url: "https://old.example.com/33/4"), new = JournalIssue(year: "1968", volume: "33", label: "Issue 4 December 1968", url: "https://new.example.org/33/4")
+        let a = try folder("old", source: "https://old.example.com/all", [old], [JournalProgressLine(issue: old, retrieved: "t", status: .read, note: "the page of this website has only the cover")])
+        let b = try folder("new", source: "https://new.example.org/all", [new])
+        let check = try JournalCatalogCheck(folders: [a, b])
+        XCTAssertEqual(check.unfinished.map(\.url), [new.url])
+        XCTAssertTrue(check.lines().contains { $0.contains("2 issues") || $0.contains("the page of this website has only the cover") }, check.lines().joined(separator: "\n"))
+        XCTAssertTrue(check.lines().contains("no article, on a person's word: look at the note: 1"), check.lines().joined(separator: "\n"))
+    }
+
+    // spectra-scenario: journal-catalog / The journal changed its publisher / A supplement on two websites
+    func testASupplementOnTwoWebsites() throws {
+        let old = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://old.example.com/33/s"), new = JournalIssue(year: "1968", volume: "33", label: "Supplement", url: "https://new.example.org/33/s")
+        let a = try folder("old", source: "https://old.example.com/all", [old], [read(old, [article("x", doi: "10.9999/1")])]), b = try folder("new", source: "https://new.example.org/all", [new])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).unfinished.map(\.url), [new.url], "一卷可以有好幾個 Supplement")
+        try b.write([read(new, [article("x on the new website", doi: "10.9999/1")])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).onTwoWebsites, ["1968 v33 Supplement"])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [a, b]).issues, 1)
     }
 
     /// 沒有 DOI 的期別，以文章的網址認。

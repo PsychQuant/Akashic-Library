@@ -55,6 +55,17 @@ final class JournalPageBeforeTests: JournalReaderTestCase {
         XCTAssertEqual(safari.requests, [two[0].url, two[1].url, two[1].url])   // 重新載入一次，之後不再問
     }
 
+    /// 只重新載入那一次：之後同一個網址的另一項，分頁已經在那一頁上，不再發請求。
+    func testThePageIsLoadedAgainOnlyOnce() throws {
+        let heading = "Volume 33 - Supplement", three = supplements(["one", "two"]) + [JournalIssue(year: "1969", volume: "33", label: "Supplement", url: url("two"))]
+        try keep(three, done: three.map { JournalProgressLine(issue: $0, retrieved: "t", status: .mismatch, heading: heading, note: "looked", headingAccepted: true) })
+        let safari = FakeSafari([three[0].url: .init(bodies: [body(heading, of: "one")]), three[1].url: .init(bodies: [body(heading, of: "two")])])
+        safari.stillDraws[three[1].url] = 9
+        XCTAssertEqual(run(safari), Code.look)   // 第三項的文章都在第二項那一行裡
+        XCTAssertEqual(try three.map(state), [.read, .read, .mismatch])
+        XCTAssertEqual(safari.requests, [three[0].url, three[1].url, three[1].url])
+    }
+
     // spectra-scenario: journal-catalog / The tab still shows the previous issue / A link that leads to another issue
     func testALinkThatLeadsToAnotherIssue() throws {
         for order in [[1, 0], [0, 1], [1, 0, 2, 3], [3, 2, 1, 0]] {

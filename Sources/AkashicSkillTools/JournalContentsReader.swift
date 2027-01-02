@@ -60,8 +60,10 @@ public final class JournalContentsReader {
     /// 開了、還沒出現的分頁：再等它，不再開一個。`before` 是開之前停在同一個網址的分頁有幾個
     private var opened: (mark: String, before: Int)?
     private var requests = 0
-    /// 換頁之前，自己的分頁上那一頁的文章（網址）。新的一頁的文章全在裡面時，畫面可能還是那一頁
+    /// 換頁之前，自己的分頁上那一頁的文章（網址）。新的一頁有這裡面的文章時，畫面可能還是那一頁
     private var shownBefore: Set<String> = []
+    /// 下一次 `visit` 一定重新載入，即使分頁已經在那一頁
+    private var loadAgain = false
     /// 正在讀的這一頁：停下時記下來，下一次才知道分頁還停在這裡
     private var visiting = ""
     /// 期刊自己的頁：「所有卷期」頁、清單上的每一期，與這一次去過的每一頁。網址長得像登入頁也不算登入頁
@@ -252,34 +254,39 @@ public final class JournalContentsReader {
                 shown = verdict.shown
                 alsoRight = verdict.alsoOf
                 usedAccepted = !same && accepted != nil && verdict.shown == accepted
-                // 後面的頁要帶來新的文章；第一頁也是，和換頁之前分頁上的那一頁比：標題會印錯、會兩期相同，文章不會（#998）
-                let old = number == 1 ? shownBefore : known
+                // 後面的頁要帶來新的文章；第一頁不能有換頁之前就在分頁上的文章：標題會印錯、會兩期相同，文章不會（#998）
                 return (same || usedAccepted, page.position(layout.issue)?.page ?? (number == 1 ? 1 : 0) == number,
-                        number == 1 && page.entries.isEmpty || page.entries.contains { !old.contains($0.url) })
+                        number == 1 ? page.entries.allSatisfy { !shownBefore.contains($0.url) } : page.entries.contains { !known.contains($0.url) })
             }
-            var page = try patiently { try visit(address, expression) }   // 一頁一頁重試：第 3 頁讀不到時不必從第 1 頁重來
-            var verdict = right(page)
-            if !verdict.heading || usedAccepted || !verdict.page || !verdict.fresh {
+            func settled() throws -> (page: JournalContentsPage, verdict: (heading: Bool, page: Bool, fresh: Bool)) {
+                let first = try patiently { try visit(address, expression) }   // 一頁一頁重試：第 3 頁讀不到時不必從第 1 頁重來
+                let verdict = right(first)
+                guard !verdict.heading || usedAccepted || !verdict.page || !verdict.fresh else { return (first, verdict) }
                 // 換頁之後頁面可能還畫著上一期，或同一期的別一頁：在同一頁等一下再讀一次，不再發請求。標題要靠人說過的話才算數時也是：
                 // 印錯的標題常常正是另一期的標題，分不出是這一期印錯、還是仍畫著那一期
-                page = try patiently { try pause(); return try collect(expression) }
-                verdict = right(page)
+                let second = try patiently { try pause(); return try collect(expression) }
+                return (second, right(second))
+            }
+            var (page, verdict) = try settled()
+            if number == 1, !verdict.fresh {
+                // 還是換頁之前的文章。可能是還沒畫出來，也可能是清單的兩項通往同一份目錄，從內容分不出來：重新載入一次，
+                // 之後畫面上的就是這個網址自己的內容。不停下：停下的話，一個連錯的連結會讓被連到的那一期永遠讀不到
+                loadAgain = true
+                shownBefore = []
+                (page, verdict) = try settled()   // 資料夾裡那一份留著：在載入之前中斷，下一次仍然要比
             }
             guard verdict.heading else { return nil }
             guard verdict.page else {
                 throw Stop(code: ExitCode.look, message: number == 1 ? "the address of \(Self.shown(issue: issue)) shows page \(page.position(layout.issue)?.page ?? 0) of its contents"
                            : "the link to page \(number) of \(Self.shown(issue: issue)) leads to another page")
             }
-            guard verdict.fresh else {
-                throw Stop(code: ExitCode.look, message: number == 1 ? "the page of \(Self.shown(issue: issue)) shows twice only articles that the tab showed before it was sent there: look at the tab, close it when it shows another issue, then run the same command again"
-                           : "page \(number) of \(Self.shown(issue: issue)) shows no article that the pages before it did not show")
-            }
+            guard verdict.fresh else { throw Stop(code: ExitCode.look, message: "page \(number) of \(Self.shown(issue: issue)) shows no article that the pages before it did not show") }
             let here = page.articles(layout.issue)
             if usedAccepted {
                 neededAPerson = true   // 只要有一頁是靠人的判斷才採用的，那個判斷就留在這一行
                 if !here.isEmpty, let other = try holder(of: here, among: others) {
-                    throw Stop(code: ExitCode.look, message: "every article on the page of \(Self.shown(issue: issue)) was read for \(Self.shown(issue: other)): look at the tab. When it shows the other issue, close it and run the same command again; "
-                               + "when the website gives both entries the same contents, mark this one no-articles and say so in the note")
+                    throw Stop(code: ExitCode.look, message: "every article on the page of \(Self.shown(issue: issue)) was read for \(Self.shown(issue: other)) (\(Self.shown(other.url))): look at the tab and at that entry. "
+                               + "When the articles are those of this issue, the other line is wrong: read that one again with its --volume and --label. When the website gives both entries the same contents, mark this one no-articles and say so in the note")
                 }
             }
             for article in here where known.insert(article.url).inserted { articles.append(article) }
@@ -323,10 +330,11 @@ public final class JournalContentsReader {
     private func visit(_ url: String, _ expression: String) throws -> JournalContentsPage {
         visiting = url
         ours.insert(url)
-        let here = try tab().map(JournalText.withoutFragment) == url && loaded(url, timeout: 1_000, within: 3_600_000)
+        let here = try !loadAgain && tab().map(JournalText.withoutFragment) == url && loaded(url, timeout: 1_000, within: 3_600_000)
         if here { opened = nil } else {   // 開的那個分頁在等的時候出現了，而且已經用得到：下一次是換頁，不是再等它
             if try requests > 0 || sinceLastRequest() < Self.recentRequestSeconds { try pause() }
             try go(to: url, expression)
+            loadAgain = false
             guard loaded(url, timeout: Self.loadTimeoutMilliseconds) else { throw try whyNotLoaded(url) }
         }
         return try collect(expression)
@@ -347,7 +355,10 @@ public final class JournalContentsReader {
             if let current = try tab() {
                 let seen = try look(from: current, expression)
                 // 已經在這個網址的（重新載入，或上一次換頁其實到了）不算換頁之前：留著原來那一份
-                if JournalText.withoutFragment(seen.url) != url { shownBefore = Set(seen.page.entries.map(\.url)) }
+                if JournalText.withoutFragment(seen.url) != url {
+                    shownBefore = Set(seen.page.entries.map(\.url))
+                    try folder.write(pageBefore: shownBefore)
+                }
             }
             let next = newMark(), address = url + "#" + next, before = sawTab ? 0 : try copies(of: url)
             marks.append(next)
@@ -500,8 +511,9 @@ public final class JournalContentsReader {
     private func lookAtTheTab() throws -> String? {
         marks = try folder.marks()
         guard !marks.isEmpty else { return nil }
+        shownBefore = try folder.pageBefore()
         return try patiently {
-            guard let current = try self.tab() else { self.marks = []; self.folder.forgetMarks(); return nil }   // 分頁已經關了：這一次另開
+            guard let current = try self.tab() else { self.marks = []; self.shownBefore = []; self.folder.forgetMarks(); return nil }   // 分頁已經關了：這一次另開
             return JournalText.withoutFragment(try self.look(from: current).url)
         }
     }
@@ -550,7 +562,7 @@ public final class JournalContentsReader {
     /// 做完了才關自己的分頁；停下的時候留著給人看。
     private func closeTheTab() {
         guard sawTab else { return }
-        if browser.run(["close"] + lock).status == 0 { folder.forgetMarks(); sawTab = false; marks = [] } else { err("the tab could not be closed; it is still open") }
+        if browser.run(["close"] + lock).status == 0 { folder.forgetMarks(); sawTab = false; marks = []; shownBefore = [] } else { err("the tab could not be closed; it is still open") }
     }
 
     // MARK: - 停頓與重試

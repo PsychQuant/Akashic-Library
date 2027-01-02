@@ -31,8 +31,9 @@ final class FakeSafari: SafariBrowser {
     /// 重新載入之後，伺服器一直沒有回應
     var silent = false
     private var stale = 0
-    /// 在同一個分頁換到這個網址之後，前幾次讀到的仍是換頁之前分頁上的那一頁
+    /// 在同一個分頁換到這個網址之後，前幾次讀到的仍是換頁之前最後讀到的那一頁
     var stillDraws: [String: Int] = [:]
+    private var lastRead: [String: Any]?
     private var drawn: (times: Int, body: [String: Any])?
     /// 換頁的運算式在舊的那一頁留了字
     private var leaving = false
@@ -145,7 +146,7 @@ final class FakeSafari: SafariBrowser {
                 let literal = script[script.range(of: "})(", options: .backwards)!.upperBound...].dropLast()
                 let address = try! JSONSerialization.jsonObject(with: Data(literal.utf8), options: .fragmentsAllowed) as! String
                 leaving = PageScripts.leavesAWord(script, at: tabs[i])
-                let now = plain(tabs[i]) == plain(address) ? nil : body(plain(tabs[i]))
+                let now = plain(tabs[i]) == plain(address) ? nil : lastRead
                 if plain(tabs[i]) == plain(address) { stale = reloadsAfter } else { stale = 0 }
                 if let shown = go(address) {
                     tabs[i] = shown
@@ -159,6 +160,7 @@ final class FakeSafari: SafariBrowser {
             guard let page = pages[url] else { return SafariRun(status: 0, stdout: #"{"text":"another page","ready":true,"length":12}"#) }
             if let html = page.html { return SafariRun(status: 0, stdout: PageScripts.run(script, html: html, at: tabs[i]) + "\n") }
             var body = body(url)!
+            lastRead = body
             if script == JournalContentsPage.headExpression {
                 body["ready"] = page.loads
                 body["length"] = (body["text"] as? String ?? "").utf16.count

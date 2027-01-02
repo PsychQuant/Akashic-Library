@@ -27,7 +27,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
     /// 讀完而一篇都沒有的期別，與人寫的說明
     public var noArticles: [String] = []
     public var contradictions: [Contradiction] = []
-    /// 同一個網站的兩期有同一個文章網址，而那一篇沒有因為 DOI 列在 `contradictions`：沒有 DOI 的文章只看得出這個
+    /// 同一個網站的兩期有同一個文章網址；每一期都印同一個 DOI 的不列，那已經在 `contradictions` 裡。沒有 DOI 的文章只看得出這個
     public var sameAddress: [SameAddress] = []
     /// 同一期裡兩篇印同一個 DOI
     public var sameDOITwice: [Hint] = []
@@ -73,7 +73,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
 
         issues = groups.count
         var dois: [String: [(group: Int, row: Row)]] = [:]   // DOI → 印它的每一項，依出現的順序
-        var addresses: [String: (rows: [(group: Int, row: Row)], dois: Set<String>)] = [:]   // 網站與文章的網址 → 有它的每一項，與那裡印的 DOI
+        var addresses: [String: [(group: Int, row: Row, dois: Set<String>)]] = [:]   // 網站與文章的網址 → 有它的每一項，與它印的 DOI
         for (g, group) in groups.enumerated() {
             let read = group.contains { $0.line?.status == .read && $0.line?.articles.isEmpty == false }
             for row in group where !(row.line?.status.done ?? false) && !read {
@@ -90,10 +90,7 @@ public struct JournalCatalogCheck: Encodable, Equatable {
                 elsewhere.formUnion(line.articles.flatMap(ids))
                 for doi in Set(line.articles.compactMap { $0.doi?.lowercased() }) { dois[doi, default: []].append((g, row)) }
                 for (url, same) in Dictionary(grouping: line.articles, by: \.url) {
-                    var seen = addresses["\(row.site)\n" + url] ?? ([], [])
-                    seen.rows.append((g, row))
-                    seen.dois.formUnion(same.compactMap { $0.doi?.lowercased() })
-                    addresses["\(row.site)\n" + url] = seen
+                    addresses["\(row.site)\n" + url, default: []].append((g, row, Set(same.compactMap { $0.doi?.lowercased() })))
                 }
                 if line.articles.isEmpty { noArticles.append(Self.name(row.issue) + ": " + (line.note ?? "")) }
                 look(at: line)
@@ -108,10 +105,10 @@ public struct JournalCatalogCheck: Encodable, Equatable {
             var told = Set<String>()   // 兩個網站的同一期、同一個寫法，只寫一次
             return odd.isEmpty ? nil : Contradiction(doi: doi, issues: odd.filter { told.insert("\($0.group)\n" + Self.name($0.row.issue)).inserted }.map { Self.name($0.row.issue) })
         }.sorted { $0.doi < $1.doi }
-        let told = Set(contradictions.map(\.doi))
         sameAddress = addresses.compactMap { key, seen in
-            guard Set(seen.rows.map(\.group)).count > 1, told.isDisjoint(with: seen.dois) else { return nil }
-            return SameAddress(url: String(key.drop { $0 != "\n" }.dropFirst()), issues: seen.rows.map { Self.name($0.row.issue) })
+            let everywhere = seen.dropFirst().reduce(seen[0].dois) { $0.intersection($1.dois) }
+            guard Set(seen.map(\.group)).count > 1, everywhere.isEmpty else { return nil }
+            return SameAddress(url: String(key.drop { $0 != "\n" }.dropFirst()), issues: seen.map { Self.name($0.row.issue) })
         }.sorted { $0.url < $1.url }
     }
 

@@ -16,7 +16,7 @@ struct JournalTocCmd: ParsableCommand {
         網站沒有內建版面時，先把 layout cambridge-core 印出來當範本，照那個網站的頁面改選擇器，以 layout --check 檢查，再用 --layout <檔> 給 list。\
         list 與 read 在 --profile 指定的 Safari profile 裡用一個分頁，一次一頁，頁與頁之間停 5 到 60 秒。\
         結束碼：0 做完（或讀到 --max）；1 這台電腦讀不到（已經在同一個分頁隔一段時間試過幾次）：晚一點重跑；\
-        2 網站起疑，整批停；3 網站要人驗證：請使用者在那個分頁做完，再重跑；4 分頁到了別的主機；5 要人看頁面，訊息說是哪一種（常見的是標題第二次仍不同、讀到的文章全是換頁之前就在分頁上的、連續兩期一篇都沒抓到、後面的頁沒有新的內容、重讀的篇數比原來少、\
+        2 網站起疑，整批停；3 網站要人驗證：請使用者在那個分頁做完，再重跑；4 分頁到了別的主機；5 要人看頁面，訊息說是哪一種（常見的是標題第二次仍不同、連續兩期一篇都沒抓到、後面的頁沒有新的內容、重讀的篇數比原來少、\
         網站回錯誤、頁面載完了而幾乎沒有文字、自己的分頁不見了）；64 呼叫或檔案不對。\
         2 到 5 都不重試，分頁留著給人看。
         """,
@@ -140,7 +140,7 @@ struct JournalTocReadCmd: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "read",
         abstract: "逐期讀還沒完成的目錄，一期一行寫進 progress.ndjson；停下之後重跑會接著讀",
-        discussion: "整個卷期標題與清單相同，而且不是換頁之前就在分頁上的文章，才採用；目錄分頁的，每一頁都讀到才算讀完。結束碼見 journal-toc --help。")
+        discussion: "整個卷期標題與清單相同才採用；讀到的是換頁之前就在分頁上的文章時，重新載入一次再看；目錄分頁的，每一頁都讀到才算讀完。結束碼見 journal-toc --help。")
 
     @Option(name: .long, help: "放結果的資料夾，一個期刊網站一個：issues.json、progress.ndjson、layout.json")
     var dir: String
@@ -189,7 +189,7 @@ struct JournalTocMarkCmd: ParsableCommand {
         commandName: "mark",
         abstract: "記下人看過的判斷，只有三種：absent、no-articles、wrong-heading",
         discussion: """
-        absent：網站明說沒有這一期，或看過了、這一項就是清單上的另一項（換了名稱或網址）；不在清單上時會加進去，這時 --year 必填。no-articles：看過了，這一期沒有文章；沒有網址的期別不能記。\
+        absent：網站明說沒有這一期，或看過了、這一項就是清單上的另一項（換了名稱或網址）；不在清單上時會加進去，這時 --year 必填。no-articles：看過了，這一期沒有自己的文章（真的沒有，或網站給的是清單上另一項的同一份目錄、文章已經記在那一項）；沒有網址的期別不能記。\
         wrong-heading：看過了，這一頁就是這一期，只是網站把標題印錯，或標題對另一期也對；只對 mismatch 的期別，之後再跑一次 read 就會採用。\
         --note 必填：看到什麼、在哪裡。已經讀到文章的期別不會被改。
         """)

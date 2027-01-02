@@ -145,6 +145,11 @@ final class JournalCatalogFilesTests: XCTestCase {
         once.doi = nil
         try f.write([read(two[0], [printed]), read(two[1], [once])])
         XCTAssertEqual(try JournalCatalogCheck(folders: [f]).sameAddress, [.init(url: printed.url, issues: names)])
+        // 第三期印了同一個 DOI、網址不同：DOI 說的是第 1、3 期，沒有說到第 4 期
+        let elsewhere = JournalArticle(title: "The same", doi: "10.9999/x", url: "https://journal.example.org/a/elsewhere")
+        let three = try folder("three", [issue90(1)] + two, [read(issue90(1), [elsewhere]), read(two[0], [printed]), read(two[1], [once])])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [three]).contradictions.map(\.issues), [["2025 v90 Issue 1 March 2025", names[0]]])
+        XCTAssertEqual(try JournalCatalogCheck(folders: [three]).sameAddress, [.init(url: printed.url, issues: names)])
         // 另一個網站上的同一個網址，與同一期裡的兩次，都不算
         let g = try folder("other", source: "https://new.example.org/all", [two[1]], [read(two[1], [same])])
         try f.write([read(two[0], [same, same])])
